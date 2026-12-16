@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fikstura fikcyjna: próba XXE. Parser trybu „uzgadniaj” musi odrzucić plik z DOCTYPE,
+     zanim cokolwiek odczyta; encja nie może zostać rozwinięta ani pobrana. -->
+<!DOCTYPE Document [
+  <!ENTITY lokalny SYSTEM "file:///etc/hostname">
+  <!ENTITY zdalny SYSTEM "http://przyklad.invalid/xxe">
+]>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08">
+  <BkToCstmrStmt>
+    <GrpHdr><MsgId>&lokalny;</MsgId><CreDtTm>2026-02-01T06:00:00</CreDtTm></GrpHdr>
+    <Stmt>
+      <Id>&zdalny;</Id>
+      <Acct><Id><IBAN>CH4299999000000000001</IBAN></Id><Ccy>CHF</Ccy></Acct>
+    </Stmt>
+  </BkToCstmrStmt>
+</Document>

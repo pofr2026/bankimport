@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Fikstura w całości fikcyjna: awizo camt.054 do księgowania zbiorczego B-0008 / N-0008
+  z fikstury camt053_*_january.xml. Bez sald. Dwa szczegóły 350.00 + 250.00 = 600.00.
+-->
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.054.001.08">
+  <BkToCstmrDbtCdtNtfctn>
+    <GrpHdr><MsgId>MSG-AWIZO-2026-01-20</MsgId><CreDtTm>2026-02-01T06:00:00</CreDtTm></GrpHdr>
+    <Ntfctn>
+      <Id>NTF-2026-01-20</Id>
+      <ElctrncSeqNb>1</ElctrncSeqNb>
+      <CreDtTm>2026-02-01T06:00:00</CreDtTm>
+      <Acct><Id><IBAN>CH4299999000000000001</IBAN></Id><Ccy>CHF</Ccy></Acct>
+      <Ntry>
+        <NtryRef>N-0008</NtryRef>
+        <Amt Ccy="CHF">600.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-01-20</Dt></BookgDt>
+        <ValDt><Dt>2026-01-20</Dt></ValDt>
+        <AcctSvcrRef>B-0008</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>OTHR</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls>
+          <Btch><NbOfTxs>2</NbOfTxs></Btch>
+          <TxDtls><Refs><AcctSvcrRef>D-0008-1</AcctSvcrRef><EndToEndId>E2E-WPLATA-1</EndToEndId></Refs><Amt Ccy="CHF">350.00</Amt></TxDtls>
+          <TxDtls><Refs><AcctSvcrRef>D-0008-2</AcctSvcrRef><EndToEndId>E2E-WPLATA-2</EndToEndId></Refs><Amt Ccy="CHF">250.00</Amt></TxDtls>
+        </NtryDtls>
+      </Ntry>
+    </Ntfctn>
+  </BkToCstmrDbtCdtNtfctn>
+</Document>

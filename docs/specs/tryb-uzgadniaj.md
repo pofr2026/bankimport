@@ -5,6 +5,7 @@ execution_tier: deep
 # Tryb „uzgadniaj” (reconcile-only)
 
 - **Status: [do potwierdzenia]**. Specyfikacja napisana 2026-12-16 w trybie bez nadzoru; czeka na zatwierdzenie właściciela. Implementacja nie zaczyna się przed zatwierdzeniem, z wyjątkiem D3 część 1 (czysta logika, §12), jeśli właściciel potwierdzi decyzje oznaczone tam jako wiążące dla interfejsów.
+- **D3 część 1 (czysta logika, §12): zaimplementowana 2026-12-16 w trybie max, zielona, po obu bramkach, niezatwierdzona w Git; czeka na commit sesji głównej.** Stan, decyzje [do potwierdzenia] podjęte przy implementacji, dowody Red i zgłoszenia obu bramek: §18. Poza częścią 1 zostało UZG-19 (§12.5, decyzja właściciela).
 - Pakiety: D2 (ta specyfikacja), D3 (implementacja: część 1 czysta logika, część 2 baza i ekrany), D4 (odbiór na kopii), D0a (prywatność, §14).
 - Podstawa: ustalenia architektury v1 (recenzja R2): dla każdego rachunku jest jeden wykonawca zapisu; BankImport w trybie „uzgadniaj” przechowuje dowód, pary, braki po obu stronach, konflikty i historię decyzji, a nie tworzy płatności, linii bankowych ani dekretów. Dotychczasowy import zostaje jako osobny tryb, wybierany dla rachunku i blokowany po stronie serwera.
 - Wszystkie przykłady w tym dokumencie są fikcyjne.
@@ -449,6 +450,7 @@ Dodatkowe klasy:
 | `ImportKey` | klucz deduplikacji importu | nieużywany i niezmieniany (§12.4) |
 | `IbanPseudonymizer` | HMAC rachunku kontrahenta | w części 1 nieużywany (model nie niesie IBAN kontrahenta); w części 2 do ewentualnego porównania rachunku |
 | `BankImport::loadXml()` | bezpieczne wczytanie XML w kleju | `CamtParser` powtarza kilka wierszy wczytania (`LIBXML_NONET`, usunięcie przestrzeni nazw). Przełączenie `loadXml()` na wspólny kod to zmiana ścieżki importu: razem z P7 |
+| `BankImport::MAX_FILE_SIZE` | limit wysyłki pliku (10 MiB) | `CamtParser::MAX_CONTENT_BYTES` jest **kopią tej wartości** (`10 * 1024 * 1024`): świadomy, zapisany dług (G2-3). `BankImport` jest sprzężony z Dolibarrem i nie da się go wczytać w czystej klasie; jedno źródło prawdy dla obu limitów powstanie razem z P7 |
 
 ## 13. Kryteria akceptacji
 
@@ -543,10 +545,10 @@ Sposób weryfikacji: J = jednostkowy, I = integracyjny (jednorazowy Dolibarr), K
 
 | Harness | Potrzebny do | Stan |
 | --- | --- | --- |
-| Fikstury fikcyjne: camt.053.001.04, camt.053.001.08 z paczką, camt.054 w obu wersjach, wyciąg wielowalutowy, plik z `DOCTYPE`, plik uszkodzony; wszystkie z poprawnymi saldami i sumami | UZG-10 do UZG-25, UZG-58 | brak (są tylko dwie fikstury .08, `tests/fixtures/`) |
-| `CamtFixtureBuilder` w `tests/`: buduje XML z listy wpisów i sam wylicza salda oraz podsumowanie, z możliwością celowego zepsucia jednego pola | kontrole i parser | brak |
-| `LedgerLineBuilder`, `MatchInputBuilder` w `tests/` | silnik | brak |
-| Test kontraktowy przeglądający źródła pod kątem zakazanych wywołań i zapytań (UZG-03) | niezmiennik §3 | brak |
+| Fikstury fikcyjne: camt.053.001.04, camt.053.001.08 z paczką, camt.054 w obu wersjach, wyciąg wielowalutowy, plik z `DOCTYPE`, plik uszkodzony; wszystkie z poprawnymi saldami i sumami | UZG-10 do UZG-25, UZG-58 | jest: `tests/fixtures/reconcile/` (D3 część 1) |
+| `CamtFixtureBuilder` w `tests/`: buduje XML z listy wpisów i sam wylicza salda oraz podsumowanie, z możliwością celowego zepsucia jednego pola | kontrole i parser | jest: `tests/Support/CamtFixtureBuilder.php` |
+| `LedgerLineBuilder`, `MatchInputBuilder` w `tests/` | silnik | jest, w jednej klasie: `tests/Support/MatchInputBuilder.php` |
+| Test kontraktowy przeglądający źródła pod kątem zakazanych wywołań i zapytań (UZG-03) | niezmiennik §3 | jest dla czystych klas: `tests/Unit/Reconcile/ReconcilePurityContractTest.php`; dla kleju w części 2 |
 | Jednorazowy Dolibarr 24.0.4 z bazą i modułem, uruchamiany skryptem; izolowana baza na przebieg | wszystkie I | brak (zapisane w `AGENTS.md`, „Weryfikacja specyficzna”) |
 | `FinancialSnapshot`: liczby wierszy i sumy kwot tabel finansowych przed i po (§15, R2-B1) | UZG-02, UZG-69 | brak |
 | Test end-to-end natywnego ekranu (żądania HTTP z sesją albo przeglądarka) | UZG-64 do UZG-66 | brak; wybór narzędzia to nowa zależność, decyzja właściciela (P8) |
@@ -606,6 +608,7 @@ Wszystkie próby: jednorazowy Dolibarr 24.0.4 albo odizolowana kopia, dane fikcy
 | P10 | Potwierdzić definicje i numerację R2-B1 do R2-B4 | przyjąć §15 |
 | P11 | Domyślne okno dat (5 i 5 dni) i `transitDays` | potwierdzić po miesiącu wzorcowym |
 | P12 | Czy w trybie `reconcile` nadal utrzymywać łańcuch sald w `llx_bankimport_statement` (własna tabela, więc zgodne z §3) | tak |
+| P13 | Reguła duplikatów silnych identyfikatorów (§7.4) dotyczy też identyfikatorów, które uczciwie się powtarzają: `EndToEndId` stałego zlecenia co miesiąc, referencja RF faktury płaconej w ratach. Dziś każda taka para pozycji trafia do konfliktu `strong_id_duplicate_bank` albo `strong_id_duplicate_ledger` i nie paruje się nawet po atrybutach (zgłoszenie B1-4, §18.5). Czy tak ma zostać? | zostawić dla `AcctSvcrRef`; dla `EndToEndId` i referencji strukturalnej rozważyć: powtórzenie odbiera identyfikatorowi moc rozstrzygania, ale nie blokuje pary po atrybutach. Decyzja po próbie na danych |
 
 ## 17. Decyzje [do potwierdzenia] (zestawienie)
 
@@ -623,3 +626,185 @@ Wszystkie próby: jednorazowy Dolibarr 24.0.4 albo odizolowana kopia, dane fikcy
 12. `RemittanceRef::parseTxDtls()` jako jedyna zmiana istniejącego kodu w części 1 (§12.5).
 13. Tożsamość wpisu oparta na `AcctSvcrRef`, z zapasową tożsamością złożoną (§12.4).
 14. Definicje R2-B1 do R2-B4 (§15).
+15. Decyzje D1–D29 podjęte przy implementacji D3 część 1 (§18.2), w tym symetryczny mostek sald (D17) i znaczenie „dokładnie raz” dla konfliktów (D12).
+
+## 18. D3 część 1: stan, decyzje, dowody (2026-12-16, tryb max, bez nadzoru)
+
+**Stan: zaimplementowana i zielona w drzewie roboczym, niezatwierdzona w Git.** Bramka 1 (przegląd w sesji) wykonana, zgłoszenia w §18.5. Bramka 2 (niezależny recenzent Opus, uruchomiony przez sesję główną) wykonana: bez zgłoszeń wysokich, zgłoszenia i ich status w §18.8. Zakres: wyłącznie nowe pliki; żaden istniejący plik kodu, SQL ani `composer.json` nie został zmieniony.
+
+### 18.1 Co powstało
+
+Kod, `core/class/Reconcile/` (przestrzeń `BankImport\Reconcile`, każdy plik wczytuje zależności przez `require_once`):
+
+| Plik | Rola | § |
+| --- | --- | --- |
+| `Money.php` | zapis dziesiętny → jednostki minimalne, wykładniki walut | 12.1 |
+| `CalendarDate.php` | walidacja daty, część z datą z `ISODateTime`, numer dnia (bez zegara i stref) | 12, 12.2 |
+| `ImmutableProperties.php` | cecha: prywatne pola czytane jak właściwości, bez zapisu | 12.2 |
+| `CanonicalDocument.php`, `CanonicalStatement.php`, `DeclaredSummary.php`, `CanonicalEntry.php`, `CanonicalDetail.php` | model kanoniczny | 12.2 |
+| `CamtParser.php`, `CamtParseResult.php` | parser camt.053/.054 w wersjach .04 i .08 | 12.2 |
+| `StatementChecks.php` | kontrole wyciągu, `isBlocking()`, `continuity()` przez `StatementContinuity::check()` | 6, 12.3 |
+| `EntryIdentity.php` | tożsamość wpisu i szczegółu | 12.4 |
+| `CamtDetailLinker.php`, `DetailLinkResult.php` | dopinanie camt.054 | 9.3, 12.4 |
+| `StrongIds.php`, `LedgerLine.php`, `PriorAssignment.php`, `MatchRules.php`, `MatchInput.php`, `MatchResult.php` | wejście i wynik silnika | 12.6 |
+| `ReconcileEngine.php` | silnik parowania | 7–9, 12.6 |
+| `ManualDecisionValidator.php`, `ReconciliationBridge.php`, `AccountModePolicy.php` | klasy dodatkowe | 12.6 |
+
+Testy i harness: `tests/Unit/Reconcile/` (18 plików), `tests/Support/CamtFixtureBuilder.php`, `tests/Support/MatchInputBuilder.php` (łączy role `LedgerLineBuilder` i `MatchInputBuilder` z §13.7), fikstury `tests/fixtures/reconcile/` (camt.053 styczeń w .04 i .08: paczka z trzema `TxDtls`, opłata, przelew własny, zwrot, nadpłata 120 wobec 100, dwa identyczne wpływy, księgowanie zbiorcze; camt.054 do paczki w .04 i .08; wyciąg wielowalutowy; plik z `DOCTYPE` i encjami zewnętrznymi; plik uszkodzony). Wszystkie dane fikcyjne; IBAN z poprawną sumą kontrolną i nieistniejącym numerem rozliczeniowym.
+
+### 18.2 Decyzje [do potwierdzenia] podjęte przy implementacji
+
+Każda jest odwracalna (czysty kod bez danych trwałych). Powód i odrzucona alternatywa w każdym wierszu.
+
+| Nr | Decyzja | Powód | Odrzucona alternatywa |
+| --- | --- | --- | --- |
+| D1 | `CanonicalEntry` ma dodatkowe pole `creditDebit` (`CRDT` \| `DBIT`) | wpis o kwocie 0 nie ma znaku, a `credit_count` i `debit_count` muszą go zaliczyć do właściwej strony | wnioskowanie ze znaku kwoty (zero zawsze jako uznanie) |
+| D2 | `CanonicalStatement::toArray()` **nie zawiera** `accountIban`; pole jest dostępne tylko jako właściwość w pamięci | `toArray()` jest postacią do zapisu, porównań i wyświetlania; IBAN nie może trafić do bazy ani logu (§11, UZG-63) | pełny `toArray()` i poleganie na dyscyplinie kleju |
+| D3 | `Stmt/Id` i `Acct/Ccy` są obowiązkowe (`missing_mandatory`); bez waluty rachunku reszta wyciągu nie jest czytana | bez waluty nie da się policzyć żadnej kwoty; zgadywanie waluty z sald to wartość domyślna, której UZG-16 zabrania | waluta z pierwszego `Bal` albo pierwszego wpisu |
+| D4 | Dodatkowe kody błędów parsera: `too_large` (`MAX_CONTENT_BYTES` = 10 MiB), `invalid_number` (liczność nie będąca 1–15 cyframi), `currency_mismatch` (saldo w innej walucie niż rachunek); lista błędów ograniczona do `MAX_ERRORS` = 50 | plik niezaufany; §12.2 mówi „co najmniej” | brak limitów (lista błędów rosnąca z plikiem) |
+| D5 | Kwota i suma z większą liczbą miejsc niż wykładnik waluty to `invalid_amount`, także gdy nadmiarowe cyfry są zerami (`"594.380"` w CHF) | dosłowne §12.1; ścisłość jest odwracalna, poluzowanie po cichu nie | przyjmowanie zer końcowych. **Do sprawdzenia na plikach banku (P3):** `TxsSummry/Sum` ma w ISO typ `DecimalNumber` i bank może pisać więcej miejsc |
+| D6 | Status wpisu czytany jednym odczytem dla obu wersji: `Sts/Cd`, potem `Sts/Prtry`, potem tekst `Sts` bez elementów | ta sama treść ma dawać ten sam model (UZG-10); `Prtry` jest dozwolonym wariantem w .08 | osobny odczyt dla każdej wersji |
+| D7 | Kontrole liczone dla wpisu (`detail_sum`, `batch_count`, `entry_currency`, `entry_status`) dają rekord dla każdego wpisu, który nie jest `ok` (`ref` = `AcctSvcrRef`, `detail` = `entry_index=N`), a gdy takich nie ma, jeden rekord zbiorczy. `detail` to kod, nie zdanie | wynik musi wskazać wpis (UZG-23); teksty należą do plików językowych (część 2) | jeden rekord na kontrolę z listą w `detail` |
+| D8 | `StatementChecks::continuity()` zwraca rekordy kontroli (`continuity`, `expected`/`actual` w jednostkach minimalnych), nie surowe luki | jeden kształt dla wszystkich kontroli (§6) | zwrot wyniku `StatementContinuity::check()` bez zmian |
+| D9 | Tożsamość: `AcctSvcrRef` powtórzony w jednym wyciągu nie jest używany (wpis dostaje tożsamość złożoną, do której wchodzi też referencja); to samo dla referencji szczegółu powtórzonej we wpisie. Skrót liczony z JSON listy pól | dwa wpisy nie mogą skleić się w jedną tożsamość; JSON jednoznacznie rozgranicza pola | skrót z pól połączonych separatorem |
+| D10 | Dopinanie camt.054: rachunek porównywany polami `accountIban` i `accountCurrency` obu plików (dwa razy `null` też jest zgodnością, bo `account_match` robi klej); ten sam wpis w nakładających się eksportach (trafienie referencją banku, każde w innym wyciągu) to jedno trafienie i szczegóły trafiają do obu; awizo o szczegółach identycznych z własnymi szczegółami wpisu to „niedopięte” z powodem `target_has_details`, nie konflikt; dwa awiza do jednego wpisu to dwa razy `ambiguous_match` | §9.3 wymaga jednoznaczności i mówi o konflikcie tylko przy rozbieżności | odmowa dopięcia przy nakładających się eksportach |
+| D11 | Relację silnych identyfikatorów rozstrzyga **pierwszy w kolejności pierwszeństwa rodzaj, który niosą obie strony**: wspólna wartość to zgodność, brak wspólnej to sprzeczność; niższy rodzaj nie uchyla wyższego | §7.4 podaje kolejność pierwszeństwa, ale nie mówi, co gdy rodzaje się różnią | zgodność dowolnego rodzaju wystarcza (sprzeczna referencja banku przegrałaby z `EndToEndId`) |
+| D12 | Konflikt zamyka obie strony: pozycja i linia z konfliktu nie są kandydatami dla nikogo i **nie powtarzają się w brakach**. Własność UZG-40 brzmi: każda pozycja i linia jest w dokładnie jednej kategorii; wyjątkiem są `stale_assignment` i `competing_assignment`, które opisują decyzję, a jej strony wracają do zwykłego parowania | „obie strony otwarte” (§7.4) i „dokładnie raz” (UZG-40) naraz | pozycja w konflikcie i jednocześnie w brakach (podwójne liczenie w mostku) |
+| D13 | Dodatkowe typy konfliktów: `competing_assignment` (dwie decyzje sięgają po tę samą stronę; stosowana jest wcześniejsza według `decisionId`) i `identity_attribute_mismatch` (ta sama tożsamość w dwóch wyciągach z inną kwotą, datą albo walutą) | sytuacje możliwe na wejściu, których §7.4 nie nazywa; silnik nie może ich rozstrzygać po cichu | wyjątek albo wybór pierwszej |
+| D14 | `excluded` obejmuje też linie Dolibarra: `entity_mismatch`, `account_mismatch`, `currency_mismatch` (R1–R3), `zero_amount`, `before_period` (linia sprzed okresu bez pary). Rekord: `bankIdentity`, `level`, `ledgerLineId`, `reason` | każda linia z wejścia ma być w wyniku dokładnie raz; linia sprzed okresu nie jest brakiem tego okresu (§8) | pomijanie takich linii w wyniku |
+| D15 | `reconciledElsewhere` = linia z `rappro = 1` bez pary w tym przeliczeniu, bez porównywania numeru wyciągu, oraz linia związana decyzją z pozycją banku spoza wczytanych wyciągów | silnik nie zna proponowanego numeru wyciągu (to dane kleju, §10) | pole numeru w `MatchRules` |
+| D16 | W drodze: `dateo` późniejsze niż `periodTo − transitDays` (ostatnie `transitDays` dni okresu albo po nim) | dosłowne §8; `transitDays = 0` zostawia w drodze tylko linie po końcu okresu | granica włącznie z dniem `periodTo − transitDays` |
+| D17 | **Mostek sald liczy obie strony symetrycznie:** po stronie Dolibarra braki, pozycje w drodze **oraz linie z grup niejednoznacznych i konfliktów**; para, której jedna strona wypada po dniu końca okresu, wnosi tę stronę, która mieści się w okresie. `differenceMinor` = saldo Dolibarra − saldo oczekiwane | wzór z §8 wymienia niejednoznaczne i konflikty tylko po stronie banku; wtedy grupa „jeden wpis, dwie linie” dawałaby stałą różnicę niewyjaśnioną. Test własności dowodzi zamknięcia mostka na 200 generowanych scenariuszach | dosłowny wzór z §8 |
+| D18 | Paczki: wpis rozwinięty, w którym żaden szczegół nie znalazł pary, grupy ani konfliktu, wraca do wyniku jako jeden wpis; szczegół o kwocie 0 jest wykluczany; rekord `batches` powstaje, gdy co najmniej jeden szczegół ma parę; `missingInLedger` ma pole `entryIdentity`, `missingInStatement` i `inTransit` mają `flags`, `pairs` ma `decisionId` | „nigdy obie” (§9.2) i czytelność braku | N wierszy braków dla paczki bez żadnej pary |
+| D19 | Decyzje: części o tym samym `decisionId` tworzą jedną decyzję (tak klej podaje „kilka pozycji banku z jedną linią”); decyzja bez linii, wiele-do-wielu albo o niezgodnych sumach to `stale_assignment`; podstawa pary `accept` jest liczona od nowa (`strong_id` albo `attributes`); decyzja na pozycji wykluczonej to `stale_assignment` | `PriorAssignment` z §12.6 ma jedno `bankIdentity`; pieniądze: para potwierdzona nigdy nie może mieć różnych sum | osobna klasa dla grup |
+| D20 | Klucz rachunku w tożsamości to tekst `accountId` z `MatchInput`; `MatchInput` odrzuca wyciągi o różnych `accountIban` (`mixed_accounts`) | druga zapora zgodności rachunku obok `account_match` kleju | zaufanie do kleju |
+| D21 | `ManualDecisionValidator`: pozycja banku to tablica `identity`, `entity`, `accountId`, `currency`, `amountMinor`; `explained` dotyczy jednej pozycji banku; `revoke` daje `unknown_type` (istnienie cofanej decyzji sprawdza klej); `accept` nie sprawdza okna dat (aktualność propozycji klej potwierdza ponownym przeliczeniem) | sygnatura z §12.6 nie niesie reguł ani celu cofnięcia | rozszerzenie sygnatury |
+| D22 | Niezmienność modelu przez cechę `ImmutableProperties` (`__get`, zapis rzuca wyjątek) zamiast `readonly` | składnia nie nowsza niż PHP 8.0 (§12) | kilkadziesiąt metod odczytu; pola publiczne bez ochrony |
+| D23 | `StrongIds::PLACEHOLDERS` zawiera tylko `NOTPROVIDED`; `AccountModePolicy` ma dodatkowo `normalize()` | dosłowne §7.4; jedna definicja „nieznane = unset” | dopisanie innych wartości zastępczych bez danych banku |
+| D25 | Kwota w jednostkach minimalnych ma najwyżej 12 cyfr (`Money::MAX_MINOR` = 999 999 999 999, czyli niecałe 10 mld w walucie o dwóch miejscach); większa to `invalid_amount` w parserze i wyjątek `amount_out_of_range` w konstruktorach modelu i `LedgerLine` (G2-2) | żadna suma nie może przepełnić 64-bitowego int i przejść po cichu na float: do przepełnienia trzeba ponad 9 mln pozycji o największej kwocie, a plik 10 MiB nie pomieści miliona wpisów | sumowanie z kontrolą przepełnienia w każdym miejscu (więcej kodu przy tej samej gwarancji); dotychczasowe 15 cyfr części całkowitej |
+| D26 | Waluty o czterech miejscach (`CLF`, `UYW`) są odrzucane jako nieobsługiwane (`Money::UNSUPPORTED_CURRENCIES`; w parserze `invalid_amount`) (G2-11) | domyślny wykładnik 2 po cichu zmieniałby ich kwoty | wykładnik 4 w tabeli wyjątków (nikt tego nie potrzebuje; kontrola ciągłości i tak nie rozróżnia tak małych jednostek) |
+| D27 | Mostek sald powstaje tylko wtedy, gdy ostatni wyciąg kończy się dokładnie w dniu `rules.periodTo`; inaczej `bridge = null`, a nowe pole `MatchResult::bridgeUnavailableReason` podaje powód: `period_end_mismatch`, `no_ledger_balance` albo `no_closing_balance` (G2-8) | saldo zamknięcia z innego dnia nie jest saldem banku na dzień, na który klej podał saldo Dolibarra; różnica mostka nic by wtedy nie znaczyła | mostek mimo różnicy dat z ostrzeżeniem |
+| D28 | Części decyzji o tym samym `decisionId`, które różnią się typem albo migawką tej samej linii, dają `stale_assignment` i nic z nich nie jest stosowane (G2-7) | niespójny rejestr nie może być scalany po cichu | typ i migawka pierwszej części |
+| D29 | Silny identyfikator z bajtami spoza UTF-8 jest czyszczony bajtowo i zostaje identyfikatorem (G2-9) | gdyby znikał, sprzeczność identyfikatorów przestałaby być widoczna | wyjątek (jedna zepsuta linia Dolibarra zatrzymałaby całe przeliczenie) |
+| D24 | `ChangeLog.md` bez punktu | zmiana nie jest widoczna dla użytkownika: nowe klasy nie są wywoływane przez żaden ekran ani przez import; punkt dostanie D3 część 2 | punkt techniczny w dzienniku pisanym słowami użytkownika |
+
+### 18.3 Kryteria akceptacji części 1 i ich testy
+
+Każde kryterium z kolumny „Część 1” w §13 ma test z identyfikatorem w nazwie (`test_uzgNN_...`) w `tests/Unit/Reconcile/`:
+
+| Kryteria | Plik testów |
+| --- | --- |
+| UZG-01 | `AccountModePolicyTest` |
+| UZG-03 (czyste klasy) | `ReconcilePurityContractTest` (także: każdy plik ładuje się bez autoloadera) |
+| UZG-10 do UZG-13, UZG-17, UZG-18 | `CamtParserTest`, `StatementChecksTest` (fikstury w obu wersjach) |
+| UZG-14 | `MoneyTest`, `CamtParserRejectionTest` |
+| UZG-15, UZG-16 | `CamtParserRejectionTest` |
+| UZG-20 do UZG-26 | `StatementChecksTest` |
+| UZG-30 do UZG-33, UZG-38, UZG-39, UZG-50 | `ReconcileEngineMatchingTest` |
+| UZG-34, UZG-35, UZG-54 | `ReconcileEngineStrongIdTest`, `ReconcileEngineAssignmentTest` |
+| UZG-36, UZG-37 | `ReconcileEngineAssignmentTest` |
+| UZG-39, UZG-40 | `ReconcileEnginePropertyTest` (200 scenariuszy z deterministycznego generatora) |
+| UZG-51 do UZG-53 | `ReconcileEnginePeriodTest`, `ReconciliationBridgeTest` |
+| UZG-55 | `ManualDecisionValidatorTest` |
+| UZG-56, UZG-57, UZG-59 | `ReconcileEngineBatchTest` |
+| UZG-58 | `CamtDetailLinkerTest` |
+| **UZG-19** | **odłożone**: wymaga `RemittanceRef::parseTxDtls()` (§12.5, decyzja właściciela). Pola `structuredRef`, `structuredRefType`, `invoiceRefToken` są w modelu i zawsze `null` z parsera; silnik obsługuje referencje strukturalne, gdy je dostanie (testy budują je wprost) |
+
+### 18.4 Dowody Red
+
+Polecenie i wynik pierwszego uruchomienia każdej grupy testów przed kodem produkcyjnym. Liczby przepisane z wyjścia sesji (plik dziennika z początku nocy nie zachował się w całości).
+
+| Grupa | Polecenie (`vendor/bin/phpunit --no-progress ...`) | Wynik Red |
+| --- | --- | --- |
+| Money | `tests/Unit/Reconcile/MoneyTest.php` | `Error: Class "BankImport\Reconcile\Money" not found`; Tests: 29, Errors: 11, Failures: 17 |
+| AccountModePolicy | `.../AccountModePolicyTest.php` | `Class "BankImport\Reconcile\AccountModePolicy" not found`; Tests: 4, Errors: 4 |
+| ReconciliationBridge | `.../ReconciliationBridgeTest.php` | `Class "BankImport\Reconcile\ReconciliationBridge" not found`; Tests: 3, Errors: 3 |
+| Parser, pliki poprawne | `.../CamtParserTest.php` | klasa nie istnieje; Tests: 15, Errors: 15 |
+| CalendarDate | `.../CalendarDateTest.php` | klasa nie istnieje; Tests: 3, Errors: 3 |
+| Parser, odrzucanie (na parserze bez walidacji) | `.../CamtParserRejectionTest.php` | Tests: 38, Errors: 20, Failures: 18 (błędy w `CamtParser.php:47` i `:50`: wyjątek zamiast kodu błędu) |
+| StatementChecks | `.../StatementChecksTest.php` | klasa nie istnieje; Tests: 22, Errors: 20, Failures: 1 |
+| EntryIdentity | `.../EntryIdentityTest.php` | klasa nie istnieje; Tests: 9, Errors: 9 |
+| CamtDetailLinker | `.../CamtDetailLinkerTest.php` | klasa nie istnieje; Tests: 17, Errors: 17 |
+| Wejście silnika | `.../MatchInputModelTest.php` | klasy nie istnieją; Tests: 8, Errors: 7, Failures: 1 |
+| Silnik, reguły podstawowe | `.../ReconcileEngineMatchingTest.php` | klasa nie istnieje; Tests: 27, Errors: 26 |
+| Silnik, silne identyfikatory (silnik bez ich odczytu) | `.../ReconcileEngineStrongIdTest.php` | Tests: 17, Failures: 12 |
+| Silnik, decyzje (silnik ich nie stosuje) | `.../ReconcileEngineAssignmentTest.php` | Tests: 12, Failures: 11 |
+| Silnik, paczki (brak przebiegu po szczegółach) | `.../ReconcileEngineBatchTest.php` | Tests: 12, Failures: 8 |
+| Silnik, okres i mostek | `.../ReconcileEnginePeriodTest.php` | Tests: 13, Failures: 11 |
+| Silnik, własności | `.../ReconcileEnginePropertyTest.php` | Tests: 3, Failures: 2 |
+| ManualDecisionValidator | `.../ManualDecisionValidatorTest.php` | `Class "BankImport\Reconcile\ManualDecisionValidator" not found`; Tests: 10, Errors: 10 |
+| UZG-03, test kontraktowy | `.../ReconcilePurityContractTest.php` z tymczasowym plikiem-sondą `core/class/Reconcile/ZzProbe.php` wywołującym `addline` | `'ZzProbe.php' => ['zapis linii bankowej']`; Tests: 22, Failures: 2; sonda usunięta |
+| `mixed_accounts` (z bramki 1) | `.../MatchInputModelTest.php` | `oczekiwano odrzucenia wyciągów dwóch rachunków`; Tests: 9, Failures: 1 |
+| Bramka 2: G2-1, G2-2, G2-7, G2-8, G2-9, G2-11 | `tests/Unit/Reconcile` (22 nowe testy i zestawy danych przed zmianą kodu) | Tests: 292, Errors: 8, Failures: 12; m.in. `Call to undefined method BankImport\Reconcile\EntryIdentity::forStatement()`, `Undefined constant BankImport\Reconcile\Money::MAX_MINOR`, przekroczony limit czasu w `test_g2_1_engine_handles_a_large_statement_without_quadratic_identity_cost` |
+
+Uczciwe zastrzeżenia:
+
+- Bramka 2, bez Red: `test_g2_7_parts_of_one_decision_with_different_snapshots_of_the_same_line_are_stale` (przed poprawką wygrywała ostatnia migawka, która w teście i tak była nieaktualna), zestaw danych `G2-11 ... CLF` z kwotą `1.0000` (odrzucany już wcześniej za liczbę miejsc; zestaw `UYW` był czerwony) oraz G2-10, który z założenia utrwala istniejące zachowanie. Pierwsza wersja testu G2-10 była błędna (różnica pięciu jednostek KWD mieści się jeszcze w tolerancji pół centa); poprawiony test, nie kod.
+
+- Silnik powstawał etapami (reguły podstawowe, silne identyfikatory, decyzje, paczki, okres i mostek); testy każdego etapu upadały na silniku z etapu poprzedniego. W grupach etapowych część testów przechodziła od razu, bo opisuje zachowanie „nie powstaje para”, które zachodzi także bez nowej logiki (5 z 17 przy silnych identyfikatorach, 1 z 12 przy decyzjach, 4 z 12 przy paczkach, 2 z 13 przy okresie).
+- Test `test_line_bound_to_a_bank_position_outside_the_loaded_statements_is_not_available` był czerwony od etapu decyzji do etapu okresu (lista `reconciledElsewhere` powstaje dopiero tam).
+- Bez Red (testy charakteryzujące, zielone przy pierwszym uruchomieniu): `test_decisions_on_two_details_of_one_batch_both_hold`, `test_decision_on_the_whole_entry_after_a_decision_on_its_detail_is_competing`, `test_decision_on_a_detail_of_a_batch_that_does_not_add_up_is_stale`, `test_decision_pointing_at_an_excluded_position_is_stale_not_competing` (dopisane przy podejrzeniu błędu, którego nie było), `test_uzg10_static_fixtures_in_both_versions_give_the_same_model` i `test_static_fixtures_are_internally_consistent` (sprawdzają fikstury na gotowym parserze).
+- Test własności dwa razy upadł z winy testu, nie silnika: model salda w teście liczył linię w obcej walucie i saldo zamknięcia z wpisem w obcej walucie; generator nie tworzył paczek z parą. Poprawiony test, nie kod.
+- Test kontraktowy po usunięciu sondy upadł jeszcze dwa razy z własnych wad (czytał nazwy klas z komentarzy; wzorzec zegara łapał wywołanie metody `->date(`); poprawiony test, a metoda parsera nazywa się teraz `dateAt()`.
+
+### 18.5 Bramka 1: przegląd w sesji
+
+| Nr | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| B1-1 | wysoka | XXE: porównanie tekstu z `<!DOCTYPE` nie widzi deklaracji w pliku UTF-16 | **naprawione**: druga zapora na drzewie (`$dom->doctype`), test `test_uzg15_doctype_is_rejected_even_when_the_text_check_cannot_see_it`. Wczytanie bez `LIBXML_NOENT` i `LIBXML_DTDLOAD`, z `LIBXML_NONET`; test kontraktowy zakazuje tych flag i `LIBXML_PARSEHUGE` |
+| B1-2 | średnia | Zgodność rachunku: silnik przyjąłby w jednym przeliczeniu wyciągi dwóch rachunków | **naprawione**: `MatchInput` rzuca `mixed_accounts` (kod bez numeru rachunku), test z Red |
+| B1-3 | średnia | Decyzja wskazująca pozycję wykluczoną była zgłaszana jako `competing_assignment` | **naprawione**: `stale_assignment`, test |
+| B1-4 | średnia | Reguła duplikatów silnych identyfikatorów (§7.4) zamyka w konflikcie operacje, które uczciwie powtarzają identyfikator: stałe zlecenie z tym samym `EndToEndId` co miesiąc, dwie raty jednej faktury z tą samą referencją RF | **otwarte, pytanie P13**; kod jest zgodny z §7.4 |
+| B1-5 | niska | Kandydaci liczeni jako iloczyn pozycji i linii | **naprawione**: indeks linii według kwoty i identyfikatora; 5000 pozycji i 5000 linii to około 2 s |
+| B1-6 | niska | `EntryIdentity::of()` przegląda cały wyciąg dla każdego wpisu (kwadratowo; to większość z tych 2 s) | **naprawione po bramce 2 (G2-1)**: `EntryIdentity::forStatement()`, silnik na 5000 pozycji i 5000 linii około 0,1 s |
+| B1-7 | niska | Parser buduje drzewo DOM całego pliku: przy 10 MiB zużycie pamięci jest wielokrotnością rozmiaru | otwarte; limit rozmiaru ogranicza skutek |
+| B1-8 | niska | `continuity` idzie przez float i tolerancję pół centa istniejącej klasy: w walutach o trzech miejscach różnica jednej jednostki minimalnej nie jest wykrywana | otwarte; wynika z zakazu zmiany `StatementContinuity` |
+| B1-9 | niska | Linia z `rappro = 1` bez pary jest poza mostkiem; jeśli uzgodniono ją z późniejszym wyciągiem, mostek pokaże różnicę niewyjaśnioną | otwarte; zgodne z §8 („różnica oznacza pozycje spoza zakresu”) |
+| B1-10 | informacja | Brak IBAN w logach: klasy nie logują i nie wypisują niczego (test kontraktowy); wyjątki i błędy parsera niosą stałe kody, ścieżki elementów i numer wiersza, nigdy wartości z pliku (testy); `toArray()` i `json_encode` wyciągu nie zawierają IBAN (test). **Uwaga dla części 2:** `print_r`/`var_dump` obiektu wyciągu pokazałyby pole prywatne `accountIban`; klej nie może zrzucać obiektów modelu do logu | zapisane |
+| B1-11 | informacja | Waluta i podmiot: R1–R3 egzekwuje silnik (linie i wpisy), tożsamość zawiera klucz rachunku i walutę, walidator decyzji sprawdza podmiot, rachunek i walutę każdej strony; `account_match` (IBAN pliku wobec rachunku Dolibarra) pozostaje w kleju, zgodnie z §6 | zapisane |
+| B1-12 | informacja | Podwójne linie przy ponownym imporcie, uprawnienia, CSRF: nie dotyczy, część 1 nie ma ścieżki zapisu ani punktu wejścia. Ten sam wpis w nakładających się eksportach jest jedną pozycją (testy) | zapisane |
+| B1-13 | informacja | `CamtParser::load()` czyści bufor błędów libxml wywołującego (`libxml_clear_errors()`); stan `libxml_use_internal_errors` jest przywracany (test) | zapisane |
+| B1-14 | informacja | Duplikacja z `StatementSummary`/`loadXml()` nie wzrosła ponad §12.7: parser czyta przez DOM z przestrzenią nazw, bez wyrażenia regularnego usuwającego `xmlns`; wspólna stała rozmiaru jest powtórzona, bo `BankImport` jest sprzężony z Dolibarrem (opis przy `MAX_CONTENT_BYTES`) | zapisane |
+
+### 18.6 Kontrole
+
+| Kontrola | Wynik |
+| --- | --- |
+| `vendor/bin/phpunit` (pełny zestaw) | OK, 367 testów, 5337 asercji (75 istniejących bez zmian, 292 nowe z zestawami danych); stan po poprawkach bramki 2 |
+| Analiza statyczna | repozytorium jej nie ma (`composer.json`: tylko PHPUnit); zamiast niej `php -l` wszystkich nowych plików: bez błędów |
+| Formater | repozytorium go nie ma; nieuruchomiony |
+| `git status` | wyłącznie nowe katalogi `core/class/Reconcile/`, `tests/Unit/Reconcile/`, `tests/Support/`, `tests/fixtures/reconcile/` oraz zmiany w `docs/specs/` |
+| Instalacja na Dolibarrze | nie dotyczy: bez zmian deskryptora, SQL, uprawnień i hooków |
+| Bramka 2 | wykonana przez sesję główną (recenzent Opus, tylko odczyt); zgłoszenia G2-1 do G2-17 w §18.8; po poprawkach pełny zestaw i `php -l` ponownie zielone |
+
+### 18.7 Następny krok
+
+1. Commit sesji głównej (obie bramki wykonane).
+2. Decyzja właściciela o §12.5 (`RemittanceRef::parseTxDtls()`); po niej: odczyt referencji strukturalnej w `CamtParser::detail()` i test UZG-19. Silnik i model są na to gotowe.
+3. Decyzje D1–D29 z §18.2 oraz pytanie P13.
+4. Próba na plikach banku (P3): `Sum` z nadmiarowymi miejscami (D5), klucze dopięcia camt.054, stabilność `AcctSvcrRef`.
+5. D3 część 2 (po P6 i P8): klej `ReconcileService`, `account_match`, rejestr, ekran, blokada w `writePlan()` przez `AccountModePolicy`, jedna wartość limitu rozmiaru pliku dla importu i parsera.
+
+### 18.8 Bramka 2: niezależny przegląd jakości
+
+Recenzent Opus, świeży kontekst, tylko odczyt, uruchomiony przez sesję główną na niezatwierdzonym diffie. Zgłoszeń wysokich brak. Numery wierszy w zgłoszeniach odnosiły się do diffu, dlatego tu są nazwy metod.
+
+| Nr | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2-1 | średnia | `EntryIdentity::of()` wołane dla każdego wpisu przegląda cały wyciąg (kwadratowo) | **naprawione**: `EntryIdentity::forStatement()` liczy liczniki referencji i numery kolejne raz na wyciąg; silnik z niego korzysta. Testy: równość z `of()` dla każdej pozycji, 20 000 wpisów i silnik na 12 000 wpisów w limicie czasu |
+| G2-2 | średnia | Sumy int mogły się przepełnić (kontrole wyciągu, decyzje i mostek w silniku, walidator) | **naprawione zawężeniem zakresu** (D25): `Money::MAX_MINOR`, kontrola w parserze, w konstruktorach modelu i `LedgerLine` oraz w walidatorze; testy kwot granicznych |
+| G2-3 | niska | `CamtParser::MAX_CONTENT_BYTES` jest kopią `BankImport::MAX_FILE_SIZE` | **naprawione w zapisie**: stała jako `10 * 1024 * 1024`, dług zapisany w §12.7 przy P7 |
+| G2-4 | niska | Martwe przypisania w `ReconcileEngine::candidates()` i `result()` | **usunięte** |
+| G2-5 | niska | `components()` zdejmowało z początku tablicy (`array_shift`, kwadratowo) | **naprawione**: indeks głowy kolejki |
+| G2-6 | niska | `CamtDetailLinker::targets()` porównywał wpis awiza z każdym wpisem każdego wyciągu | **naprawione**: indeks według (waluta, kwota, data księgowania); zachowanie bez zmian, istniejące testy |
+| G2-7 | niska | Niespójne części decyzji o tym samym `decisionId` były scalane po cichu | **naprawione** (D28): `stale_assignment`, dwa testy |
+| G2-8 | niska | Mostek brał saldo zamknięcia ostatniego wyciągu bez sprawdzenia, czy kończy się w `periodTo` | **naprawione** (D27): `bridge = null` z powodem `period_end_mismatch`; każdy brak mostka ma nazwany powód; testy |
+| G2-9 | niska | `preg_replace` z flagą `u` zwraca `null` dla złego UTF-8 i identyfikator znikał | **naprawione** (D29), test |
+| G2-10 | informacja | `continuity` przez float nie widzi jednostki minimalnej w walutach o trzech miejscach | **utrwalone testem** `test_g2_10_...` (KWD: różnica do czterech jednostek niewidoczna, sześć wykrywane); zmiana wymaga zmiany `StatementContinuity`, czyli decyzji właściciela (B1-8) |
+| G2-11 | informacja | Waluty o czterech miejscach (`CLF`, `UYW`) dostawały wykładnik domyślny | **naprawione** (D26): odrzucane jako nieobsługiwane, [do potwierdzenia] |
+| G2-12 | informacja | Bezpieczeństwo parsera (DOCTYPE, encje, sieć, limity, brak treści pliku w błędach): bez uwag | zapisane |
+| G2-13 | informacja | Determinizm silnika i wyników: bez uwag | zapisane |
+| G2-14 | informacja | Ponowne użycie istniejącego kodu zgodne z §12.7 | zapisane |
+| G2-15 | informacja | Fikstury: fikcyjne, spójne salda i sumy | zapisane |
+| G2-16 | informacja | Ścieżka importu nietknięta | zapisane |
+| G2-17 | informacja | `ReconciliationBridge` może zostać osobną klasą | zapisane |
