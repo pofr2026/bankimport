@@ -44,7 +44,7 @@ class modBankImport extends DolibarrModules
         $this->config_page_url = array('setup.php@bankimport');
         $this->depends = array();
         $this->requiredby = array();
-        $this->phpmin = array(7, 4);
+        $this->phpmin = array(8, 0);
         $this->langfiles = array("bankimport@bankimport");
 
         // --- Permissions definition ---

@@ -6,7 +6,7 @@ Das BankImport-Modul ermöglicht den Import von Bankauszügen in Dolibarr in zwe
 
 ## Systemanforderungen
 
-- **PHP**: 7.4 oder höher
+- **PHP**: 8.0 oder höher
 - **Dolibarr**: 23.0 oder höher (getestet auf 23.0.3)
 - **Aktiviertes Bank-Modul** in Dolibarr
 

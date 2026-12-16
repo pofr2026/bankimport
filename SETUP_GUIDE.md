@@ -44,7 +44,7 @@ Das Zahnrad-Symbol führt zur Konfigurationsseite des Moduls, wo Sie finden:
 - Sichere Implementierung
 
 ### Systemanforderungen
-- PHP 7.4 oder höher
+- PHP 8.0 oder höher
 - Dolibarr 16.0.0 oder höher
 - Aktiviertes Bank-Modul
 
@@ -71,7 +71,7 @@ https://ihre-dolibarr-domain.com/custom/bankimport/admin/setup.php
 
 ### Problem: Modul kann nicht aktiviert werden
 **Lösung**:
-- Überprüfen Sie die PHP-Version (mindestens 7.4)
+- Überprüfen Sie die PHP-Version (mindestens 8.0)
 - Überprüfen Sie die Dolibarr-Version (mindestens 16.0.0)
 - Prüfen Sie die Dolibarr-Logs auf Fehler
 

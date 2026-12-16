@@ -14,7 +14,7 @@
   "langfiles": [
     "bankimport@bankimport"
   ],
-  "phpmin": "7.4",
+  "phpmin": "8.0",
   "dolibarr_min": "16.0.0",
   "dolibarr_max": "24.0.0",
   "rights": [

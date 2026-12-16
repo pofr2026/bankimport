@@ -1,6 +1,11 @@
 # Changelog for bankimport module
 
 
+## Niewydane
+
+- The module now declares its minimum PHP version correctly: PHP 8.0 (it was 7.4, but the code already could not run on PHP 7.4). The module descriptor, the Composer requirement, the setup page and the installation guides all state PHP 8.0 or higher.
+
+
 ## 0.0.18
 
 - Fix the import crashing on a statement row with an empty value date: an absent CSV `Valutadatum` column (or an XML entry without `<ValDt>`) reached the typed entry planner as an empty value and raised a `TypeError`, aborting that row. The value date now falls back to the booking date for both formats, and that fallback lives in one shared place (`EntryPlan::resolveValueDate()`) used by the CSV and XML planners. Covered by two new unit tests (62 tests total).

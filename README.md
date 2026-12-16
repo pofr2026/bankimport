@@ -27,7 +27,7 @@ Das Format wird beim Upload automatisch erkannt (Sniffing der ersten Bytes). Das
 
 ### System Requirements
 
-- **PHP**: 7.4 oder höher
+- **PHP**: 8.0 oder höher
 - **Dolibarr**: 23.0 oder höher (getestet auf 23.0.3)
 - **Aktiviertes Bank-Modul** in Dolibarr
 

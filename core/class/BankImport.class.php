@@ -687,9 +687,8 @@ class BankImport extends CommonObject
         }
 
         // number_format with an explicit '.' decimal separator and 8 fractional
-        // digits matches the double(24,8) column exactly and is locale-independent
-        // on every PHP version (the module's declared phpmin is 7.4, where a
-        // (string) cast of a float would honour LC_NUMERIC and could emit a comma).
+        // digits matches the double(24,8) column exactly; a (string) cast could
+        // emit exponent notation (1.0E-5) or a different precision.
         $sql = "INSERT INTO " . $table
             . " (fk_account, electronic_seq_nb, num_releve, currency, opbd, clbd, date_import) VALUES ("
             . $accountId . ", "
