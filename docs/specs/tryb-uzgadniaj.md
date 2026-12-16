@@ -5,7 +5,7 @@ execution_tier: deep
 # Tryb „uzgadniaj” (reconcile-only)
 
 - **Status: [do potwierdzenia]**. Specyfikacja napisana 2026-12-16 w trybie bez nadzoru; czeka na zatwierdzenie właściciela. Implementacja nie zaczyna się przed zatwierdzeniem, z wyjątkiem D3 część 1 (czysta logika, §12), jeśli właściciel potwierdzi decyzje oznaczone tam jako wiążące dla interfejsów.
-- **D3 część 1 (czysta logika, §12): zaimplementowana 2026-12-16 w trybie max, zielona, po obu bramkach, niezatwierdzona w Git; czeka na commit sesji głównej.** Stan, decyzje [do potwierdzenia] podjęte przy implementacji, dowody Red i zgłoszenia obu bramek: §18. Poza częścią 1 zostało UZG-19 (§12.5, decyzja właściciela).
+- **D3 część 1 (czysta logika, §12): zaimplementowana 2026-12-16 w trybie max, zielona, po obu bramkach, zatwierdzona w `9ff6a73`.** Stan, decyzje [do potwierdzenia] podjęte przy implementacji, dowody Red i zgłoszenia obu bramek: §18. Poza częścią 1 zostało UZG-19 (§12.5, decyzja właściciela).
 - Pakiety: D2 (ta specyfikacja), D3 (implementacja: część 1 czysta logika, część 2 baza i ekrany), D4 (odbiór na kopii), D0a (prywatność, §14).
 - Podstawa: ustalenia architektury v1 (recenzja R2): dla każdego rachunku jest jeden wykonawca zapisu; BankImport w trybie „uzgadniaj” przechowuje dowód, pary, braki po obu stronach, konflikty i historię decyzji, a nie tworzy płatności, linii bankowych ani dekretów. Dotychczasowy import zostaje jako osobny tryb, wybierany dla rachunku i blokowany po stronie serwera.
 - Wszystkie przykłady w tym dokumencie są fikcyjne.
@@ -630,7 +630,7 @@ Wszystkie próby: jednorazowy Dolibarr 24.0.4 albo odizolowana kopia, dane fikcy
 
 ## 18. D3 część 1: stan, decyzje, dowody (2026-12-16, tryb max, bez nadzoru)
 
-**Stan: zaimplementowana i zielona w drzewie roboczym, niezatwierdzona w Git.** Bramka 1 (przegląd w sesji) wykonana, zgłoszenia w §18.5. Bramka 2 (niezależny recenzent Opus, uruchomiony przez sesję główną) wykonana: bez zgłoszeń wysokich, zgłoszenia i ich status w §18.8. Zakres: wyłącznie nowe pliki; żaden istniejący plik kodu, SQL ani `composer.json` nie został zmieniony.
+**Stan: zaimplementowana, zielona, zatwierdzona w `9ff6a73`.** Bramka 1 (przegląd w sesji) wykonana, zgłoszenia w §18.5. Bramka 2 (niezależny recenzent Opus, uruchomiony przez sesję główną) wykonana: bez zgłoszeń wysokich, zgłoszenia i ich status w §18.8. Zakres: wyłącznie nowe pliki; żaden istniejący plik kodu, SQL ani `composer.json` nie został zmieniony.
 
 ### 18.1 Co powstało
 
