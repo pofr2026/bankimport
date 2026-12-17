@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fikcyjny camt.053 do testu notatki bez IBAN (§21, D0a). IBAN-y fikcyjne (numer
+     rozliczeniowy 99999), nazwy i kwoty zmyślone. Nie jest to fikstura sald: służy tylko
+     niezmienności planu importu (`EntryPlan::planXmlEntry()`) poza treścią notatki. -->
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08">
+  <BkToCstmrStmt>
+    <GrpHdr><MsgId>MSG-FIKCYJNY-NOTE</MsgId><CreDtTm>2026-04-01T06:00:00</CreDtTm></GrpHdr>
+    <Stmt>
+      <Id>STMT-NOTE-2026-03</Id>
+      <Acct><Id><IBAN>CH4299999000000000001</IBAN></Id><Ccy>CHF</Ccy></Acct>
+      <Ntry>
+        <Amt Ccy="CHF">250.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-03-02</Dt></BookgDt><ValDt><Dt>2026-03-02</Dt></ValDt>
+        <AcctSvcrRef>NOTE-0001</AcctSvcrRef>
+        <NtryDtls><TxDtls>
+          <Amt Ccy="CHF">250.00</Amt><CdtDbtInd>CRDT</CdtDbtInd>
+          <RltdPties><Dbtr><Nm>Fikcja Klient AG</Nm></Dbtr><DbtrAcct><Id><IBAN>CH1599999000000000002</IBAN></Id></DbtrAcct></RltdPties>
+          <RltdAgts><DbtrAgt><FinInstnId><BICFI>FIKCCHZZXXX</BICFI></FinInstnId></DbtrAgt></RltdAgts>
+          <RmtInf><Ustrd>Rechnung FA-0101</Ustrd></RmtInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="CHF">80.50</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-03-03</Dt></BookgDt><ValDt><Dt>2026-03-03</Dt></ValDt>
+        <AcctSvcrRef>NOTE-0002</AcctSvcrRef>
+        <NtryDtls><TxDtls>
+          <Amt Ccy="CHF">80.50</Amt><CdtDbtInd>DBIT</CdtDbtInd>
+          <RltdPties><Cdtr><Nm>Fikcja Lieferant GmbH</Nm></Cdtr><CdtrAcct><Id><IBAN>CH8399999000000000003</IBAN></Id></CdtrAcct></RltdPties>
+          <RmtInf><Ustrd>Lieferung 2026-03</Ustrd></RmtInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="CHF">102.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-03-04</Dt></BookgDt><ValDt><Dt>2026-03-04</Dt></ValDt>
+        <AcctSvcrRef>NOTE-0003</AcctSvcrRef>
+        <Chrgs><TtlChrgsAndTaxAmt Ccy="CHF">2.00</TtlChrgsAndTaxAmt></Chrgs>
+        <NtryDtls><TxDtls>
+          <Amt Ccy="CHF">100.00</Amt><CdtDbtInd>DBIT</CdtDbtInd>
+          <RltdPties><Cdtr><Nm>Fikcja Ausland SA</Nm></Cdtr><CdtrAcct><Id><IBAN>FR7699999000000000000000004</IBAN></Id></CdtrAcct></RltdPties>
+          <RmtInf><Ustrd>Facture 44</Ustrd></RmtInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="CHF">40.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-03-05</Dt></BookgDt><ValDt><Dt>2026-03-05</Dt></ValDt>
+        <NtryDtls><TxDtls>
+          <Amt Ccy="CHF">40.00</Amt><CdtDbtInd>CRDT</CdtDbtInd>
+          <RltdPties><Dbtr><Nm>Fikcja Privat</Nm></Dbtr><DbtrAcct><Id><IBAN>CH5699999000000000005</IBAN></Id></DbtrAcct></RltdPties>
+          <RmtInf><Ustrd>Ohne Referenz</Ustrd></RmtInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="CHF">12.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-03-06</Dt></BookgDt><ValDt><Dt>2026-03-06</Dt></ValDt>
+        <AcctSvcrRef>NOTE-0005</AcctSvcrRef>
+        <AddtlNtryInf>Kontofuehrung</AddtlNtryInf>
+      </Ntry>
+    </Stmt>
+  </BkToCstmrStmt>
+</Document>

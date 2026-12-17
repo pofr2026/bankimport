@@ -30,7 +30,8 @@ require_once __DIR__ . '/RemittanceRef.php';
  *   [
  *     'dateo' => int, 'datev' => int,
  *     'num_chq' => string,           // AcctSvcrRef (XML) / mandate reference (CSV)
- *     'owner_other' => string, 'bank_other' => string, 'note' => string,
+ *     'owner_other' => string, 'bank_other' => string,
+ *     'note' => string,              // private note; never the counterparty IBAN (D0a)
  *     'label' => string,             // principal line label
  *     'is_split' => bool,            // true only when an embedded fee was broken out
  *     'lines' => array<int, array{amount: float, label: string, import_key: string, is_fee: bool}>,
@@ -121,15 +122,10 @@ class EntryPlan
         $label = self::limitString($label);
         $owner_other = self::limitString($owner_other);
 
-        // Private note: transaction ref + counterparty IBAN, mirroring the previous inline build.
-        $noteParts = array();
-        if ($transactionId !== '') {
-            $noteParts[] = 'AcctSvcrRef=' . $transactionId;
-        }
-        if ($iban_other !== '') {
-            $noteParts[] = 'CounterpartyIBAN=' . $iban_other;
-        }
-        $note = implode(' ', $noteParts);
+        // Private note: the transaction ref only. The counterparty IBAN is deliberately NOT written
+        // (D0a): llx_bank.note is plain text that Dolibarr also logs inside the INSERT at debug level.
+        // Matching uses line_ref (IBAN HMAC'd by the glue) and dedup the import key, never the note.
+        $note = ($transactionId !== '') ? 'AcctSvcrRef=' . $transactionId : '';
 
         // $ref (the 7th ImportKey::build slot) is unused on the XML path; keep '' to match
         // the original key derivation byte-for-byte.
@@ -271,8 +267,8 @@ class EntryPlan
     }
 
     /**
-     * Build the CSV private note (collector reference, creditor id, counterparty IBAN), matching
-     * the former BankImport::buildNote() so stored notes are unchanged.
+     * Build the CSV private note (collector reference, creditor id). The counterparty IBAN is
+     * deliberately left out (D0a, see planXmlEntry()); it still feeds the import key and line_ref.
      *
      * @param array<int|string, string> $data
      * @param array<string, int>        $fieldMapping
@@ -288,10 +284,6 @@ class EntryPlan
         }
         if (!empty($data[$fieldMapping['creditor_id']])) {
             $note .= $sep . 'GlaeubigerId=' . $data[$fieldMapping['creditor_id']];
-            $sep = ' ';
-        }
-        if (!empty($data[$fieldMapping['counterparty_iban']])) {
-            $note .= $sep . 'CounterpartyIBAN=' . $data[$fieldMapping['counterparty_iban']];
             $sep = ' ';
         }
 

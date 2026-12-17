@@ -3,6 +3,7 @@
 
 ## Niewydane
 
+- Imported bank lines (CAMT.053 and CSV) no longer write the counterparty's IBAN into the line's private note; the bank reference, collector reference and creditor ID stay. Duplicate detection is unchanged, so re-importing a file already imported creates no duplicate lines. Existing notes are not changed.
 - The module now declares its minimum PHP version correctly: PHP 8.0 (it was 7.4, but the code already could not run on PHP 7.4). The module descriptor, the Composer requirement, the setup page and the installation guides all state PHP 8.0 or higher.
 
 

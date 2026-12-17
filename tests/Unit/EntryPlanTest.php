@@ -88,7 +88,7 @@ class EntryPlanTest extends TestCase
         $this->assertSame('ref-dbit-1', $plan['num_chq']);
         $this->assertSame('Acme GmbH', $plan['owner_other']);
         $this->assertStringContainsString('AcctSvcrRef=ref-dbit-1', $plan['note']);
-        $this->assertStringContainsString('CounterpartyIBAN=DE00123456780000000001', $plan['note']);
+        $this->assertSame('AcctSvcrRef=ref-dbit-1', $plan['note'], 'D0a: the note must not carry the counterparty IBAN.');
 
         $line = $plan['lines'][0];
         $this->assertFalse($line['is_fee']);
@@ -290,6 +290,29 @@ class EntryPlanTest extends TestCase
             $line['import_key'],
             'CSV import_key must match the current processRow wiring (transaction_id null, mandate ref as $ref).'
         );
+    }
+
+    /**
+     * D0a (spec tryb-uzgadniaj §14, §21): the CSV note keeps the collector reference and the creditor
+     * id but no longer carries the counterparty IBAN; the IBAN still reaches the import key and
+     * line_ref (HMAC'd by the glue), so dedup and IBAN matching are unaffected.
+     */
+    public function test_plan_csv_note_keeps_collector_and_creditor_but_not_iban(): void
+    {
+        $fieldMapping = [
+            'booking_date' => 0, 'value_date' => 1, 'payment_purpose' => 2, 'amount' => 3,
+            'mandate_reference' => 4, 'counterparty_bic' => 5, 'counterparty_iban' => 6,
+            'counterparty_name' => 7, 'collector_reference' => 8, 'creditor_id' => 9,
+        ];
+        $data = [
+            '28.04.26', '28.04.26', 'Membership', '-25,00', 'MND-8',
+            'BICDE00', 'DE00123456780000000077', 'Club e.V.', 'COLL-1', 'DE98ZZZ00000000001',
+        ];
+
+        $plan = EntryPlan::planCsvRow($data, $fieldMapping, -25.00, self::DATEO, self::DATEV);
+
+        $this->assertSame('Sammlerreferenz=COLL-1 GlaeubigerId=DE98ZZZ00000000001', $plan['note']);
+        $this->assertSame('DE00123456780000000077', $plan['line_ref']['counterparty_iban']);
     }
 
     /**

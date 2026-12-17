@@ -1,0 +1,413 @@
+[
+    {
+        "source": "note-iban/camt053_note.xml",
+        "plan": {
+            "dateo": 1772409600,
+            "datev": 1772409600,
+            "num_chq": "NOTE-0001",
+            "owner_other": "Fikcja Klient AG",
+            "bank_other": "FIKCCHZZXXX",
+            "note": "AcctSvcrRef=NOTE-0001 CounterpartyIBAN=CH1599999000000000002",
+            "label": "Rechnung FA-0101",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 250,
+                    "label": "Rechnung FA-0101",
+                    "import_key": "4110545c3719ce",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": "CH1599999000000000002"
+            }
+        }
+    },
+    {
+        "source": "note-iban/camt053_note.xml",
+        "plan": {
+            "dateo": 1772496000,
+            "datev": 1772496000,
+            "num_chq": "NOTE-0002",
+            "owner_other": "Fikcja Lieferant GmbH",
+            "bank_other": "",
+            "note": "AcctSvcrRef=NOTE-0002 CounterpartyIBAN=CH8399999000000000003",
+            "label": "Lieferung 2026-03",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -80.5,
+                    "label": "Lieferung 2026-03",
+                    "import_key": "835ad53cf88409",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": "CH8399999000000000003"
+            }
+        }
+    },
+    {
+        "source": "note-iban/camt053_note.xml",
+        "plan": {
+            "dateo": 1772582400,
+            "datev": 1772582400,
+            "num_chq": "NOTE-0003",
+            "owner_other": "Fikcja Ausland SA",
+            "bank_other": "",
+            "note": "AcctSvcrRef=NOTE-0003 CounterpartyIBAN=FR7699999000000000000000004",
+            "label": "Facture 44",
+            "is_split": true,
+            "lines": [
+                {
+                    "amount": -100,
+                    "label": "Facture 44",
+                    "import_key": "1110db59eff914",
+                    "is_fee": false
+                },
+                {
+                    "amount": -2,
+                    "label": "Fee: Facture 44",
+                    "import_key": "60b928b0e2d9d0",
+                    "is_fee": true
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": "FR7699999000000000000000004"
+            }
+        }
+    },
+    {
+        "source": "note-iban/camt053_note.xml",
+        "plan": {
+            "dateo": 1772668800,
+            "datev": 1772668800,
+            "num_chq": "",
+            "owner_other": "Fikcja Privat",
+            "bank_other": "",
+            "note": "CounterpartyIBAN=CH5699999000000000005",
+            "label": "Ohne Referenz",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 40,
+                    "label": "Ohne Referenz",
+                    "import_key": "4c99d25103c052",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": "CH5699999000000000005"
+            }
+        }
+    },
+    {
+        "source": "note-iban/camt053_note.xml",
+        "plan": {
+            "dateo": 1772755200,
+            "datev": 1772755200,
+            "num_chq": "NOTE-0005",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=NOTE-0005",
+            "label": "Kontofuehrung",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -12,
+                    "label": "Kontofuehrung",
+                    "import_key": "b43270b139de4b",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "remittance/camt053_refs.xml",
+        "plan": {
+            "dateo": 1772409600,
+            "datev": 1772409600,
+            "num_chq": "REF-0001",
+            "owner_other": "Fikcja Weinhandel GmbH",
+            "bank_other": "",
+            "note": "AcctSvcrRef=REF-0001 CounterpartyIBAN=CH1599999000000000002",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 100,
+                    "label": "",
+                    "import_key": "d3654c9fe5be58",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": "RF18539007547034",
+                "structured_ref_type": "SCOR",
+                "invoice_ref_token": null,
+                "counterparty_iban": "CH1599999000000000002"
+            }
+        }
+    },
+    {
+        "source": "remittance/camt053_refs.xml",
+        "plan": {
+            "dateo": 1772668800,
+            "datev": 1772668800,
+            "num_chq": "REF-0002",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=REF-0002",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 505,
+                    "label": "",
+                    "import_key": "b24595346045aa",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": "210000000003139471430009017",
+                "structured_ref_type": "QRR",
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "remittance/camt053_refs.xml",
+        "plan": {
+            "dateo": 1773100800,
+            "datev": 1773100800,
+            "num_chq": "REF-0003",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=REF-0003",
+            "label": "Kontoführungsgebühr",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -12.5,
+                    "label": "Kontoführungsgebühr",
+                    "import_key": "99979c76799341",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "remittance/camt053_refs.xml",
+        "plan": {
+            "dateo": 1773273600,
+            "datev": 1773273600,
+            "num_chq": "REF-0004",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=REF-0004",
+            "label": "//S1/11/260301/10/FA-0003",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 50,
+                    "label": "//S1/11/260301/10/FA-0003",
+                    "import_key": "021147540cda4b",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": "RF7420260003",
+                "structured_ref_type": "SCOR",
+                "invoice_ref_token": "FA-0003",
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "remittance/camt053_refs.xml",
+        "plan": {
+            "dateo": 1773532800,
+            "datev": 1773532800,
+            "num_chq": "REF-0005",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=REF-0005",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 20,
+                    "label": "",
+                    "import_key": "96ed2799e222a2",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "remittance/camt053_refs.xml",
+        "plan": {
+            "dateo": 1773792000,
+            "datev": 1773792000,
+            "num_chq": "REF-0006",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=REF-0006",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 30,
+                    "label": "",
+                    "import_key": "6afa8057d11127",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "note-iban/statement.csv",
+        "plan": {
+            "dateo": 1772409600,
+            "datev": 1772409600,
+            "num_chq": "MND-0001",
+            "owner_other": "Fikcja Verein e.V.",
+            "bank_other": "FIKCDEZZXXX",
+            "note": "Sammlerreferenz=SAMMLER-0001 GlaeubigerId=DE98ZZZ09999999999 CounterpartyIBAN=DE00999990000000000011",
+            "label": "Beitrag Maerz",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -25,
+                    "label": "Beitrag Maerz",
+                    "import_key": "000e8bce1db145",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": "DE00999990000000000011"
+            }
+        }
+    },
+    {
+        "source": "note-iban/statement.csv",
+        "plan": {
+            "dateo": 1772496000,
+            "datev": 1772496000,
+            "num_chq": "",
+            "owner_other": "Fikcja Kunde GmbH",
+            "bank_other": "FIKCDEZZXXX",
+            "note": "CounterpartyIBAN=DE00999990000000000022",
+            "label": "Rechnung RE-0042",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 119,
+                    "label": "Rechnung RE-0042",
+                    "import_key": "2889b764b8f5d4",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": "DE00999990000000000022"
+            }
+        }
+    },
+    {
+        "source": "note-iban/statement.csv",
+        "plan": {
+            "dateo": 1772582400,
+            "datev": 1772582400,
+            "num_chq": "MND-0003",
+            "owner_other": "Fikcja Energie AG",
+            "bank_other": "",
+            "note": "GlaeubigerId=DE98ZZZ09999999998 CounterpartyIBAN=DE00999990000000000033",
+            "label": "Strom Maerz",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -60.1,
+                    "label": "Strom Maerz",
+                    "import_key": "6ac92feb9af481",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": "DE00999990000000000033"
+            }
+        }
+    },
+    {
+        "source": "note-iban/statement.csv",
+        "plan": {
+            "dateo": 1772668800,
+            "datev": 1772668800,
+            "num_chq": "",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "",
+            "label": "Kontofuehrung",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -4.9,
+                    "label": "Kontofuehrung",
+                    "import_key": "55e515c3eae133",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    }
+]

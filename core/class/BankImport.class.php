@@ -830,7 +830,7 @@ class BankImport extends CommonObject
                     $user,
                     $plan['owner_other'],
                     $plan['bank_other'],
-                    '',   // accountancycode (counterparty IBAN lives in the note; see EntryPlan)
+                    '',   // accountancycode (not used by the import)
                     $plan['datev'],
                     $numReleve,
                     null, // amount_main_currency

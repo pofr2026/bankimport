@@ -4,6 +4,7 @@ namespace BankImport\Tests\Unit;
 
 use BankImport\EntryPlan;
 use BankImport\RemittanceRef;
+use BankImport\Tests\Support\LiveCamt;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../../core/class/EntryPlan.php';
@@ -14,6 +15,10 @@ require_once __DIR__ . '/../../core/class/EntryPlan.php';
  * wpisu fikstury dokładnie to samo co przed wydzieleniem `parseTxDtls()`. Plik wzorcowy
  * wygenerowano z kodu sprzed zmiany i zatwierdzono razem z testem; to test charakteryzujący,
  * więc przechodzi także przed zmianą.
+ *
+ * Wyjątek: `note`. Od D0a (§21) notatka celowo nie zawiera IBAN kontrahenta, więc wzorzec sprzed
+ * §12.5 nie jest już dla niej prawdziwy; notatkę tych samych wpisów sprawdza
+ * `EntryPlanNoteWithoutIbanTest` (ta sama fikstura, osobny wzorzec sprzed §21).
  */
 class RemittanceRefImportInvarianceTest extends TestCase
 {
@@ -24,26 +29,19 @@ class RemittanceRefImportInvarianceTest extends TestCase
     private const DATE = 1772409600;
     private const FEE_LABEL = 'Fee';
 
-    /** Odczyt jak w imporcie na żywo (`BankImport::loadXml()`): bez domyślnego xmlns, SimpleXML. */
-    private static function liveEntries(): \SimpleXMLElement
-    {
-        $content = preg_replace('/\sxmlns="[^"]+"/', '', file_get_contents(self::FIXTURE), 1);
-        $xml = simplexml_load_string($content, 'SimpleXMLElement', LIBXML_NONET);
-        self::assertNotFalse($xml);
-        return $xml->BkToCstmrStmt->Stmt->Ntry;
-    }
-
     public function test_uzg19_import_plan_and_parse_are_unchanged_for_every_entry(): void
     {
         $actual = [];
-        foreach (self::liveEntries() as $ntry) {
-            $actual[] = [
-                'plan' => EntryPlan::planXmlEntry($ntry, self::DATE, self::DATE, true, self::FEE_LABEL),
-                'ref'  => RemittanceRef::parse($ntry),
-            ];
+        foreach (LiveCamt::entries(self::FIXTURE) as $ntry) {
+            $plan = EntryPlan::planXmlEntry($ntry, self::DATE, self::DATE, true, self::FEE_LABEL);
+            unset($plan['note']);
+            $actual[] = ['plan' => $plan, 'ref' => RemittanceRef::parse($ntry)];
         }
 
         $golden = json_decode(file_get_contents(self::GOLDEN), true, 512, JSON_THROW_ON_ERROR);
+        foreach (array_keys($golden) as $i) {
+            unset($golden[$i]['plan']['note']);
+        }
         $this->assertSame($golden, json_decode(json_encode($actual, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR));
     }
 }

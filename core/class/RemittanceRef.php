@@ -19,7 +19,7 @@ namespace BankImport;
  *    is the invoice ref; recovering it gives a direct llx_facture.ref lookup (spec §12.4).
  *
  * The counterparty IBAN is intentionally NOT extracted here: EntryPlan already derives it
- * (direction-aware, feeding the note and import_key), so re-deriving it would duplicate that logic
+ * (direction-aware, feeding import_key and line_ref), so re-deriving it would duplicate that logic
  * (DRY). The wiring reuses EntryPlan's value and pseudonymises it via IbanPseudonymizer.
  *
  * Every field is best-effort: a missing block yields null rather than an error, because real CAMT files

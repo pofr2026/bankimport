@@ -567,7 +567,9 @@ Sposób weryfikacji: J = jednostkowy, I = integracyjny (jednorazowy Dolibarr), K
 
 D3 część 1 potrzebuje z tej listy tylko czterech pierwszych pozycji i buduje je sama.
 
-## 14. D0a: usunięcie IBAN z notatek (opis; implementacja czeka na właściciela)
+## 14. D0a: usunięcie IBAN z notatek (nowe notatki: zrobione, §21; istniejące: otwarte)
+
+**Stan 2026-12-17:** część „nowe notatki” zaimplementowana w trybie max za wyraźną zgodą właściciela na tę jedną zmianę ścieżki zapisu (kolejka `melody-meads-ops/kolejki/2026-12-17-tryb-max-2.md`, odpowiedź 1); kryteria, Red i bramki w §21. Tabela niżej opisuje stan **sprzed** zmiany. Czyszczenie istniejących notatek (ręczna akcja administratora, §16a) i los `Sammlerreferenz=`/`GlaeubigerId=` pozostają otwarte.
 
 Gdzie dziś trafia jawny IBAN kontrahenta:
 
@@ -652,6 +654,7 @@ Właściciel przyjął rekomendacje sesji z 17.12.2026 dla poniższych pozycji. 
 14. Definicje R2-B1 do R2-B4 (§15).
 15. Decyzje D1–D29 podjęte przy implementacji D3 część 1 (§18.2), w tym symetryczny mostek sald (D17) i znaczenie „dokładnie raz” dla konfliktów (D12).
 16. Decyzje D30–D35 podjęte przy implementacji reguły P13 (§20.2).
+17. Decyzja D36 (§21.1): w miejscu IBAN w notatce nie zostaje nic (ani pseudonim, ani końcówka numeru).
 
 ## 18. D3 część 1: stan, decyzje, dowody (2026-12-16, tryb max, bez nadzoru)
 
@@ -1021,3 +1024,78 @@ Recenzent Opus, świeży kontekst, tylko odczyt, uruchomiony przez sesję głów
 | G2-5 | niska | Mapa testów (§18.3) bez UZG-41 | **dodane** |
 | G2-6 | niska | §9.1, pierwszy wiersz: brak zastrzeżenia, że RF jest niepowtórzona | **dodane** |
 | G2-7 | niska | §20.3: opis strażników niespójny z listą Red | **ujednolicone** |
+
+## 21. Przyrost D0a: notatka linii bez IBAN kontrahenta (2026-12-17, tryb max; obie bramki, zamknięty)
+
+Decyzja: §16a (D0a, P9), zgoda właściciela na zmianę ścieżki zapisu: kolejka trybu max 2026-12-17, odpowiedź 1. Poziom `deep` (ścieżka zapisu do `llx_bank`). Stan: **zaimplementowany, bramka 1 wykonana, bramka 2 i commit po stronie sesji głównej.**
+
+### 21.1 Zakres i kryteria
+
+| Kryterium | Weryfikacja |
+| --- | --- |
+| K-1 Notatka linii z importu XML nie zawiera IBAN kontrahenta; zostaje `AcctSvcrRef=<ref>` albo pusta, gdy wpis nie ma referencji | J: `EntryPlanTest::test_plan_xml_single_debit_entry_no_fee` (odwrócona asercja z dawnego wiersza 91), `EntryPlanNoteWithoutIbanTest` |
+| K-2 Notatka wiersza CSV nie zawiera IBAN; `Sammlerreferenz=` i `GlaeubigerId=` bez zmian (decyzja o nich otwarta, P9) | J: `EntryPlanTest::test_plan_csv_note_keeps_collector_and_creditor_but_not_iban`, `EntryPlanNoteWithoutIbanTest` |
+| K-3 Cały plan importu poza `note`, w tym `import_key` każdej linii, `num_chq`, `owner_other`, `bank_other`, daty, kwoty, podział opłaty i `line_ref` (z surowym IBAN dla HMAC w kleju), jest identyczny jak przed zmianą, więc ponowny import tych samych danych nie tworzy duplikatów; `note` równa oczekiwanej nowej postaci | J: `EntryPlanNoteWithoutIbanTest` — wzorzec `tests/fixtures/note-iban/golden-plan-before-21.json` z kodu `HEAD` sprzed zmiany (§21.3); 15 planów, 16 kluczy: 5 wpisów `camt053_note.xml` (CRDT, DBIT, podział opłaty, wpis bez `AcctSvcrRef` z kluczem złożonym zależnym od IBAN, opłata bez szczegółów), 6 wpisów `remittance/camt053_refs.xml`, 4 wiersze `statement.csv` (z `Sammlerreferenz` i `GlaeubigerId`, bez, bez daty waluty, bez IBAN) |
+| K-4 Żaden IBAN kontrahenta z fikstur (8 planów z IBAN) nie trafia do notatki | J: `EntryPlanNoteWithoutIbanTest::test_no_counterparty_iban_of_any_fixture_entry_reaches_a_note` |
+| K-5 `writePlan()`/`addline()` bez zmian poza treścią notatki | przegląd diffu: w `BankImport.class.php` zmieniony tylko komentarz przy `accountancycode` |
+
+Poza zakresem: istniejące notatki w `llx_bank.note` (ręczna akcja administratora, §16a, osobny przyrost); znaczenie klucza importu (bez zmian, IBAN nadal wchodzi do `ImportKey::build()` osobnym argumentem); plik tymczasowy wyciągu.
+
+Decyzja **[do potwierdzenia]** D36: w miejscu IBAN w notatce **nie zostaje nic**. Powód: dopasowanie korzysta z `llx_bankimport_line_ref` (HMAC IBAN, §9) i z klucza importu, nie z notatki; nic w module nie czyta notatki. Odrzucone: pseudonim z `IbanPseudonymizer` (wymagałby pieprzu w czystym planerze, a HMAC i tak jest w `line_ref`; notatkę widzi każdy z prawem odczytu banku, a stały pseudonim pozwala łączyć linie tego samego kontrahenta poza modułem); ostatnie 4 cyfry (dane częściowe bez zastosowania w module, a z nazwą kontrahenta nadal ułatwiają identyfikację rachunku).
+
+### 21.2 Implementacja
+
+- `EntryPlan::planXmlEntry()`: notatka to `AcctSvcrRef=<ref>` albo pusty tekst; usunięty fragment `CounterpartyIBAN=`. `$iban_other` nadal zasila `ImportKey::build()` i `line_ref`.
+- `EntryPlan::buildNote()` (CSV): usunięty fragment `CounterpartyIBAN=`; komentarze klasy i metody poprawione.
+- `BankImport.class.php`: tylko nieaktualny komentarz przy `accountancycode` („counterparty IBAN lives in the note”).
+- Testy: `tests/Support/LiveCamt.php` (odczyt camt jak `loadXml()`, wspólny dla §19 i §21, wydzielony z `RemittanceRefImportInvarianceTest`); `RemittanceRefImportInvarianceTest` porównuje wzorzec §12.5 bez pola `note` (wzorzec sprzed §12.5 zawierał IBAN w notatce REF-0001; notatkę tych samych wpisów sprawdza teraz test §21 na tej samej fiksturze).
+
+### 21.3 Wzorzec sprzed zmiany
+
+`git worktree add --detach <scratch>/wt-head HEAD` (`1f80426`), potem skrypt generatora: najpierw `require` `<worktree>/core/class/EntryPlan.php` (klasa z `HEAD` zdefiniowana przed autoloaderem; generator sprawdza przez refleksję, że plik klasy leży w worktree), następnie autoloader repozytorium, `tests/Support/LiveCamt.php` i `EntryPlanNoteWithoutIbanTest::planAll()`; wynik `json_encode` (pretty) do `golden-plan-before-21.json`. Worktree usunięty po wygenerowaniu. Notatki we wzorcu zawierają `CounterpartyIBAN=` (stan sprzed zmiany); test porównuje je z listą `EXPECTED_NOTES`, a resztę planu wprost ze wzorcem.
+
+### 21.4 Dowody Red
+
+Po odwróceniu asercji i dodaniu testów, przed zmianą `EntryPlan.php`:
+
+```
+vendor/bin/phpunit --filter 'EntryPlanTest|EntryPlanNoteWithoutIban|RemittanceRefImportInvariance'
+EntryPlanNoteWithoutIbanTest::test_note_has_no_counterparty_iban_and_everything_else_matches_the_golden_plan
+  note of plan #0 — Expected 'AcctSvcrRef=NOTE-0001' / Actual 'AcctSvcrRef=NOTE-0001 CounterpartyIBAN=CH1599999000000000002'
+EntryPlanNoteWithoutIbanTest::test_no_counterparty_iban_of_any_fixture_entry_reaches_a_note
+  plan #0 — '… CounterpartyIBAN=CH1599999000000000002' does not contain "CH1599999000000000002"
+EntryPlanTest::test_plan_xml_single_debit_entry_no_fee
+  Expected 'AcctSvcrRef=ref-dbit-1' / Actual 'AcctSvcrRef=ref-dbit-1 CounterpartyIBAN=DE00123456780000000001'
+EntryPlanTest::test_plan_csv_note_keeps_collector_and_creditor_but_not_iban
+  Expected 'Sammlerreferenz=COLL-1 GlaeubigerId=DE98ZZZ00000000001' / Actual '… CounterpartyIBAN=DE00123456780000000077'
+Tests: 15, Assertions: 47, Failures: 4.
+```
+
+Wszystkie IBAN w testach i fiksturach są fikcyjne (numer rozliczeniowy 99999 albo zera).
+
+### 21.5 Bramka 1: przegląd w sesji (wykonawca)
+
+| Oś | Wynik |
+| --- | --- |
+| Podwójne linie przy ponownym imporcie | brak zmian: `import_key` każdej z 16 linii wzorca identyczny (K-3), w tym klucz złożony wpisu bez `AcctSvcrRef` i wierszy CSV, który zależy od IBAN; `isAlreadyImported()` nietknięte |
+| Ścieżka zapisu | `writePlan()`/`addline()` bez zmian kodu; zmienia się wyłącznie wartość argumentu `note` |
+| IBAN w logach | `INSERT` linii logowany przez Dolibarra na poziomie debug nie zawiera już IBAN (notatka bez IBAN; `owner_other` to nazwa, `bank_other` to BIC). Własne `dol_syslog` modułu (wiersze 609, 684, 702, 726, 898, 929) nie zawierają IBAN ani notatki; `writeLineRef()` zapisuje tylko HMAC. Inne miejsca wycieku na ścieżce importu nie znalezione |
+| Pozostałe ryzyko (zapisane, poza zakresem) | klucz złożony (`ImportKey`, CSV i wpis bez referencji) to obcięty SHA-1 m.in. z IBAN, daty, nazwy, kwoty i opisu — pseudonimowy, znaczenia klucza nie wolno zmieniać bez właściciela; istniejące notatki z IBAN zostają do akcji administratora (§16a); IBAN rachunku własnego w danych wyciągu nie jest przedmiotem D0a |
+| Parser XML, waluta, uprawnienia, CSRF | nietknięte |
+
+Bramka 2: do uruchomienia przez sesję główną (jeden recenzent Opus) przed dodaniem do indeksu.
+
+### 21.5a Bramka 2 (recenzent Opus, tylko odczyt)
+
+0 wysokich i średnich. Recenzent niezależnie odtworzył wzorzec z `HEAD` (`git archive`): identyczny. Klucz importu bez zmian we wszystkich gałęziach (XML z referencją i bez, podział opłaty, CSV); nic w module nie czytało `CounterpartyIBAN=` z notatki.
+
+| # | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2-1 | niska | komentarz `RemittanceRef.php:22` o IBAN „feeding the note” | poprawione |
+| G2-2 | niska | `ChangeLog.md`: „full IBAN” sugerował, że część zostaje; znaczniki techniczne | poprawione |
+| G2-3 | niska | test §19 bez porównania `note` | bez zmian: pokrycie przejął `EntryPlanNoteWithoutIbanTest` |
+| G2-4 | info | `fopen` bez sprawdzenia w teście | poprawione |
+
+### 21.6 Kontrole
+
+Pełny `vendor/bin/phpunit`: 400 testów OK (5503 asercje); `php -l` zmienionych i nowych plików PHP czysto. Instalacja na Dolibarrze niepotrzebna (deskryptor, SQL i uprawnienia bez zmian). Test integracyjny zapisu (`writePlan()` na jednorazowym Dolibarrze) **nie istnieje i nie został uruchomiony**; niezmienność zapisu wynika z niezmienności planu (K-3) i braku zmian w `writePlan()` (K-5). Próba na kopii z prawdziwymi danymi nie była wykonywana.
