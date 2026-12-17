@@ -144,29 +144,28 @@ class ReconcileEngineStrongIdTest extends TestCase
         );
     }
 
-    public function test_uzg35_same_id_on_two_bank_positions_bars_both_even_from_attribute_pairing(): void
+    public function test_uzg35_same_bank_reference_on_two_bank_positions_bars_both_even_from_attribute_pairing(): void
     {
-        $statement = B::statement([
-            ['amount' => 12000, 'date' => '2026-01-05', 'details' => [['amount' => 12000, 'e2e' => 'E2E-1']]],
-            ['amount' => 9000, 'date' => '2026-01-06', 'details' => [['amount' => 9000, 'e2e' => 'E2E-1']]],
-        ]);
-        $lines = [B::line(41, 12000, '2026-01-05'), B::line(42, 9000, '2026-01-06', ['e2e' => ['E2E-1']])];
+        // Tylko referencja banku musi być niepowtarzalna; EndToEndId i referencja strukturalna
+        // mogą się powtarzać (P13, ReconcileEngineRepeatedIdTest).
+        $statement = B::statement([['amount' => 12000, 'date' => '2026-01-05', 'ref' => 'B-1'], ['amount' => 9000, 'date' => '2026-01-06', 'ref' => 'B-1']]);
+        $lines = [B::line(41, 12000, '2026-01-05'), B::line(42, 9000, '2026-01-06', ['ref' => 'B-1'])];
 
         $result = ReconcileEngine::match(B::input([$statement], $lines));
 
         $this->assertSame([], $result->pairs);
         $this->assertSame(
             [['type' => 'strong_id_duplicate_bank', 'bankIdentities' => [B::identity($statement, 0), B::identity($statement, 1)], 'ledgerLineIds' => [],
-                'attribute' => 'end_to_end_id', 'deltaMinor' => null, 'decisionId' => null]],
+                'attribute' => 'acct_svcr_ref', 'deltaMinor' => null, 'decisionId' => null]],
             $result->conflicts
         );
         $this->assertSame([41, 42], array_column($result->missingInStatement, 'ledgerLineId'));
     }
 
-    public function test_uzg35_same_id_on_two_ledger_lines_bars_both(): void
+    public function test_uzg35_same_bank_reference_on_two_ledger_lines_bars_both(): void
     {
-        $statement = B::statement([self::inflow(12000)]);
-        $lines = [B::line(41, 12000, '2026-01-05', ['structuredRefs' => [self::RF]]), B::line(42, 12000, '2026-01-06', ['structuredRefs' => [self::RF]])];
+        $statement = B::statement([['amount' => 12000, 'date' => '2026-01-05', 'ref' => 'B-1']]);
+        $lines = [B::line(41, 12000, '2026-01-05', ['ref' => 'B-1']), B::line(42, 12000, '2026-01-06', ['ref' => 'B-1'])];
 
         $result = ReconcileEngine::match(B::input([$statement], $lines));
 
@@ -174,7 +173,7 @@ class ReconcileEngineStrongIdTest extends TestCase
         $this->assertSame([], $result->ambiguous);
         $this->assertSame(
             [['type' => 'strong_id_duplicate_ledger', 'bankIdentities' => [], 'ledgerLineIds' => [41, 42],
-                'attribute' => 'structured_ref', 'deltaMinor' => null, 'decisionId' => null]],
+                'attribute' => 'acct_svcr_ref', 'deltaMinor' => null, 'decisionId' => null]],
             $result->conflicts
         );
         $this->assertSame([B::identity($statement, 0)], array_column($result->missingInLedger, 'bankIdentity'));

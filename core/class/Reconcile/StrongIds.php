@@ -24,6 +24,15 @@ final class StrongIds
     /** Rodzaje w kolejności pierwszeństwa z §7.4. */
     public const KINDS_BY_PRIORITY = [self::KIND_ACCT_SVCR_REF, self::KIND_STRUCTURED_REF, self::KIND_END_TO_END_ID];
 
+    /** Rodzaje, których wartość wskazuje dokładnie jedną operację: powtórzenie jest konfliktem (§7.4). */
+    public const UNIQUE_KINDS = [self::KIND_ACCT_SVCR_REF];
+
+    /**
+     * Rodzaje, które uczciwie się powtarzają (stałe zlecenie, raty jednej faktury): powtórzona
+     * wartość zawęża kandydatów, ale nie wskazuje już jednej operacji (§7.4, decyzja P13).
+     */
+    public const REPEATABLE_KINDS = [self::KIND_STRUCTURED_REF, self::KIND_END_TO_END_ID];
+
     /** Wartości zastępcze, które bank wpisuje zamiast identyfikatora (po normalizacji). */
     public const PLACEHOLDERS = ['NOTPROVIDED'];
 
@@ -86,6 +95,30 @@ final class StrongIds
             return [array_intersect($bankValues, $ledgerValues) !== [] ? self::RELATION_MATCH : self::RELATION_CONTRADICTION, $kind];
         }
         return [self::RELATION_NONE, null];
+    }
+
+    /**
+     * Identyfikatory wspólne obu stronom, we wszystkich rodzajach, jako klucze `key()`.
+     * Inaczej niż `relation()` nie zatrzymuje się na pierwszym rodzaju: niższy rodzaj nie
+     * uchyla wyższego, ale może wskazywać operację, gdy wyższy się powtarza (§7.4).
+     *
+     * @return list<string>
+     */
+    public static function sharedKeys(self $bank, self $ledger): array
+    {
+        $keys = [];
+        foreach (self::KINDS_BY_PRIORITY as $kind) {
+            foreach (array_intersect($bank->values($kind), $ledger->values($kind)) as $value) {
+                $keys[] = self::key($kind, $value);
+            }
+        }
+        return $keys;
+    }
+
+    /** Klucz identyfikatora w indeksach: rodzaj i wartość, bo ta sama wartość w dwóch rodzajach to dwa identyfikatory. */
+    public static function key(string $kind, string $value): string
+    {
+        return $kind . '|' . $value;
     }
 
     /** @return array{acctSvcrRef: ?string, structuredRefs: list<string>, endToEndIds: list<string>} */

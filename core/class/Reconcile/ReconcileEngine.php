@@ -21,9 +21,9 @@ require_once __DIR__ . '/ReconciliationBridge.php';
  *  1. pozycje banku z wyciągów (ten sam wpis w nakładających się eksportach to jedna
  *     pozycja) i odrzucenie wykluczonych (R7, R3, kwota zerowa);
  *  2. obowiązujące decyzje z kontrolą migawek linii;
- *  3. przebieg na poziomie wpisu: duplikaty silnych identyfikatorów, kandydaci R1–R6,
- *     konflikty i sprzeczności identyfikatorów, rozstrzyganie przez silny identyfikator,
- *     jednoznaczność w obie strony (R8);
+ *  3. przebieg na poziomie wpisu: duplikaty referencji banku, kandydaci R1–R6, konflikty
+ *     i sprzeczności identyfikatorów (identyfikator powtórzony tylko zawęża kandydatów),
+ *     rozstrzyganie przez silny identyfikator, jednoznaczność w obie strony (R8);
  *  4. ten sam przebieg na poziomie szczegółów dla paczek, które nie znalazły pary jako całość;
  *  5. klasyfikacja pozostałych pozycji i linii, mostek sald.
  *
@@ -61,6 +61,8 @@ final class ReconcileEngine
     public const REASON_BEFORE_PERIOD     = 'before_period';
 
     public const FLAG_STRONG_ID_CONTRADICTION = 'strong_id_contradiction';
+    /** Powtórzony identyfikator został bez pary po obu stronach: możliwa nadpłata albo niedopłata raty. */
+    public const FLAG_REPEATED_NO_CANDIDATE   = 'strong_id_repeated_no_candidate';
     public const FLAG_BATCH_DETAILS_UNUSABLE  = 'batch_details_unusable';
     public const FLAG_EXPLAINED               = 'explained';
 
@@ -451,26 +453,22 @@ final class ReconcileEngine
     {
         $this->barDuplicateBankIds($identities);
         $this->barDuplicateLedgerIds();
-        $candidates = $this->candidates($identities);
+        $repeated = $this->repeatedIds($identities);
+        $candidates = $this->candidates($identities, $repeated);
         $candidates = $this->pairByStrongId($candidates);
         $this->pairOrGroup($candidates);
+        $this->flagRepeatedLeftOpen($identities, $repeated);
     }
 
     /**
-     * Ten sam silny identyfikator na dwóch różnych pozycjach banku: żadna z nich nie
-     * paruje się ani przez identyfikator, ani przez atrybuty (§7.4).
+     * Ta sama referencja banku na dwóch różnych pozycjach banku: żadna z nich nie paruje
+     * się ani przez identyfikator, ani przez atrybuty (§7.4).
      *
      * @param list<string> $identities
      */
     private function barDuplicateBankIds(array $identities): void
     {
-        $carriers = [];
-        foreach ($identities as $identity) {
-            if (!isset($this->bankSettled[$identity])) {
-                $carriers[$identity] = $this->positions[$identity]['strongIds'];
-            }
-        }
-        foreach (self::duplicateGroups($carriers) as [$kind, $group]) {
+        foreach (self::duplicateGroups($this->bankCarriers($identities)) as [$kind, $group]) {
             foreach ($group as $identity) {
                 $this->bankSettled[$identity] = self::SETTLED_CONFLICT;
             }
@@ -478,16 +476,10 @@ final class ReconcileEngine
         }
     }
 
-    /** Ten sam silny identyfikator na dwóch liniach Dolibarra (§7.4). */
+    /** Ta sama referencja banku na dwóch liniach Dolibarra (§7.4). */
     private function barDuplicateLedgerIds(): void
     {
-        $carriers = [];
-        foreach ($this->lines as $lineId => $line) {
-            if (!isset($this->lineSettled[$lineId]) && !isset($this->foreignLines[$lineId])) {
-                $carriers[$lineId] = $line->strongIds;
-            }
-        }
-        foreach (self::duplicateGroups($carriers) as [$kind, $group]) {
+        foreach (self::duplicateGroups($this->ledgerCarriers()) as [$kind, $group]) {
             foreach ($group as $lineId) {
                 $this->lineSettled[$lineId] = self::SETTLED_CONFLICT;
             }
@@ -496,7 +488,115 @@ final class ReconcileEngine
     }
 
     /**
-     * Grupy nośników, które dzielą co najmniej jeden identyfikator tego samego rodzaju.
+     * Otwarte pozycje banku przebiegu z ich identyfikatorami, w kolejności wyniku.
+     *
+     * @param list<string> $identities
+     * @return array<string, StrongIds>
+     */
+    private function bankCarriers(array $identities): array
+    {
+        $carriers = [];
+        foreach ($identities as $identity) {
+            if (!isset($this->bankSettled[$identity])) {
+                $carriers[$identity] = $this->positions[$identity]['strongIds'];
+            }
+        }
+        return $carriers;
+    }
+
+    /**
+     * Otwarte linie tego rachunku z ich identyfikatorami, rosnąco.
+     *
+     * @return array<int, StrongIds>
+     */
+    private function ledgerCarriers(): array
+    {
+        $carriers = [];
+        foreach ($this->lines as $lineId => $line) {
+            if (!isset($this->lineSettled[$lineId]) && !isset($this->foreignLines[$lineId])) {
+                $carriers[$lineId] = $line->strongIds;
+            }
+        }
+        return $carriers;
+    }
+
+    /**
+     * Identyfikatory rodzajów powtarzalnych, które niesie więcej niż jedna otwarta pozycja
+     * banku przebiegu albo więcej niż jedna otwarta linia. Taki identyfikator nie wskazuje
+     * jednej operacji: nadal zawęża kandydatów (zgodność i sprzeczność), ale jego zgodność
+     * przy niezgodnym atrybucie nie jest konfliktem (§7.4, decyzja P13).
+     *
+     * @param list<string> $identities
+     * @return array<string, true> zbiór kluczy `StrongIds::key()`
+     */
+    private function repeatedIds(array $identities): array
+    {
+        $repeated = [];
+        foreach ([$this->bankCarriers($identities), $this->ledgerCarriers()] as $side) {
+            $seen = [];
+            foreach ($side as $ids) {
+                foreach (self::repeatableKeys($ids) as $key) {
+                    if (isset($seen[$key])) {
+                        $repeated[$key] = true;
+                    }
+                    $seen[$key] = true;
+                }
+            }
+        }
+        return $repeated;
+    }
+
+    /** @return list<string> klucze `StrongIds::key()` wartości rodzajów powtarzalnych */
+    private static function repeatableKeys(StrongIds $ids): array
+    {
+        $keys = [];
+        foreach (StrongIds::REPEATABLE_KINDS as $kind) {
+            foreach ($ids->values($kind) as $value) {
+                $keys[] = StrongIds::key($kind, $value);
+            }
+        }
+        return $keys;
+    }
+
+    /**
+     * Identyfikator powtórzony nie daje konfliktu niezgodności, więc nadpłacona rata i jej
+     * linia trafiłyby do braków bez śladu związku. Gdy po przebiegu ten sam powtórzony
+     * identyfikator zostaje otwarty po obu stronach, obie dostają oznaczenie; sama linia
+     * następnego miesiąca albo sam wpis bez linii oznaczenia nie dostają.
+     *
+     * @param list<string>        $identities
+     * @param array<string, true> $repeated
+     */
+    private function flagRepeatedLeftOpen(array $identities, array $repeated): void
+    {
+        if ($repeated === []) {
+            return;
+        }
+        $openKeys = static function (array $carriers) use ($repeated): array {
+            $byCarrier = [];
+            foreach ($carriers as $carrier => $ids) {
+                $byCarrier[$carrier] = array_intersect_key(array_flip(self::repeatableKeys($ids)), $repeated);
+            }
+            return $byCarrier;
+        };
+        $bank = $openKeys($this->bankCarriers($identities));
+        $ledger = $openKeys($this->ledgerCarriers());
+        $onBothSides = array_intersect_key(array_merge([], ...array_values($bank)), array_merge([], ...array_values($ledger)));
+
+        foreach ($bank as $identity => $keys) {
+            if (array_intersect_key($keys, $onBothSides) !== []) {
+                $this->bankFlags[$identity][self::FLAG_REPEATED_NO_CANDIDATE] = true;
+            }
+        }
+        foreach ($ledger as $lineId => $keys) {
+            if (array_intersect_key($keys, $onBothSides) !== []) {
+                $this->lineFlags[$lineId][self::FLAG_REPEATED_NO_CANDIDATE] = true;
+            }
+        }
+    }
+
+    /**
+     * Grupy nośników, które dzielą co najmniej jedną wartość rodzaju niepowtarzalnego.
      * Nośniki połączone łańcuchem wspólnych identyfikatorów tworzą jedną grupę, żeby każdy
      * trafił do dokładnie jednego konfliktu.
      *
@@ -507,7 +607,7 @@ final class ReconcileEngine
     {
         $edges = [];
         $kindOf = [];
-        foreach (StrongIds::KINDS_BY_PRIORITY as $kind) {
+        foreach (StrongIds::UNIQUE_KINDS as $kind) {
             $byValue = [];
             foreach ($carriers as $key => $ids) {
                 foreach ($ids->values($kind) as $value) {
@@ -549,11 +649,14 @@ final class ReconcileEngine
      *
      * Zgodny silny identyfikator nigdy nie uchyla warunków: przy niezgodnym atrybucie
      * daje konflikt, a obie strony przestają być kandydatami dla kogokolwiek (§7.4).
+     * Wyjątkiem jest identyfikator powtórzony (`repeatedIds()`): tam niezgodny atrybut
+     * oznacza po prostu inną ratę albo inny miesiąc, więc linia nie jest kandydatem.
      *
-     * @param list<string> $identities
+     * @param list<string>        $identities
+     * @param array<string, true> $repeated   wynik `repeatedIds()`
      * @return list<array{bank: string, line: int, strong: ?string}>
      */
-    private function candidates(array $identities): array
+    private function candidates(array $identities, array $repeated): array
     {
         $candidates = [];
         $found = [];
@@ -563,14 +666,18 @@ final class ReconcileEngine
                 continue;
             }
             $position = $this->positions[$identity];
-            foreach ($this->linesWorthComparing($position, $byAmount, $byStrongId) as $lineId) {
+            foreach ($this->linesWorthComparing($position, $byAmount, $byStrongId, $repeated) as $lineId) {
                 $line = $this->lines[$lineId];
                 if (isset($this->rejected[$identity . '|' . $lineId])) {
                     continue;
                 }
                 [$relation, $kind] = StrongIds::relation($position['strongIds'], $line->strongIds);
+                // Zgodność wskazuje tę jedną operację, gdy choć jedna wspólna wartość dowolnego rodzaju nie
+                // jest powtórzona: przy powtórzonej RF własny EndToEndId raty nadal ją identyfikuje.
+                $identifies = $relation === StrongIds::RELATION_MATCH
+                    && array_diff_key(array_flip(StrongIds::sharedKeys($position['strongIds'], $line->strongIds)), $repeated) !== [];
                 if (isset($this->foreignLines[$lineId])) {
-                    if ($relation === StrongIds::RELATION_MATCH) {
+                    if ($identifies) {
                         $attribute = self::FOREIGN_LINE_ATTRIBUTES[$this->foreignLines[$lineId]];
                         $found[] = self::conflict(self::CONFLICT_ATTRIBUTE_MISMATCH, [$identity], [$lineId], $attribute);
                     }
@@ -579,14 +686,14 @@ final class ReconcileEngine
                 // Kwota zerowa nie dochodzi do tego miejsca, więc równa kwota oznacza też równy znak (R4, R5).
                 $sameAmount = $position['amountMinor'] === $line->amountMinor;
                 $inWindow = $this->inWindow($position['bookingDate'], $line->operationDate);
-                if ($relation === StrongIds::RELATION_MATCH && !$sameAmount) {
+                if ($identifies && !$sameAmount) {
                     $sameSign = ($position['amountMinor'] > 0) === ($line->amountMinor > 0);
                     $found[] = $sameSign
                         ? self::conflict(self::CONFLICT_ATTRIBUTE_MISMATCH, [$identity], [$lineId], self::ATTRIBUTE_AMOUNT, $position['amountMinor'] - $line->amountMinor)
                         : self::conflict(self::CONFLICT_ATTRIBUTE_MISMATCH, [$identity], [$lineId], self::ATTRIBUTE_SIGN);
                     continue;
                 }
-                if ($relation === StrongIds::RELATION_MATCH && !$inWindow) {
+                if ($identifies && !$inWindow) {
                     $found[] = self::conflict(self::CONFLICT_DATE_OUTSIDE_WINDOW, [$identity], [$lineId]);
                     continue;
                 }
@@ -633,7 +740,7 @@ final class ReconcileEngine
             }
             foreach (StrongIds::KINDS_BY_PRIORITY as $kind) {
                 foreach ($line->strongIds->values($kind) as $value) {
-                    $byStrongId[$kind . '|' . $value][] = $lineId;
+                    $byStrongId[StrongIds::key($kind, $value)][] = $lineId;
                 }
             }
         }
@@ -644,14 +751,20 @@ final class ReconcileEngine
      * @param array<string, mixed>       $position
      * @param array<int, list<int>>      $byAmount
      * @param array<string, list<int>>   $byStrongId
+     * @param array<string, true>        $repeated   wynik `repeatedIds()`
      * @return list<int> identyfikatory linii rosnąco
      */
-    private function linesWorthComparing(array $position, array $byAmount, array $byStrongId): array
+    private function linesWorthComparing(array $position, array $byAmount, array $byStrongId, array $repeated): array
     {
         $lineIds = array_fill_keys($byAmount[$position['amountMinor']] ?? [], true);
         foreach (StrongIds::KINDS_BY_PRIORITY as $kind) {
             foreach ($position['strongIds']->values($kind) as $value) {
-                $lineIds += array_fill_keys($byStrongId[$kind . '|' . $value] ?? [], true);
+                $key = StrongIds::key($kind, $value);
+                // Identyfikator powtórzony nie daje konfliktu, więc linia o innej kwocie nic nie wniesie;
+                // bez tego wartość wpisana przez bank wszędzie robi z przebiegu iloczyn pozycji i linii.
+                if (!isset($repeated[$key])) {
+                    $lineIds += array_fill_keys($byStrongId[$key] ?? [], true);
+                }
             }
         }
         $lineIds = array_keys($lineIds);

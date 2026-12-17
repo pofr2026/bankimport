@@ -5,7 +5,7 @@ execution_tier: deep
 # Tryb „uzgadniaj” (reconcile-only)
 
 - **Status: [do potwierdzenia]**. Specyfikacja napisana 2026-12-16 w trybie bez nadzoru; czeka na zatwierdzenie właściciela. Decyzje właściciela z 2026-12-17 (§12.5, P2, P6, P13, D1–D29, P9, PHP 8.0): §16a. Implementacja nie zaczyna się przed zatwierdzeniem, z wyjątkiem D3 część 1 (czysta logika, §12), jeśli właściciel potwierdzi decyzje oznaczone tam jako wiążące dla interfejsów.
-- **D3 część 1 (czysta logika, §12): zaimplementowana 2026-12-16 w trybie max, zielona, po obu bramkach, zatwierdzona w `9ff6a73`.** Stan, decyzje [do potwierdzenia] podjęte przy implementacji, dowody Red i zgłoszenia obu bramek: §18. UZG-19 (§12.5) zrobione w osobnym przyroście 2026-12-17 (§19).
+- **D3 część 1 (czysta logika, §12): zaimplementowana 2026-12-16 w trybie max, zielona, po obu bramkach, zatwierdzona w `9ff6a73`.** Stan, decyzje [do potwierdzenia] podjęte przy implementacji, dowody Red i zgłoszenia obu bramek: §18. Reguła P13 (identyfikatory powtarzalne) zaimplementowana 2026-12-17: §7.4, §20. UZG-19 (§12.5) zrobione w osobnym przyroście 2026-12-17 (§19).
 - Pakiety: D2 (ta specyfikacja), D3 (implementacja: część 1 czysta logika, część 2 baza i ekrany), D4 (odbiór na kopii), D0a (prywatność, §14).
 - Podstawa: ustalenia architektury v1 (recenzja R2): dla każdego rachunku jest jeden wykonawca zapisu; BankImport w trybie „uzgadniaj” przechowuje dowód, pary, braki po obu stronach, konflikty i historię decyzji, a nie tworzy płatności, linii bankowych ani dekretów. Dotychczasowy import zostaje jako osobny tryb, wybierany dla rachunku i blokowany po stronie serwera.
 - Wszystkie przykłady w tym dokumencie są fikcyjne.
@@ -188,12 +188,21 @@ Po stronie Dolibarra silne identyfikatory linii dostarcza klej (D3 część 2): 
 | --- | --- | --- |
 | `strong_id_attribute_mismatch` | identyfikator zgodny, a różni się kwota, znak, waluta albo rachunek | brak pary; obie strony otwarte; wynik podaje, który atrybut i o ile (przy kwocie różnica w jednostkach minimalnych) |
 | `strong_id_date_outside_window` | identyfikator i R1–R5 zgodne, data poza oknem R6 | brak pary; człowiek może przyjąć parę decyzją ręczną |
-| `strong_id_duplicate_bank` | ten sam identyfikator na dwóch różnych pozycjach banku tego rachunku | żadna z nich nie paruje się przez identyfikator ani przez atrybuty; obie otwarte |
-| `strong_id_duplicate_ledger` | ten sam identyfikator na dwóch liniach Dolibarra | jak wyżej, po stronie Dolibarra |
+| `strong_id_duplicate_bank` | ten sam `AcctSvcrRef` na dwóch różnych pozycjach banku tego rachunku | żadna z nich nie paruje się przez identyfikator ani przez atrybuty; obie otwarte |
+| `strong_id_duplicate_ledger` | ten sam `AcctSvcrRef` na dwóch liniach Dolibarra | jak wyżej, po stronie Dolibarra |
 | `strong_id_contradiction` | kandydat po atrybutach, ale obie strony mają niepusty identyfikator tego samego rodzaju o różnych wartościach | para wykluczona z kandydatów; jeśli była jedynym kandydatem, pozycje trafiają do braków z tym oznaczeniem |
 | `stale_assignment` | obowiązująca decyzja wskazuje linię, której kwota albo data różni się od migawki, albo linii już nie ma | decyzja przestaje obowiązywać w wyniku; obie strony otwarte; w rejestrze dopisywane jest unieważnienie (D3 część 2) |
 
 Ten sam wpis w dwóch nakładających się eksportach nie jest duplikatem: ma jedną tożsamość (§12.4) i dwa dowody.
+
+**Identyfikatory powtarzalne (decyzja P13, §16a; implementacja i dowody: §20).** Tylko `AcctSvcrRef` musi być niepowtarzalny (`StrongIds::UNIQUE_KINDS`). Referencja strukturalna i `EndToEndId` (`StrongIds::REPEATABLE_KINDS`) uczciwie się powtarzają: stałe zlecenie niesie co miesiąc ten sam `EndToEndId`, raty jednej faktury tę samą RF. Reguła:
+
+1. Wartość rodzaju powtarzalnego jest **powtórzona**, gdy niesie ją więcej niż jedna otwarta pozycja banku przebiegu (§9.2: osobno wpisy, osobno szczegóły) albo więcej niż jedna otwarta linia tego rachunku. Pozycje i linie zamknięte wcześniej (obowiązująca decyzja, wykluczenie, konflikt `strong_id_duplicate_*`) oraz linie innego podmiotu, rachunku i waluty się nie liczą.
+2. Powtórzenie **nie jest konfliktem** i niczego nie zamyka.
+3. Identyfikator powtórzony **nadal zawęża kandydatów**, tą samą relacją co każdy inny (D11): pozycja z identyfikatorem jest kandydatem tylko dla linii, która niesie tę samą wartość tego rodzaju (kandydat ze zgodnym identyfikatorem) albo nie niesie żadnej wartości tego rodzaju (kandydat po atrybutach); linia z inną wartością tego rodzaju to `strong_id_contradiction`. Kandydat ze zgodnym identyfikatorem ma pierwszeństwo przed kandydatem bez identyfikatora na zasadach §7.3.
+4. O parze decydują atrybuty R1–R7 i jednoznaczność R8: para powstaje, gdy zostaje dokładnie jeden kandydat w obie strony (podstawa `strong_id`, gdy linia niesie identyfikator, inaczej `attributes`). Gdy po atrybutach zostaje więcej niż jeden (dwie identyczne raty tego samego dnia), wszystkie zostają otwarte jako **grupa niejednoznaczna** (§7.3), bez pary.
+5. Identyfikator powtórzony nie wskazuje jednej operacji, więc jego zgodność przy innej kwocie, znaku albo dacie poza oknem **nie daje** `strong_id_attribute_mismatch` ani `strong_id_date_outside_window`: to po prostu inna rata albo inny miesiąc i linia nie jest kandydatem. Konflikty te obowiązują bez zmian, gdy pozycję i linię łączy choć jedna wartość **dowolnego rodzaju**, która nie jest powtórzona (w szczególności nadpłata z §9.1 oraz rata z powtórzoną RF, ale własnym `EndToEndId`).
+6. Gdy po przebiegu ten sam powtórzony identyfikator zostaje bez pary po obu stronach (otwarta pozycja banku i otwarta linia), obie dostają oznaczenie `strong_id_repeated_no_candidate` w `flags` braków albo pozycji w drodze: możliwa nadpłata albo niedopłata raty. Oznaczenie jest wskazówką, nie konfliktem, i niczego nie blokuje. [do potwierdzenia, D35]
 
 Przy konflikcie i niejednoznaczności **oba dowody zostają, sprawa jest otwarta**; moduł niczego nie usuwa i niczego nie wybiera.
 
@@ -253,7 +262,7 @@ Faktura na 100,00, wpływ 120,00 (fikcyjne). Moduł nie zna faktur; widzi tylko 
 
 | Stan Dolibarra | Wynik |
 | --- | --- |
-| linia +100,00 z referencją RF zgodną z wpisem | `strong_id_attribute_mismatch`, atrybut kwota, różnica +20,00; brak pary; obie strony otwarte |
+| linia +100,00 z referencją RF zgodną z wpisem; RF niepowtórzona (§7.4 pkt 5) | `strong_id_attribute_mismatch`, atrybut kwota, różnica +20,00; brak pary; obie strony otwarte |
 | linia +100,00 bez silnego identyfikatora | wpis +120,00 w `missing_in_ledger`, linia +100,00 w `missing_in_statement`; moduł nie sugeruje związku |
 | po korekcie przez człowieka jedna linia +120,00 | zwykła para 1:1 |
 | po korekcie dwie linie +100,00 i +20,00 | silnik nie łączy ich sam; człowiek rejestruje `manual_group`, moduł sprawdza sumę 120,00 |
@@ -422,13 +431,13 @@ Elementy wyniku:
 - `pairs`: `bankIdentity`, `level` (`entry` \| `detail`), `ledgerLineId`, `basis` (`strong_id` \| `attributes` \| `manual`), `state` (`proposed` \| `confirmed`), `strongIdType` (gdy dotyczy);
 - `ambiguous`: grupy `bankIdentities` + `ledgerLineIds`;
 - `conflicts`: `type` (z §7.4 i §9.3), `bankIdentities`, `ledgerLineIds`, `attribute`, `deltaMinor` (gdy dotyczy), `decisionId` (dla `stale_assignment`);
-- `missingInLedger`: `bankIdentity`, `level`, `amountMinor`, `flags` (np. `batch_details_unusable`, `strong_id_contradiction`, `explained`);
-- `missingInStatement`, `inTransit`, `reconciledElsewhere`: `ledgerLineId`, `amountMinor`;
+- `missingInLedger`: `bankIdentity`, `level`, `amountMinor`, `flags` (np. `batch_details_unusable`, `strong_id_contradiction`, `strong_id_repeated_no_candidate`, `explained`);
+- `missingInStatement`, `inTransit`, `reconciledElsewhere`: `ledgerLineId`, `amountMinor`; dwie pierwsze także `flags` (D18: `strong_id_contradiction`, `strong_id_repeated_no_candidate`);
 - `excluded`: `bankIdentity`, `reason` (`not_booked`, `currency_mismatch`, `zero_amount`);
 - `batches`: `bankIdentity` wpisu, `state` (`batch_complete` \| `batch_partial`), liczba szczegółów i liczba sparowanych;
 - `bridge`: wynik `ReconciliationBridge` albo `null`, gdy brak salda Dolibarra lub salda zamknięcia.
 
-Kolejność działania silnika (stała): odrzucenie pozycji wykluczonych; zastosowanie obowiązujących decyzji z kontrolą migawek (`stale_assignment`); wykrycie duplikatów silnych identyfikatorów; przebieg na poziomie wpisu (kandydaci R1–R7, sprzeczności identyfikatorów, rozstrzyganie przez `strong_id`, R8–R9); przebieg na poziomie szczegółów (§9.2); klasyfikacja pozostałych linii (§8); mostek.
+Kolejność działania silnika (stała): odrzucenie pozycji wykluczonych; zastosowanie obowiązujących decyzji z kontrolą migawek (`stale_assignment`); wykrycie duplikatów referencji banku (`AcctSvcrRef`; identyfikatory powtarzalne tylko zawężają kandydatów, §7.4); przebieg na poziomie wpisu (kandydaci R1–R7, sprzeczności identyfikatorów, rozstrzyganie przez `strong_id`, R8–R9); przebieg na poziomie szczegółów (§9.2); klasyfikacja pozostałych linii (§8); mostek.
 
 Dodatkowe klasy:
 
@@ -509,6 +518,7 @@ Sposób weryfikacji: J = jednostkowy, I = integracyjny (jednorazowy Dolibarr), K
 | UZG-37 | Zmiana kwoty albo daty linii względem migawki daje `stale_assignment` i otwiera obie strony | J | 1 |
 | UZG-38 | Wpis o statusie innym niż `BOOK`, o walucie innej niż rachunku i o kwocie zero trafia do `excluded` z właściwym powodem | J | 1 |
 | UZG-39 | Determinizm: przetasowanie list wejściowych nie zmienia `toArray()` wyniku; silnik nie czyta zegara | J | 1 |
+| UZG-41 | Identyfikatory powtarzalne (P13, §7.4): powtórzony `EndToEndId` albo referencja strukturalna nie jest konfliktem; para po atrybutach przy jednym kandydacie, grupa niejednoznaczna przy kilku; `AcctSvcrRef` bez zmian. Kryteria szczegółowe P13-1 do P13-9 w §20.1 | J | 1 |
 | UZG-40 | Każda pozycja banku i każda linia z okresu występuje w wyniku dokładnie raz (w parach, niejednoznacznych, konfliktach, brakach, w drodze, wykluczonych albo uzgodnionych gdzie indziej) | J (test własności na generowanych danych) | 1 |
 
 ### 13.5 Dwie strony, okres graniczny, nadpłata, paczki
@@ -589,7 +599,7 @@ Wszystkie próby: jednorazowy Dolibarr 24.0.4 albo odizolowana kopia, dane fikcy
 | --- | --- | --- |
 | **R2-B1 Zero zapisów finansowych** | Migawka przed. Pełny przebieg w trybie `reconcile`: wczytanie camt.053 i camt.054, kontrole, parowanie, przyjęcie par, decyzja ręczna, odrzucenie, cofnięcie, ponowne wczytanie tego samego pliku, otwarcie odsyłacza do natywnego ekranu bez naciskania „Uzgodnij”. Migawka po. | Liczba wierszy i suma kwot bez zmian w `llx_bank` (osobno: wszystkie, `rappro = 1`, z niepustym `num_releve`), `llx_bank_url`, `llx_paiement`, `llx_paiement_facture`, `llx_paiementfourn`, `llx_paiementfourn_facturefourn`, `llx_payment_various`, `llx_accounting_bookkeeping`, `llx_category_bankline`; saldo każdego rachunku bez zmian; największy `rowid` w `llx_bank` bez zmian. Zmieniły się wyłącznie tabele `llx_bankimport_*` i katalog dokumentów modułu. |
 | **R2-B2 Powtórzenie po ręcznym uzupełnieniu** | Wyciąg z wpisem bez linii w Dolibarrze: wynik pokazuje brak. Człowiek dodaje linię zwykłym ekranem Dolibarra. Ponowne przeliczenie tego samego dowodu, a potem wczytanie nakładającego się eksportu z tym samym wpisem. | Po uzupełnieniu wpis ma propozycję pary z dodaną linią, brak znika; moduł nie utworzył żadnej linii (R2-B1 nadal spełnione); nakładający się eksport nie tworzy drugiego wpisu ani drugiej pary; wcześniejsze decyzje pozostają. |
-| **R2-B3 Niejednoznaczność i konflikt** | (a) Dwie linie o tej samej kwocie w oknie dat i jeden wpis. (b) Wpis z referencją RF zgodną z linią o innej kwocie (nadpłata 120 wobec 100). (c) Ten sam silny identyfikator na dwóch liniach. | W żadnym przypadku nie ma pary; oba dowody (wpis i każda linia) są widoczne jako otwarte z nazwanym powodem; nic nie zostało usunięte ani wybrane automatycznie; po decyzji ręcznej dla (a) pozostała linia jest w brakach. |
+| **R2-B3 Niejednoznaczność i konflikt** | (a) Dwie linie o tej samej kwocie w oknie dat i jeden wpis. (b) Wpis z referencją RF zgodną z linią o innej kwocie (nadpłata 120 wobec 100). (c) Ten sam `AcctSvcrRef` na dwóch liniach. (d) Wariant P13 (§7.4): ta sama RF albo `EndToEndId` na dwóch liniach o tej samej kwocie w oknie dat i jeden wpis. | W żadnym przypadku nie ma pary (w (d) grupa niejednoznaczna, nie konflikt; gdyby atrybutami pasowała tylko jedna z linii, powstałaby zwykła para); oba dowody (wpis i każda linia) są widoczne jako otwarte z nazwanym powodem; nic nie zostało usunięte ani wybrane automatycznie; po decyzji ręcznej dla (a) pozostała linia jest w brakach. |
 | **R2-B4 Blokada trybu po stronie serwera** | Rachunek w trybie `reconcile`. (a) Spreparowane żądanie `commit` importu z identyfikatorem tego rachunku i ważnym tokenem. (b) To samo dla rachunku `unset`. (c) Użytkownik bez uprawnienia `reconcile` otwiera wynik. (d) Rachunek innego podmiotu podany wprost. (e) Natywne „Uzgodnij” po odsyłaczu z modułu. | (a), (b): odmowa, zero nowych wierszy w `llx_bank`, czytelny komunikat. (c), (d): odmowa dostępu. (e): `rappro` i `num_releve` ustawione przez rdzeń dla zaznaczonych linii, moduł pokazuje „potwierdzone natywnie” wyłącznie z odczytu, a migawka R2-B1 różni się tylko o te flagi. |
 
 ## 16. Otwarte pytania do właściciela
@@ -608,7 +618,7 @@ Wszystkie próby: jednorazowy Dolibarr 24.0.4 albo odizolowana kopia, dane fikcy
 | P10 | Potwierdzić definicje i numerację R2-B1 do R2-B4 | przyjąć §15 |
 | P11 | Domyślne okno dat (5 i 5 dni) i `transitDays` | potwierdzić po miesiącu wzorcowym |
 | P12 | Czy w trybie `reconcile` nadal utrzymywać łańcuch sald w `llx_bankimport_statement` (własna tabela, więc zgodne z §3) | tak |
-| P13 | Reguła duplikatów silnych identyfikatorów (§7.4) dotyczy też identyfikatorów, które uczciwie się powtarzają: `EndToEndId` stałego zlecenia co miesiąc, referencja RF faktury płaconej w ratach. Dziś każda taka para pozycji trafia do konfliktu `strong_id_duplicate_bank` albo `strong_id_duplicate_ledger` i nie paruje się nawet po atrybutach (zgłoszenie B1-4, §18.5). Czy tak ma zostać? | zostawić dla `AcctSvcrRef`; dla `EndToEndId` i referencji strukturalnej rozważyć: powtórzenie odbiera identyfikatorowi moc rozstrzygania, ale nie blokuje pary po atrybutach. Decyzja po próbie na danych |
+| P13 | Reguła duplikatów silnych identyfikatorów (§7.4) dotyczy też identyfikatorów, które uczciwie się powtarzają: `EndToEndId` stałego zlecenia co miesiąc, referencja RF faktury płaconej w ratach. Dziś każda taka para pozycji trafia do konfliktu `strong_id_duplicate_bank` albo `strong_id_duplicate_ledger` i nie paruje się nawet po atrybutach (zgłoszenie B1-4, §18.5). Czy tak ma zostać? | zostawić dla `AcctSvcrRef`; dla `EndToEndId` i referencji strukturalnej rozważyć: powtórzenie odbiera identyfikatorowi moc rozstrzygania, ale nie blokuje pary po atrybutach. Decyzja po próbie na danych **Rozstrzygnięte 2026-12-17 (§16a) i zaimplementowane (§20).** |
 
 ## 16a. Decyzje właściciela (2026-12-17)
 
@@ -641,6 +651,7 @@ Właściciel przyjął rekomendacje sesji z 17.12.2026 dla poniższych pozycji. 
 13. Tożsamość wpisu oparta na `AcctSvcrRef`, z zapasową tożsamością złożoną (§12.4).
 14. Definicje R2-B1 do R2-B4 (§15).
 15. Decyzje D1–D29 podjęte przy implementacji D3 część 1 (§18.2), w tym symetryczny mostek sald (D17) i znaczenie „dokładnie raz” dla konfliktów (D12).
+16. Decyzje D30–D35 podjęte przy implementacji reguły P13 (§20.2).
 
 ## 18. D3 część 1: stan, decyzje, dowody (2026-12-16, tryb max, bez nadzoru)
 
@@ -717,6 +728,7 @@ Każde kryterium z kolumny „Część 1” w §13 ma test z identyfikatorem w n
 | UZG-30 do UZG-33, UZG-38, UZG-39, UZG-50 | `ReconcileEngineMatchingTest` |
 | UZG-34, UZG-35, UZG-54 | `ReconcileEngineStrongIdTest`, `ReconcileEngineAssignmentTest` |
 | UZG-36, UZG-37 | `ReconcileEngineAssignmentTest` |
+| UZG-41 | `ReconcileEngineRepeatedIdTest` (kryteria P13-1 do P13-9, §20.1) |
 | UZG-39, UZG-40 | `ReconcileEnginePropertyTest` (200 scenariuszy z deterministycznego generatora) |
 | UZG-51 do UZG-53 | `ReconcileEnginePeriodTest`, `ReconciliationBridgeTest` |
 | UZG-55 | `ManualDecisionValidatorTest` |
@@ -768,7 +780,7 @@ Uczciwe zastrzeżenia:
 | B1-1 | wysoka | XXE: porównanie tekstu z `<!DOCTYPE` nie widzi deklaracji w pliku UTF-16 | **naprawione**: druga zapora na drzewie (`$dom->doctype`), test `test_uzg15_doctype_is_rejected_even_when_the_text_check_cannot_see_it`. Wczytanie bez `LIBXML_NOENT` i `LIBXML_DTDLOAD`, z `LIBXML_NONET`; test kontraktowy zakazuje tych flag i `LIBXML_PARSEHUGE` |
 | B1-2 | średnia | Zgodność rachunku: silnik przyjąłby w jednym przeliczeniu wyciągi dwóch rachunków | **naprawione**: `MatchInput` rzuca `mixed_accounts` (kod bez numeru rachunku), test z Red |
 | B1-3 | średnia | Decyzja wskazująca pozycję wykluczoną była zgłaszana jako `competing_assignment` | **naprawione**: `stale_assignment`, test |
-| B1-4 | średnia | Reguła duplikatów silnych identyfikatorów (§7.4) zamyka w konflikcie operacje, które uczciwie powtarzają identyfikator: stałe zlecenie z tym samym `EndToEndId` co miesiąc, dwie raty jednej faktury z tą samą referencją RF | **otwarte, pytanie P13**; kod jest zgodny z §7.4 |
+| B1-4 | średnia | Reguła duplikatów silnych identyfikatorów (§7.4) zamyka w konflikcie operacje, które uczciwie powtarzają identyfikator: stałe zlecenie z tym samym `EndToEndId` co miesiąc, dwie raty jednej faktury z tą samą referencją RF | **naprawione 2026-12-17** według decyzji P13 (§16a): §7.4 i §20 |
 | B1-5 | niska | Kandydaci liczeni jako iloczyn pozycji i linii | **naprawione**: indeks linii według kwoty i identyfikatora; 5000 pozycji i 5000 linii to około 2 s |
 | B1-6 | niska | `EntryIdentity::of()` przegląda cały wyciąg dla każdego wpisu (kwadratowo; to większość z tych 2 s) | **naprawione po bramce 2 (G2-1)**: `EntryIdentity::forStatement()`, silnik na 5000 pozycji i 5000 linii około 0,1 s |
 | B1-7 | niska | Parser buduje drzewo DOM całego pliku: przy 10 MiB zużycie pamięci jest wielokrotnością rozmiaru | otwarte; limit rozmiaru ogranicza skutek |
@@ -795,7 +807,7 @@ Uczciwe zastrzeżenia:
 
 1. Zrobione: commit (`9ff6a73`) i decyzje właściciela z 2026-12-17 (§16a).
 2. Zrobione 2026-12-17: przyrost §12.5 (UZG-19, §19).
-3. Przyrost: reguła P13 w silniku (§16a) z testami stałego zlecenia i rat z jedną RF.
+3. Zrobione 2026-12-17: reguła P13 w silniku (§20).
 4. Próba na plikach banku (P3): `Sum` z nadmiarowymi miejscami (D5), klucze dopięcia camt.054, stabilność `AcctSvcrRef`.
 5. D3 część 2 (po P6 i P8): klej `ReconcileService`, `account_match`, rejestr, ekran, blokada w `writePlan()` przez `AccountModePolicy`, jedna wartość limitu rozmiaru pliku dla importu i parsera.
 
@@ -884,3 +896,128 @@ Bramka 2 (recenzent Opus, tylko odczyt): 0 wysokich, 0 średnich.
 ### 19.5 Kontrole
 
 Pełny `vendor/bin/phpunit`: 374 testy OK; `php -l` zmienionych plików czysto. Instalacji na Dolibarrze nie wymaga (bez zmian deskryptora, SQL i uprawnień).
+
+## 20. Przyrost P13: identyfikatory powtarzalne (2026-12-17, tryb max, wykonawca)
+
+Decyzja: §16a (P13). Poziom `deep` (reguła parowania pieniędzy). Stan: **zaimplementowany, zielony, po obu bramkach (§20.4, §20.6); bez commita.** Commit należy do sesji głównej. Zmienione: `core/class/Reconcile/ReconcileEngine.php`, `StrongIds.php`, testy; ścieżka importu, schemat i `composer.json` bez zmian.
+
+### 20.1 Zakres i kryteria
+
+Reguła: §7.4, akapit „Identyfikatory powtarzalne”. Wszystkie kryteria weryfikuje `tests/Unit/Reconcile/ReconcileEngineRepeatedIdTest.php` (J), o ile nie podano inaczej.
+
+| Kryterium | Weryfikacja (test) |
+| --- | --- |
+| P13-1 Stałe zlecenie: trzy wpisy z tym samym `EndToEndId` w trzech miesiącach i trzy linie dają trzy pary, zero konfliktów; podstawa `strong_id`, gdy linie niosą identyfikator, `attributes`, gdy go nie niosą; linia następnego miesiąca wczytana przez klej jest `in_transit`, nie konfliktem daty | `..._standing_order_with_the_same_end_to_end_id_pairs_month_by_month`, `..._standing_order_pairs_by_attributes_when_the_lines_carry_no_identifier`, `..._next_months_line_with_the_same_identifier_is_in_transit_not_a_conflict` |
+| P13-2 Raty jednej faktury: dwie wpłaty różnych kwot z tą samą RF i dwie linie dają dwie pary; tak samo dwa szczegóły jednej paczki (poziom szczegółów, `batch_complete`) | `..._instalments_with_the_same_structured_reference_pair_by_amount`, `..._instalments_in_one_batch_pair_on_the_detail_level` |
+| P13-3 Dwie identyczne raty (kwota, data, RF) i dwie linie: zero par, zero konfliktów, jedna grupa niejednoznaczna 2 + 2; nikt nie trafia do braków | `..._two_identical_instalments_are_ambiguous_and_never_paired` |
+| P13-4 Ta sama RF na dwóch liniach Dolibarra i jedna pozycja banku: pasująca atrybutami do jednej daje parę (druga linia w brakach), pasująca do obu daje grupę niejednoznaczną | `..._reference_on_two_ledger_lines_pairs_the_one_that_matches_by_attributes`, `..._two_ledger_lines_with_the_reference_matching_one_position_are_ambiguous` |
+| P13-5 Zawężanie: linia niosąca powtórzony identyfikator wygrywa z linią bez identyfikatora; linia z inną wartością tego rodzaju jest wykluczona (`strong_id_contradiction`); pozycja z powtórzonym identyfikatorem paruje się po atrybutach z linią bez identyfikatora | `..._prefers_the_line_that_carries_it_over_a_line_without_one`, `..._never_pairs_with_a_line_carrying_another_one`, `..._identifier_repeated_on_the_bank_side_pairs_with_a_line_without_one` |
+| P13-6 Identyfikator powtórzony bez kandydata po atrybutach: obie strony w brakach, bez konfliktu niezgodności; identyfikator niepowtórzony nadal daje `strong_id_attribute_mismatch` (nadpłata §9.1), także wobec linii innego rachunku | `..._with_no_attribute_match_leaves_both_sides_missing_without_conflict`, `..._unique_identifier_with_another_amount_is_still_a_conflict`, `..._matching_identifier_on_a_line_of_another_account_is_still_a_conflict`; UZG-35 i UZG-54 w `ReconcileEngineStrongIdTest` bez zmian |
+| P13-7 `AcctSvcrRef` zduplikowany po stronie banku albo Dolibarra to nadal `strong_id_duplicate_bank` / `strong_id_duplicate_ledger`, także gdy pozycje dzielą też RF; każdy rodzaj jest albo niepowtarzalny, albo powtarzalny | `ReconcileEngineStrongIdTest::test_uzg35_same_bank_reference_on_two_bank_positions_bars_both_even_from_attribute_pairing`, `...same_bank_reference_on_two_ledger_lines_bars_both`; `..._duplicated_bank_reference_is_still_a_conflict_even_when_the_positions_share_a_repeatable_identifier`, `..._every_kind_is_either_unique_or_repeatable` |
+| P13-8 Determinizm i koszt: wynik scenariuszy P13 nie zależy od kolejności linii ani wpisów; UZG-39 i UZG-40 (generator losuje `EndToEndId` z krótkiej listy, więc powtórzenia są w nim częste) oraz zamknięcie mostka zielone; identyfikator powtórzony na 6000 pozycji i 6000 linii nie robi z przebiegu iloczynu | `..._result_does_not_depend_on_input_order`, `ReconcileEnginePropertyTest` (bez zmian), `..._repeated_on_every_position_does_not_make_the_pass_quadratic` |
+| P13-9 (bramka 2) Przy powtórzonej RF niepowtórzony `EndToEndId` wspólny pozycji i linii nadal wskazuje operację: inna kwota, data poza oknem i linia innego rachunku dają konflikt. Ten sam powtórzony identyfikator otwarty po obu stronach daje oznaczenie `strong_id_repeated_no_candidate` na obu; otwarty tylko po jednej (linia następnego miesiąca) nie daje | `test_g2_1_unique_lower_kind_still_identifies_when_the_higher_kind_is_repeated_amount`, `..._date`, `..._foreign_line`; `test_g2_3_repeated_identifier_left_open_on_both_sides_is_flagged_on_both`, `test_g2_3_repeated_identifier_open_on_one_side_only_is_not_flagged` |
+
+Poza zakresem: klej dostarczający identyfikatory linii (D3 część 2), ekran, rejestr. Bez wpisu w `ChangeLog.md`: nic widocznego dla użytkownika (silnika nie woła jeszcze żaden ekran).
+
+### 20.2 Implementacja i decyzje [do potwierdzenia]
+
+- `StrongIds`: stałe `UNIQUE_KINDS` (`acct_svcr_ref`) i `REPEATABLE_KINDS` (`structured_ref`, `end_to_end_id`); `key()` (jeden format klucza indeksu, wcześniej sklejany w dwóch miejscach silnika) i `sharedKeys()`.
+- **Zależność od zakresu linii:** o tym, czy identyfikator jest powtórzony, decydują linie, które poda klej (D3 część 2, zakres z §8). Ta sama pozycja może dać konflikt niezgodności przy wąskim zakresie i brak z oznaczeniem przy szerszym (B1-P13-3); klej musi podawać zakres stały dla okresu, a D3 część 2 dostaje to jako kryterium.
+- `ReconcileEngine`: `duplicateGroups()` przegląda tylko `UNIQUE_KINDS`; `repeatedIds()` liczy nośniki wartości powtarzalnych wśród otwartych pozycji przebiegu i otwartych linii rachunku (te same zbiory, na których działała dawna reguła duplikatów: `bankCarriers()`, `ledgerCarriers()`); w `candidates()` konflikty niezgodności wymagają, żeby zgodność „wskazywała jedną operację” (choć jedna wspólna wartość niepowtórzona, w dowolnym rodzaju: `StrongIds::sharedKeys()` przegląda wszystkie rodzaje, G2-1); `flagRepeatedLeftOpen()` oznacza obie strony, gdy powtórzony identyfikator zostaje otwarty po obu (G2-3); `linesWorthComparing()` nie sięga po linie przez klucz powtórzony. Relacja identyfikatorów (D11), rozstrzyganie przez `strong_id` i R8 bez zmian.
+
+| Nr | Decyzja | Powód | Odrzucona alternatywa |
+| --- | --- | --- | --- |
+| D30 | Więcej niż jeden kandydat po atrybutach daje **grupę niejednoznaczną**, nie konflikt | dotychczasowa semantyka §7.3 („kilku kandydatów po którejkolwiek stronie”) i test UZG-34 „identyfikator wskazujący dwie pary niczego nie rozstrzyga”; grupa pokazuje obie strony i rozwiązuje ją `manual_pair`; odsyłacz do natywnego ekranu blokują tak samo konflikty i niejednoznaczności (§10) | konflikt `strong_id_duplicate_*` dla takiej grupy (dosłowne brzmienie decyzji „konflikt dopiero, gdy…”) |
+| D31 | „Powtórzony” liczy się statycznie na początku przebiegu, wśród otwartych pozycji i otwartych linii rachunku; zgodność identyfikatora powtórzonego przy niezgodnym atrybucie **nie jest konfliktem**, obie strony trafiają do braków | identyfikator powtórzony nie wskazuje operacji: wpis marcowy i linia lutowa stałego zlecenia to nie „ta sama operacja z inną datą”; reguła da się wyjaśnić jednym zdaniem i nie zależy od kolejności zdejmowania par | reguła resztowa: po zdjęciu par, gdy identyfikator zostaje na jednej pozycji i jednej linii, wraca konflikt niezgodności (pokazałby nadpłaconą ratę z różnicą, ale dawałby fałszywe konflikty dat przy brakującym miesiącu) |
+| D32 | Kandydat ze zgodnym identyfikatorem powtórzonym zachowuje podstawę `strong_id` i pierwszeństwo przed linią bez identyfikatora | §7.3: podstawa `strong_id` to „zgodny silny identyfikator i R1–R7”; to jest właśnie zawężenie z decyzji P13 | podstawa `attributes` dla każdej pary z identyfikatorem powtórzonym (traci informację, że linia niesie tę RF) |
+| D33 | Linie innego podmiotu, rachunku i waluty nie liczą się do powtórzeń; zgodny niepowtórzony identyfikator na takiej linii to nadal `strong_id_attribute_mismatch` | najmniejsza zmiana: dawna reguła duplikatów też ich nie liczyła; RF na obcym rachunku jest sygnałem błędu księgowania | liczenie obcych linii (RF na dwóch rachunkach przestałaby być widoczna) |
+| D34 | Pozycja lub linia niosąca kilka wartości jednego rodzaju: konflikt niezgodności obowiązuje, gdy **choć jedna** wspólna wartość nie jest powtórzona | zachowawczo: konflikt zostawia sprawę otwartą | zniesienie konfliktu, gdy którakolwiek wspólna wartość jest powtórzona |
+| D35 | Oznaczenie `strong_id_repeated_no_candidate` na obu stronach, gdy ten sam powtórzony identyfikator zostaje otwarty i w banku, i w Dolibarrze (G2-3) | D31 zostawiało nadpłaconą ratę w brakach bez śladu związku z linią; oznaczenie go pokazuje, nie blokując odsyłacza do natywnego ekranu | konflikt (wraca fałszywy konflikt przy brakującym miesiącu stałego zlecenia); oznaczanie każdej otwartej strony z powtórzonym identyfikatorem (szum przy linii następnego miesiąca) |
+
+### 20.3 Dowody Red
+
+Testy napisane przed zmianą kodu, na kodzie z `9705252`:
+
+```
+vendor/bin/phpunit --filter ReconcileEngineRepeatedId --testdox
+ ✘ P13 standing order with the same end to end id pairs month by month
+ ✘ P13 standing order pairs by attributes when the lines carry no identifier
+ ✘ P13 next months line with the same identifier is in transit not a conflict
+ ✘ P13 instalments with the same structured reference pair by amount
+ ✘ P13 instalments in one batch pair on the detail level
+ ✘ P13 two identical instalments are ambiguous and never paired
+ ✘ P13 reference on two ledger lines pairs the one that matches by attributes
+ ✘ P13 two ledger lines with the reference matching one position are ambiguous
+ ✘ P13 repeated identifier prefers the line that carries it over a line without one
+ ✘ P13 repeated identifier never pairs with a line carrying another one
+ ✘ P13 repeated identifier with no attribute match leaves both sides missing without conflict
+ ✘ P13 identifier repeated on the bank side pairs with a line without one
+ ✔ P13 duplicated bank reference is still a conflict on the bank side
+ ✔ P13 duplicated bank reference is still a conflict on the ledger side
+ ✔ P13 unique identifier with another amount is still a conflict
+ ✘ P13 result does not depend on input order
+Tests: 16, Assertions: 24, Failures: 13.
+```
+
+Powód każdego upadku jest oczekiwany: zamiast par wynik zawierał `strong_id_duplicate_bank` albo `strong_id_duplicate_ledger` z atrybutem `end_to_end_id` lub `structured_ref` (np. stałe zlecenie: jeden konflikt z trzema pozycjami banku i jeden z liniami 41, 42, 43). Trzy testy zielone to strażnicy zachowania, które ma zostać (`AcctSvcrRef`, nadpłata).
+
+Po implementacji pełny zestaw pokazał dokładnie dwa upadki: testy UZG-35 dawnej reguły (`..._same_id_on_two_bank_positions_bars_both_...` na `EndToEndId`, `..._same_id_on_two_ledger_lines_bars_both` na RF). Zostały przepisane na `AcctSvcrRef` (`..._same_bank_reference_on_two_bank_positions_...`, `..._same_bank_reference_on_two_ledger_lines_bars_both`). Z trzech strażników z listy wyżej strażnik strony Dolibarra został wtedy usunięty jako kopia przepisanego testu, a strażnik strony banku dostał nazwę `..._is_still_a_conflict_even_when_the_positions_share_a_repeatable_identifier` (treść bez zmian); dlatego plik ma dziś inne nazwy niż lista Red.
+
+Drugi cykl (koszt, zgłoszenie B1-P13-1):
+
+```
+vendor/bin/phpunit --filter does_not_make_the_pass_quadratic
+Failed asserting that 81.01419601 is less than 5.0.
+Tests: 1, Assertions: 3, Failures: 1.
+```
+
+Po poprawce `linesWorthComparing()`: 0,29 s. Testy dodane po implementacji jako strażnicy, bez Red: `..._every_kind_is_either_unique_or_repeatable`, `..._matching_identifier_on_a_line_of_another_account_is_still_a_conflict`.
+
+Trzeci cykl (bramka 2, G2-1 i G2-3), testy napisane przed poprawką:
+
+```
+vendor/bin/phpunit --filter 'test_g2_' --testdox tests/Unit/Reconcile/ReconcileEngineRepeatedIdTest.php
+ ✘ G2 1 unique lower kind still identifies when the higher kind is repeated amount
+   (oczekiwany strong_id_attribute_mismatch, amount, 100; wynik: conflicts = [])
+ ✘ G2 1 unique lower kind still identifies when the higher kind is repeated date
+   (oczekiwany strong_id_date_outside_window; wynik: conflicts = [])
+ ✘ G2 1 unique lower kind still identifies when the higher kind is repeated foreign line
+   (oczekiwany strong_id_attribute_mismatch, account; wynik: conflicts = [])
+ ✘ G2 3 repeated identifier left open on both sides is flagged on both
+   (oczekiwane flags ['strong_id_repeated_no_candidate']; wynik: [])
+ ✔ G2 3 repeated identifier open on one side only is not flagged
+Tests: 5, Assertions: 7, Failures: 4.
+```
+
+Zielony od początku jest strażnik „linia następnego miesiąca bez oznaczenia”.
+
+### 20.4 Bramka 1: przegląd w sesji
+
+| Nr | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| B1-P13-1 | średnia | Wydajność: po zniesieniu zapory duplikatów wartość wpisana przez bank na każdej pozycji (i niesiona przez linie) dawała iloczyn pozycji i linii: 6000 × 6000 to 81 s | **naprawione**: klucz powtórzony nie dobiera linii o innej kwocie (nie może dać ani kandydata, ani konfliktu); test z Red |
+| B1-P13-2 | niska | Zakres liczenia powtórzeń to jeden przebieg (jak dawna reguła duplikatów): RF na samodzielnym wpisie i na szczególe paczki nie są dla siebie „powtórzeniem”. Gdy jedyna linia z tą RF ma inną kwotę niż samodzielny wpis, przebieg wpisów zgłosi `strong_id_attribute_mismatch` | otwarte; skutek zachowawczy (konflikt, nie para); do oceny po próbie na danych |
+| B1-P13-3 | niska | Konflikt niezgodności może zniknąć po wczytaniu następnego wyciągu (pierwsza rata wobec linii na całą fakturę: sam styczeń daje konflikt z różnicą, styczeń i luty dają braki po obu stronach do `manual_group`) | zapisane; wynika z D31, oba wyniki zostawiają sprawę otwartą |
+| B1-P13-4 | informacja | Pieniądze: żadna para nie powstaje bez R1–R7 (test własności „pary mają równe kwoty, mostek się zamyka” zielony); reguła nie dodaje żadnej drogi do pary, tylko przestaje zamykać pozycje w konflikcie | zapisane |
+| B1-P13-5 | informacja | Skutek uboczny: stała wartość wpisywana przez bank zamiast `EndToEndId`, której nie ma w `PLACEHOLDERS` (D23), przestaje zamykać cały wyciąg w konflikcie i degraduje się do parowania po atrybutach | zapisane |
+| B1-P13-6 | informacja | Ścieżka importu, tożsamość wpisu, decyzje (`applyBinding`), walidator i mostek bez zmian; `StrongIds::relation()` bez zmian; brak nowych wartości na sztywno (rodzaje w stałych `StrongIds`); bez I/O, logów i IBAN | zapisane |
+
+### 20.5 Kontrola krzyżowa i kontrole
+
+Kontrola krzyżowa z §18.9 (skrypt poza repozytorium, fikstury `melody-meads-ops/probki/fikcyjne/`, tamto repozytorium bez zmian), uruchomiona ponownie po poprawkach bramki 2; wyjście każdego z trzech wariantów porównane `diff` z wyjściem sprzed przyrostu: **identyczne**. Wariant podstawowy: 0 rozbieżności, 12 par, mostek 0. `VARIANT=rf`: dwie pary `strong_id` i `strong_id_attribute_mismatch` z `deltaMinor` 2000, jak w §18.9. `VARIANT=no054`: te same 8 wierszy różnicy wobec tabeli wariantu podstawowego co przed zmianą (paczka bez awiza zostaje jednym wpisem). P13 nie zmienia wariantu RF: każda z trzech RF występuje tam na jednej pozycji banku i jednej linii, więc żadna nie jest powtórzona.
+
+Pełny `vendor/bin/phpunit`: OK, 397 testów, 5453 asercje (po bramce 2). `php -l` zmienionych plików (`ReconcileEngine.php`, `StrongIds.php`, oba pliki testów): czysto. Analizy statycznej i formatera repozytorium nie ma. Instalacji na Dolibarrze nie wymaga (bez zmian deskryptora, SQL, uprawnień i hooków).
+
+### 20.6 Bramka 2: niezależny przegląd jakości
+
+Recenzent Opus, świeży kontekst, tylko odczyt, uruchomiony przez sesję główną na niezatwierdzonym diffie.
+
+| Nr | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2-1 | wysoka (pieniądze) | O tym, czy zgodność wskazuje operację, decydował tylko rodzaj zwrócony przez `relation()`. Raty z powtórzoną RF i własnym, niepowtórzonym `EndToEndId` (6100 i 4000 wobec linii 6000 i 4000): nadpłata 100 trafiała do braków bez `strong_id_attribute_mismatch` | **naprawione**: `StrongIds::sharedKeys()` przegląda wszystkie rodzaje; trzy testy z Red (kwota, data poza oknem, linia innego rachunku), §7.4 pkt 5 |
+| G2-2 | średnia | R2-B3 (c) w §15 „ten sam silny identyfikator na dwóch liniach … nie ma pary” przeczyło P13 | **naprawione**: (c) zawężone do `AcctSvcrRef`, dodany wariant (d) |
+| G2-3 | średnia | D31: nadpłata albo niedopłata raty przy powtórzonym identyfikatorze szła do braków bez sygnału; wynik zależy od zakresu linii z kleju | **naprawione**: oznaczenie `strong_id_repeated_no_candidate` na obu stronach (D35, [do potwierdzenia], §7.4 pkt 6, §12.6), test z Red i strażnik; zależność od zakresu linii zapisana w §20.2 |
+| G2-4 | niska | `repeatedIds()` zwracało nieużywane liczby; parametr domknięcia przesłaniał zmienną | **naprawione**: zbiór `klucz => true`, bez domknięcia, PHPDoc poprawiony |
+| G2-5 | niska | Mapa testów (§18.3) bez UZG-41 | **dodane** |
+| G2-6 | niska | §9.1, pierwszy wiersz: brak zastrzeżenia, że RF jest niepowtórzona | **dodane** |
+| G2-7 | niska | §20.3: opis strażników niespójny z listą Red | **ujednolicone** |
