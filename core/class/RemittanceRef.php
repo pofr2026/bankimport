@@ -33,6 +33,13 @@ class RemittanceRef
     /** Swico S1 field tag carrying the invoice reference (the /10/ field). */
     private const SWICO_TAG_INVOICE_REF = '10';
 
+    /** Result when a block is absent: every key best-effort null. */
+    private const NO_KEYS = array(
+        'structured_ref'      => null,
+        'structured_ref_type' => null,
+        'invoice_ref_token'   => null,
+    );
+
     /**
      * Extract the structured reference keys from one <Ntry>.
      *
@@ -43,18 +50,26 @@ class RemittanceRef
      */
     public static function parse(\SimpleXMLElement $ntry): array
     {
-        $result = array(
-            'structured_ref'      => null,
-            'structured_ref_type' => null,
-            'invoice_ref_token'   => null,
-        );
-
-        // CAMT may split one booked entry into several transaction details; v0.1 reads the first
-        // (a single-invoice payment, which is the case the keystone targets — N:1 splits are v0.2).
+        // CAMT may split one booked entry into several transaction details; the import reads the first
+        // (a single-invoice payment, which is the case the keystone targets). Reconcile mode reads every
+        // detail through parseTxDtls() (docs/specs/tryb-uzgadniaj.md §12.5).
         if (!isset($ntry->NtryDtls->TxDtls)) {
-            return $result;
+            return self::NO_KEYS;
         }
-        $txDtls = $ntry->NtryDtls->TxDtls;
+
+        return self::parseTxDtls($ntry->NtryDtls->TxDtls[0]);
+    }
+
+    /**
+     * Extract the structured reference keys from one <TxDtls>.
+     *
+     * @param  \SimpleXMLElement $txDtls  One CAMT <TxDtls> whose children are reachable by property access
+     *                                    (namespace stripped, or the element taken in its namespace context).
+     * @return array{structured_ref: ?string, structured_ref_type: ?string, invoice_ref_token: ?string}
+     */
+    public static function parseTxDtls(\SimpleXMLElement $txDtls): array
+    {
+        $result = self::NO_KEYS;
 
         // --- Structured creditor reference (QRR / SCOR) ---
         // Read the first Strd block that carries a CdtrRefInf. We iterate over all Strd (rather than

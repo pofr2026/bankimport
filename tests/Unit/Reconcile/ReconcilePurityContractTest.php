@@ -15,6 +15,9 @@ class ReconcilePurityContractTest extends TestCase
 {
     private const DIRECTORY = __DIR__ . '/../../../core/class/Reconcile';
 
+    /** Pliki spoza katalogu, które tryb wykonuje (§12.5: odczyt referencji strukturalnej). */
+    private const DEPENDENCIES = [__DIR__ . '/../../../core/class/RemittanceRef.php'];
+
     /** Nazwa reguły → wzorzec zakazany w kodzie (bez komentarzy). */
     private const FORBIDDEN = [
         'zapis linii bankowej'      => '/\b(addline|add_url_line|update_conciliation|updateImportKey|writePlan|persistStatementBalances)\b/i',
@@ -105,7 +108,7 @@ class ReconcilePurityContractTest extends TestCase
 
     public function test_uzg03_reconcile_classes_contain_no_write_path_io_clock_or_dolibarr_coupling(): void
     {
-        $files = glob(self::DIRECTORY . '/*.php');
+        $files = array_merge(glob(self::DIRECTORY . '/*.php'), self::DEPENDENCIES);
         $this->assertNotEmpty($files);
 
         $report = [];

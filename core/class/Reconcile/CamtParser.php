@@ -2,6 +2,9 @@
 
 namespace BankImport\Reconcile;
 
+use BankImport\RemittanceRef;
+
+require_once __DIR__ . '/../RemittanceRef.php';
 require_once __DIR__ . '/Money.php';
 require_once __DIR__ . '/CalendarDate.php';
 require_once __DIR__ . '/CanonicalDocument.php';
@@ -330,9 +333,16 @@ final class CamtParser
             if ($declared !== null) {
                 $batchCount = (int) $batchCount + $declared;
             }
-            foreach ($this->children($block, 'TxDtls') as $detailElement) {
+            foreach ($this->simpleChildren($block, 'TxDtls') as $simpleDetail) {
                 $detailIndex = count($details);
-                $details[] = $this->detail($detailElement, $detailIndex, $currency, $creditDebit, $path . '/NtryDtls/TxDtls[' . $detailIndex . ']');
+                $details[] = $this->detail(
+                    dom_import_simplexml($simpleDetail),
+                    $simpleDetail,
+                    $detailIndex,
+                    $currency,
+                    $creditDebit,
+                    $path . '/NtryDtls/TxDtls[' . $detailIndex . ']'
+                );
             }
         }
 
@@ -373,6 +383,7 @@ final class CamtParser
 
     private function detail(
         \DOMElement $detail,
+        \SimpleXMLElement $simpleDetail,
         int $index,
         string $entryCurrency,
         ?string $entryCreditDebit,
@@ -391,9 +402,9 @@ final class CamtParser
             }
         }
 
-        // Pola referencji strukturalnej (structuredRef, structuredRefType, invoiceRefToken)
-        // zostają puste: ich jedyna implementacja to RemittanceRef, a jej zmiana pod
-        // odczyt każdego szczegółu wymaga decyzji właściciela (§12.5).
+        // Referencja strukturalna i znacznik Swico: jedyna implementacja to RemittanceRef (§12.5).
+        $keys = RemittanceRef::parseTxDtls($simpleDetail);
+
         return new CanonicalDetail(
             $index,
             $amount,
@@ -401,8 +412,28 @@ final class CamtParser
             $this->text($detail, 'Refs', 'AcctSvcrRef'),
             $this->text($detail, 'Refs', 'EndToEndId'),
             $this->text($detail, 'Refs', 'TxId'),
-            $this->text($detail, 'Refs', 'UETR')
+            $this->text($detail, 'Refs', 'UETR'),
+            $keys['structured_ref'],
+            $keys['structured_ref_type'],
+            $keys['invoice_ref_token']
         );
+    }
+
+    /**
+     * Dzieci `$parent` o nazwie `$name` jako SimpleXML w kontekście przestrzeni nazw dokumentu
+     * (ten sam filtr co children(); DOM tego samego elementu daje dom_import_simplexml). RemittanceRef czyta dzieci dostępem przez właściwość,
+     * który przy przestrzeni nazw z prefiksem nic nie znajduje; element wzięty przez
+     * `children($namespace)` zachowuje ten kontekst w całym poddrzewie. Jedno przejście na blok.
+     *
+     * @return list<\SimpleXMLElement>
+     */
+    private function simpleChildren(\DOMElement $parent, string $name): array
+    {
+        $list = [];
+        foreach (simplexml_import_dom($parent)->children($this->namespace)->{$name} as $child) {
+            $list[] = $child;
+        }
+        return $list;
     }
 
     /** Kwota bloku z własnym `Amt` i `CdtDbtInd` (saldo, wynik netto); ze znakiem. */

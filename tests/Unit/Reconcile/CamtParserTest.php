@@ -133,7 +133,7 @@ class CamtParserTest extends TestCase
         $this->assertSame('E2E-9', $detail->endToEndId);
         $this->assertSame('TX-9', $detail->txId);
         $this->assertSame('00000000-0000-4000-8000-000000000001', $detail->uetr);
-        // §12.5: bez decyzji właściciela pola referencji strukturalnej zostają puste.
+        // Szczegół bez RmtInf: pola referencji strukturalnej puste (§12.5).
         $this->assertNull($detail->structuredRef);
         $this->assertNull($detail->structuredRefType);
         $this->assertNull($detail->invoiceRefToken);

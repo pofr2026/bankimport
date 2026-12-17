@@ -1,0 +1,188 @@
+[
+    {
+        "plan": {
+            "dateo": 1772409600,
+            "datev": 1772409600,
+            "num_chq": "REF-0001",
+            "owner_other": "Fikcja Weinhandel GmbH",
+            "bank_other": "",
+            "note": "AcctSvcrRef=REF-0001 CounterpartyIBAN=CH1599999000000000002",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 100,
+                    "label": "",
+                    "import_key": "d3654c9fe5be58",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": "RF18539007547034",
+                "structured_ref_type": "SCOR",
+                "invoice_ref_token": null,
+                "counterparty_iban": "CH1599999000000000002"
+            }
+        },
+        "ref": {
+            "structured_ref": "RF18539007547034",
+            "structured_ref_type": "SCOR",
+            "invoice_ref_token": null
+        }
+    },
+    {
+        "plan": {
+            "dateo": 1772409600,
+            "datev": 1772409600,
+            "num_chq": "REF-0002",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=REF-0002",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 505,
+                    "label": "",
+                    "import_key": "b24595346045aa",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": "210000000003139471430009017",
+                "structured_ref_type": "QRR",
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        },
+        "ref": {
+            "structured_ref": "210000000003139471430009017",
+            "structured_ref_type": "QRR",
+            "invoice_ref_token": null
+        }
+    },
+    {
+        "plan": {
+            "dateo": 1772409600,
+            "datev": 1772409600,
+            "num_chq": "REF-0003",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=REF-0003",
+            "label": "Kontoführungsgebühr",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -12.5,
+                    "label": "Kontoführungsgebühr",
+                    "import_key": "99979c76799341",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        },
+        "ref": {
+            "structured_ref": null,
+            "structured_ref_type": null,
+            "invoice_ref_token": null
+        }
+    },
+    {
+        "plan": {
+            "dateo": 1772409600,
+            "datev": 1772409600,
+            "num_chq": "REF-0004",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=REF-0004",
+            "label": "//S1/11/260301/10/FA-0003",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 50,
+                    "label": "//S1/11/260301/10/FA-0003",
+                    "import_key": "021147540cda4b",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": "RF7420260003",
+                "structured_ref_type": "SCOR",
+                "invoice_ref_token": "FA-0003",
+                "counterparty_iban": null
+            }
+        },
+        "ref": {
+            "structured_ref": "RF7420260003",
+            "structured_ref_type": "SCOR",
+            "invoice_ref_token": "FA-0003"
+        }
+    },
+    {
+        "plan": {
+            "dateo": 1772409600,
+            "datev": 1772409600,
+            "num_chq": "REF-0005",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=REF-0005",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 20,
+                    "label": "",
+                    "import_key": "96ed2799e222a2",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        },
+        "ref": {
+            "structured_ref": null,
+            "structured_ref_type": null,
+            "invoice_ref_token": null
+        }
+    },
+    {
+        "plan": {
+            "dateo": 1772409600,
+            "datev": 1772409600,
+            "num_chq": "REF-0006",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=REF-0006",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 30,
+                    "label": "",
+                    "import_key": "6afa8057d11127",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        },
+        "ref": {
+            "structured_ref": null,
+            "structured_ref_type": null,
+            "invoice_ref_token": null
+        }
+    }
+]

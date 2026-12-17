@@ -5,7 +5,7 @@ execution_tier: deep
 # Tryb „uzgadniaj” (reconcile-only)
 
 - **Status: [do potwierdzenia]**. Specyfikacja napisana 2026-12-16 w trybie bez nadzoru; czeka na zatwierdzenie właściciela. Decyzje właściciela z 2026-12-17 (§12.5, P2, P6, P13, D1–D29, P9, PHP 8.0): §16a. Implementacja nie zaczyna się przed zatwierdzeniem, z wyjątkiem D3 część 1 (czysta logika, §12), jeśli właściciel potwierdzi decyzje oznaczone tam jako wiążące dla interfejsów.
-- **D3 część 1 (czysta logika, §12): zaimplementowana 2026-12-16 w trybie max, zielona, po obu bramkach, zatwierdzona w `9ff6a73`.** Stan, decyzje [do potwierdzenia] podjęte przy implementacji, dowody Red i zgłoszenia obu bramek: §18. Poza częścią 1 zostało UZG-19 (§12.5, decyzja właściciela).
+- **D3 część 1 (czysta logika, §12): zaimplementowana 2026-12-16 w trybie max, zielona, po obu bramkach, zatwierdzona w `9ff6a73`.** Stan, decyzje [do potwierdzenia] podjęte przy implementacji, dowody Red i zgłoszenia obu bramek: §18. UZG-19 (§12.5) zrobione w osobnym przyroście 2026-12-17 (§19).
 - Pakiety: D2 (ta specyfikacja), D3 (implementacja: część 1 czysta logika, część 2 baza i ekrany), D4 (odbiór na kopii), D0a (prywatność, §14).
 - Podstawa: ustalenia architektury v1 (recenzja R2): dla każdego rachunku jest jeden wykonawca zapisu; BankImport w trybie „uzgadniaj” przechowuje dowód, pary, braki po obu stronach, konflikty i historię decyzji, a nie tworzy płatności, linii bankowych ani dekretów. Dotychczasowy import zostaje jako osobny tryb, wybierany dla rachunku i blokowany po stronie serwera.
 - Wszystkie przykłady w tym dokumencie są fikcyjne.
@@ -637,7 +637,7 @@ Właściciel przyjął rekomendacje sesji z 17.12.2026 dla poniższych pozycji. 
 9. Kwoty jako liczby całkowite w jednostkach minimalnych, porównanie dokładne (§12.1).
 10. Data księgowania jako data z pliku, bez przeliczania stref (§12.2).
 11. Model kanoniczny v1 bez nazwy i IBAN kontrahenta oraz bez tytułu płatności (§12.2).
-12. `RemittanceRef::parseTxDtls()` jako jedyna zmiana istniejącego kodu w części 1 (§12.5).
+12. `RemittanceRef::parseTxDtls()` jako jedyna zmiana istniejącego kodu (§12.5) — przyjęte przez właściciela 2026-12-17 i zrobione (§19).
 13. Tożsamość wpisu oparta na `AcctSvcrRef`, z zapasową tożsamością złożoną (§12.4).
 14. Definicje R2-B1 do R2-B4 (§15).
 15. Decyzje D1–D29 podjęte przy implementacji D3 część 1 (§18.2), w tym symetryczny mostek sald (D17) i znaczenie „dokładnie raz” dla konfliktów (D12).
@@ -722,7 +722,7 @@ Każde kryterium z kolumny „Część 1” w §13 ma test z identyfikatorem w n
 | UZG-55 | `ManualDecisionValidatorTest` |
 | UZG-56, UZG-57, UZG-59 | `ReconcileEngineBatchTest` |
 | UZG-58 | `CamtDetailLinkerTest` |
-| **UZG-19** | **odłożone**: wymaga `RemittanceRef::parseTxDtls()` (§12.5, decyzja właściciela). Pola `structuredRef`, `structuredRefType`, `invoiceRefToken` są w modelu i zawsze `null` z parsera; silnik obsługuje referencje strukturalne, gdy je dostanie (testy budują je wprost) |
+| UZG-19 | `RemittanceRefParseTxDtlsTest`, `CamtParserStructuredRefTest`, `RemittanceRefImportInvarianceTest` (przyrost §12.5, 2026-12-17, §19) |
 
 ### 18.4 Dowody Red
 
@@ -794,7 +794,7 @@ Uczciwe zastrzeżenia:
 ### 18.7 Następny krok
 
 1. Zrobione: commit (`9ff6a73`) i decyzje właściciela z 2026-12-17 (§16a).
-2. Przyrost nadzorowany `deep`: `RemittanceRef::parseTxDtls()`, odczyt referencji strukturalnej w `CamtParser::detail()`, test UZG-19 i test niezmienności importu (§16a).
+2. Zrobione 2026-12-17: przyrost §12.5 (UZG-19, §19).
 3. Przyrost: reguła P13 w silniku (§16a) z testami stałego zlecenia i rat z jedną RF.
 4. Próba na plikach banku (P3): `Sum` z nadmiarowymi miejscami (D5), klucze dopięcia camt.054, stabilność `AcctSvcrRef`.
 5. D3 część 2 (po P6 i P8): klej `ReconcileService`, `account_match`, rejestr, ekran, blokada w `writePlan()` przez `AccountModePolicy`, jedna wartość limitu rozmiaru pliku dla importu i parsera.
@@ -830,3 +830,57 @@ Recenzent Opus, świeży kontekst, tylko odczyt, uruchomiony przez sesję głów
 Przebieg (skrypt poza repozytorium, tylko publiczne API z §12): `CamtParser::parse()` obu plików → `CamtDetailLinker::link()` → `StatementChecks::run()` (żadna kontrola blokująca) → `ReconcileEngine::match()` z `MatchRules(5, 5, 5, 2026-03-01, 2026-03-31)` i saldem Dolibarra na 31.03. Linie z CSV: `id` = „Transaction ID”, `amountMinor` = `Credit` − `Debit` przez `Money::toMinor()` (zera po drugim miejscu postaci `double(24,8)` obcięte przed wywołaniem, bo `toMinor()` słusznie odrzuca nadmiar miejsc; w kleju to rola funkcji zaokrągleń Dolibarra, §12.1), `operationDate` = „Operation date” (`dateo`), `reconciled` = „Reconciled”, `statementNumber` = „Account statement”, `StrongIds` puste.
 
 Wynik: **zero rozbieżności.** Wszystkie 36 pozycji tabeli (19 bankowych z szczegółami paczek, 17 linii) w tej samej kategorii i z tą samą drugą stroną; 12 par (8 wpisów, 4 szczegóły, podstawa `attributes`), grupa niejednoznaczna 2 + 2, 3 `missingInLedger` (szczegół `PF-2603-0006-2` z odwołaniem do wpisu), 2 `missingInStatement`, 1 `inTransit`, `batch_complete` 1, `batch_partial` 1, 0 konfliktów; mostek: CLBD 16 223,35, linie bez pozycji −250,00, pozycje bez linii 757,50, oczekiwane = saldo Dolibarra 15 215,85, różnica 0. Warianty z dokumentu też zgodne: bez camt.054 wpis 505,00 w `missingInLedger`, linia 360,00 w `missingInStatement`, różnica mostka 0; z RF po stronie Dolibarra (RF wstrzyknięte do szczegółów, bo parser zostawia `structuredRef` pusty do decyzji z §12.5) dwie pary `strong_id` i `strong_id_attribute_mismatch`, atrybut `amount`, `deltaMinor` 2000, mostek bez zmian. Kod i testy bez zmian; pełny `vendor/bin/phpunit`: OK (367 testów).
+
+## 19. Przyrost §12.5: referencja strukturalna każdego szczegółu (2026-12-17, nadzorowany)
+
+Decyzja: §16a. Poziom `deep` (ścieżka importu). Stan: **zamknięty**, obie bramki.
+
+### 19.1 Zakres i kryteria
+
+| Kryterium | Weryfikacja |
+| --- | --- |
+| K-1 `RemittanceRef::parseTxDtls(TxDtls)` zwraca `structured_ref`, `structured_ref_type`, `invoice_ref_token` jednego szczegółu, także drugiego i kolejnego w paczce; szczegół bez `RmtInf` daje same `null` | J: `RemittanceRefParseTxDtlsTest` |
+| K-2 `parse(Ntry)` = `parseTxDtls(pierwszy TxDtls)` dla każdego wpisu; sygnatura `parse()` bez zmian | J: `RemittanceRefParseTxDtlsTest`, `RemittanceRefParseTest` bez zmian |
+| K-3 Plan importu i wynik `parse()` identyczne jak przed zmianą (UZG-19) | J: `RemittanceRefImportInvarianceTest` — plik wzorcowy `tests/fixtures/remittance/golden-plan-before-12-5.json` wygenerowany z kodu `HEAD` sprzed zmiany (worktree), 6 wpisów: SCOR, QRR, paczka z dwoma szczegółami, opłata bez szczegółów, Swico w `Ustrd` i kilka `Strd`, dwa bloki `NtryDtls` z pustym `Ref`. `planXmlEntry()` to jedyne wejście `writePlan()` zależne od `RemittanceRef`, więc niezmienność planu dowodzi niezmienności zapisu. |
+| K-4 `CamtParser` wypełnia te trzy pola każdego `CanonicalDetail` w dokumencie z domyślną przestrzenią nazw i z prefiksem; kolejność szczegółów zgodna także przy dwóch blokach `NtryDtls` i obcym elemencie `TxDtls` między szczegółami | J: `CamtParserStructuredRefTest` |
+| K-5 Tryb nadal czysty; `RemittanceRef.php` objęty kontraktem czystości | J: `ReconcilePurityContractTest` (nowa lista `DEPENDENCIES`) |
+
+Poza zakresem: import na żywo nadal czyta referencję tylko z pierwszego szczegółu paczki (bez zmian zachowania). Bez wpisu w `ChangeLog.md`: nic widocznego dla użytkownika (tryb nie ma jeszcze ekranu ani kleju).
+
+### 19.2 Implementacja
+
+- `RemittanceRef`: treść `parse()` przeniesiona do `parseTxDtls()`; `parse()` deleguje `TxDtls[0]` (to samo co dawny dostęp przez właściwość); stała `NO_KEYS` zamiast dwóch kopii pustego wyniku.
+- `CamtParser`: `simpleChildren()` daje szczegóły jako SimpleXML w kontekście przestrzeni nazw dokumentu (dostęp przez właściwość w `RemittanceRef` nie widzi elementów z prefiksem); DOM tego samego elementu przez `dom_import_simplexml()`, więc jedna lista, jedno przejście na blok. Bez ponownego parsowania XML. 5000 szczegółów: 0,08 s.
+
+### 19.3 Dowody Red (pokazane właścicielowi przed implementacją)
+
+```
+vendor/bin/phpunit --filter 'RemittanceRefParseTxDtls|CamtParserStructuredRef|RemittanceRefImportInvariance'
+RemittanceRefParseTxDtlsTest (3×)  Error: Call to undefined method BankImport\RemittanceRef::parseTxDtls()
+CamtParserStructuredRefTest (2×)   Failed asserting that two arrays are identical (Expected 'RF18539007547034','SCOR' / Actual null,null)
+RemittanceRefImportInvarianceTest  OK (test charakteryzujący, z założenia zielony przed zmianą)
+Tests: 6, Assertions: 6, Errors: 3, Failures: 2.
+```
+
+Test regresji dwóch bloków i obcego elementu (bramka 2, G2-4) dodany po implementacji jako strażnik; nie miał Red.
+
+### 19.4 Bramki
+
+Bramka 1 (w sesji): koszt kwadratowy pierwszego pomostu (pozycja elementu liczona dla każdego szczegółu) — poprawione na jedno przejście; zgodność `TxDtls[0]` z dawnym dostępem — sprawdzone wzorcem.
+
+Bramka 2 (recenzent Opus, tylko odczyt): 0 wysokich, 0 średnich.
+
+| # | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2-1 | niska | docblock `CanonicalDetail` „puste do decyzji” | poprawione |
+| G2-2 | niska | nieaktualny komentarz w `CamtParserTest` | poprawione |
+| G2-3 | niska | UZG-19 „odłożone” w specyfikacji | poprawione |
+| G2-4 | niska | brak testu dwóch bloków `NtryDtls` i obcego `TxDtls` | dodany |
+| G2-5 | niska | wzorzec bez dwóch bloków i pustego `Ref` | rozszerzony, wygenerowany z `HEAD` |
+| G2-6 | drobne | dwie równoległe listy szczegółów | jedna lista (`dom_import_simplexml`) |
+| G2-7 | drobne | kontrakt czystości nie obejmował `RemittanceRef.php` | objęty |
+| G2-8 | info | uzasadnienie „plan = wejście `writePlan()`” | zapisane w K-3 |
+
+### 19.5 Kontrole
+
+Pełny `vendor/bin/phpunit`: 374 testy OK; `php -l` zmienionych plików czysto. Instalacji na Dolibarrze nie wymaga (bez zmian deskryptora, SQL i uprawnień).

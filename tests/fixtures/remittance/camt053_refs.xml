@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fikcyjny camt.053 do testów referencji strukturalnych (§12.5, UZG-19). IBAN-y fikcyjne
+     (numer rozliczeniowy 99999), referencje RF z poprawną sumą kontrolną. Nie jest to
+     fikstura sald: służy tylko odczytowi RmtInf i niezmienności planu importu. -->
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08">
+  <BkToCstmrStmt>
+    <GrpHdr><MsgId>MSG-FIKCYJNY-REF</MsgId><CreDtTm>2026-04-01T06:00:00</CreDtTm></GrpHdr>
+    <Stmt>
+      <Id>STMT-REF-2026-03</Id>
+      <Acct><Id><IBAN>CH4299999000000000001</IBAN></Id><Ccy>CHF</Ccy></Acct>
+      <Ntry>
+        <Amt Ccy="CHF">100.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-03-02</Dt></BookgDt><ValDt><Dt>2026-03-02</Dt></ValDt>
+        <AcctSvcrRef>REF-0001</AcctSvcrRef>
+        <NtryDtls><TxDtls>
+          <Refs><EndToEndId>E2E-0001</EndToEndId></Refs>
+          <Amt Ccy="CHF">100.00</Amt><CdtDbtInd>CRDT</CdtDbtInd>
+          <RltdPties><Dbtr><Nm>Fikcja Weinhandel GmbH</Nm></Dbtr><DbtrAcct><Id><IBAN>CH1599999000000000002</IBAN></Id></DbtrAcct></RltdPties>
+          <RmtInf><Strd><CdtrRefInf><Tp><CdOrPrtry><Cd>SCOR</Cd></CdOrPrtry></Tp><Ref>RF18539007547034</Ref></CdtrRefInf></Strd></RmtInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="CHF">505.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-03-05</Dt></BookgDt><ValDt><Dt>2026-03-05</Dt></ValDt>
+        <AcctSvcrRef>REF-0002</AcctSvcrRef>
+        <NtryDtls>
+          <Btch><NbOfTxs>2</NbOfTxs></Btch>
+          <TxDtls>
+            <Refs><EndToEndId>E2E-0002-A</EndToEndId></Refs>
+            <Amt Ccy="CHF">360.00</Amt><CdtDbtInd>CRDT</CdtDbtInd>
+            <RmtInf><Strd><CdtrRefInf><Tp><CdOrPrtry><Prtry>QRR</Prtry></CdOrPrtry></Tp><Ref>210000000003139471430009017</Ref></CdtrRefInf></Strd></RmtInf>
+          </TxDtls>
+          <TxDtls>
+            <Refs><EndToEndId>E2E-0002-B</EndToEndId></Refs>
+            <Amt Ccy="CHF">145.00</Amt><CdtDbtInd>CRDT</CdtDbtInd>
+            <RmtInf><Strd>
+              <CdtrRefInf><Tp><CdOrPrtry><Cd>SCOR</Cd></CdOrPrtry></Tp><Ref>RF0420260002</Ref></CdtrRefInf>
+              <AddtlRmtInf>//S1/10/FA-0002/11/260305</AddtlRmtInf>
+            </Strd></RmtInf>
+          </TxDtls>
+        </NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="CHF">12.50</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-03-10</Dt></BookgDt><ValDt><Dt>2026-03-10</Dt></ValDt>
+        <AcctSvcrRef>REF-0003</AcctSvcrRef>
+        <AddtlNtryInf>Kontoführungsgebühr</AddtlNtryInf>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="CHF">50.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-03-12</Dt></BookgDt><ValDt><Dt>2026-03-12</Dt></ValDt>
+        <AcctSvcrRef>REF-0004</AcctSvcrRef>
+        <NtryDtls><TxDtls>
+          <Amt Ccy="CHF">50.00</Amt><CdtDbtInd>CRDT</CdtDbtInd>
+          <RmtInf>
+            <Ustrd>//S1/11/260301/10/FA-0003</Ustrd>
+            <Strd><AddtlRmtInf>Zahlung Rechnung</AddtlRmtInf></Strd>
+            <Strd><CdtrRefInf><Tp><CdOrPrtry><Cd>SCOR</Cd></CdOrPrtry></Tp><Ref>RF7420260003</Ref></CdtrRefInf></Strd>
+          </RmtInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="CHF">20.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-03-15</Dt></BookgDt><ValDt><Dt>2026-03-15</Dt></ValDt>
+        <AcctSvcrRef>REF-0005</AcctSvcrRef>
+        <NtryDtls><TxDtls><Amt Ccy="CHF">20.00</Amt><CdtDbtInd>CRDT</CdtDbtInd></TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="CHF">30.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-03-18</Dt></BookgDt><ValDt><Dt>2026-03-18</Dt></ValDt>
+        <AcctSvcrRef>REF-0006</AcctSvcrRef>
+        <NtryDtls><Btch><NbOfTxs>1</NbOfTxs></Btch></NtryDtls>
+        <NtryDtls><TxDtls>
+          <Amt Ccy="CHF">30.00</Amt><CdtDbtInd>CRDT</CdtDbtInd>
+          <RmtInf><Strd><CdtrRefInf><Tp><CdOrPrtry><Prtry>   </Prtry></CdOrPrtry></Tp><Ref>   </Ref></CdtrRefInf></Strd></RmtInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+    </Stmt>
+  </BkToCstmrStmt>
+</Document>

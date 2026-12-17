@@ -21,6 +21,7 @@ namespace BankImport\Tests\Support;
  *   omit (lista: 'Amt', 'CdtDbtInd', 'Sts', 'BookgDt'), details.
  * Szczegół:
  *   amount (null = bez Amt), cd, currency, ref, e2e, txId, uetr (tylko wersja 08).
+ *   rmtInf (surowa zawartość bloku RmtInf, np. `<Strd>…</Strd>`; dopisywana po CdtDbtInd).
  */
 final class CamtFixtureBuilder
 {
@@ -254,6 +255,9 @@ final class CamtFixtureBuilder
             $xml .= '<Amt Ccy="' . ($d['currency'] ?? $entryCurrency) . '">' . $d['amount'] . '</Amt>';
         }
         $xml .= self::optional('CdtDbtInd', $d['cd'] ?? null);
+        if (isset($d['rmtInf'])) {
+            $xml .= '<RmtInf>' . $d['rmtInf'] . '</RmtInf>';
+        }
         return $xml . "</TxDtls>\n";
     }
 

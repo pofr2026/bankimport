@@ -16,9 +16,9 @@ require_once __DIR__ . '/Money.php';
  * @property-read ?string $endToEndId
  * @property-read ?string $txId
  * @property-read ?string $uetr
- * @property-read ?string $structuredRef     puste do decyzji właściciela (§12.5)
- * @property-read ?string $structuredRefType puste do decyzji właściciela (§12.5)
- * @property-read ?string $invoiceRefToken   puste do decyzji właściciela (§12.5)
+ * @property-read ?string $structuredRef     z `RemittanceRef::parseTxDtls()` (§12.5)
+ * @property-read ?string $structuredRefType z `RemittanceRef::parseTxDtls()` (§12.5)
+ * @property-read ?string $invoiceRefToken   z `RemittanceRef::parseTxDtls()` (§12.5)
  */
 final class CanonicalDetail
 {
