@@ -4,7 +4,7 @@ execution_tier: deep
 
 # Tryb „uzgadniaj” (reconcile-only)
 
-- **Status: [do potwierdzenia]**. Specyfikacja napisana 2026-12-16 w trybie bez nadzoru; czeka na zatwierdzenie właściciela. Implementacja nie zaczyna się przed zatwierdzeniem, z wyjątkiem D3 część 1 (czysta logika, §12), jeśli właściciel potwierdzi decyzje oznaczone tam jako wiążące dla interfejsów.
+- **Status: [do potwierdzenia]**. Specyfikacja napisana 2026-12-16 w trybie bez nadzoru; czeka na zatwierdzenie właściciela. Decyzje właściciela z 2026-12-17 (§12.5, P2, P6, P13, D1–D29, P9, PHP 8.0): §16a. Implementacja nie zaczyna się przed zatwierdzeniem, z wyjątkiem D3 część 1 (czysta logika, §12), jeśli właściciel potwierdzi decyzje oznaczone tam jako wiążące dla interfejsów.
 - **D3 część 1 (czysta logika, §12): zaimplementowana 2026-12-16 w trybie max, zielona, po obu bramkach, zatwierdzona w `9ff6a73`.** Stan, decyzje [do potwierdzenia] podjęte przy implementacji, dowody Red i zgłoszenia obu bramek: §18. Poza częścią 1 zostało UZG-19 (§12.5, decyzja właściciela).
 - Pakiety: D2 (ta specyfikacja), D3 (implementacja: część 1 czysta logika, część 2 baza i ekrany), D4 (odbiór na kopii), D0a (prywatność, §14).
 - Podstawa: ustalenia architektury v1 (recenzja R2): dla każdego rachunku jest jeden wykonawca zapisu; BankImport w trybie „uzgadniaj” przechowuje dowód, pary, braki po obu stronach, konflikty i historię decyzji, a nie tworzy płatności, linii bankowych ani dekretów. Dotychczasowy import zostaje jako osobny tryb, wybierany dla rachunku i blokowany po stronie serwera.
@@ -610,6 +610,20 @@ Wszystkie próby: jednorazowy Dolibarr 24.0.4 albo odizolowana kopia, dane fikcy
 | P12 | Czy w trybie `reconcile` nadal utrzymywać łańcuch sald w `llx_bankimport_statement` (własna tabela, więc zgodne z §3) | tak |
 | P13 | Reguła duplikatów silnych identyfikatorów (§7.4) dotyczy też identyfikatorów, które uczciwie się powtarzają: `EndToEndId` stałego zlecenia co miesiąc, referencja RF faktury płaconej w ratach. Dziś każda taka para pozycji trafia do konfliktu `strong_id_duplicate_bank` albo `strong_id_duplicate_ledger` i nie paruje się nawet po atrybutach (zgłoszenie B1-4, §18.5). Czy tak ma zostać? | zostawić dla `AcctSvcrRef`; dla `EndToEndId` i referencji strukturalnej rozważyć: powtórzenie odbiera identyfikatorowi moc rozstrzygania, ale nie blokuje pary po atrybutach. Decyzja po próbie na danych |
 
+## 16a. Decyzje właściciela (2026-12-17)
+
+Właściciel przyjął rekomendacje sesji z 17.12.2026 dla poniższych pozycji. Pozostałe pytania z §16 i decyzje z §17 pkt 1–14 zostają otwarte.
+
+| Pozycja | Decyzja | Powód |
+| --- | --- | --- |
+| §12.5, UZG-19 | **Tak**: `RemittanceRef::parseTxDtls()` i odczyt referencji strukturalnej w `CamtParser::detail()`. Osobny, nadzorowany przyrost `deep` z testem, że wynik importu (`writePlan()`) się nie zmienia. | RF to najsilniejszy identyfikator faktur T (K1) i faktur QR (E1); bez niej parowanie tylko po kwocie i dacie. |
+| P2 | **Zablokowane w v1**: zmiana trybu `reconcile → import` niemożliwa. | Import deduplikuje tylko po kluczu importu; linie wpisane ręcznie zostałyby zdublowane. Przy zamknięciu 2026 zapisy robi człowiek (A5). |
+| P6 | **Kierunek schematu z §11 przyjęty; budowa dopiero po N1** (osobny przyrost `deep`), razem z naprawą zapisu „usuń i wstaw” sald. | Schemat ma wynikać z prawdziwych plików (P3: stabilność `AcctSvcrRef`, dopięcie camt.054); budowa przed N1 grozi migracją wydanych danych. |
+| P13 | **Powtarzający się `EndToEndId` albo referencja strukturalna zawęża kandydatów; konflikt dopiero, gdy po atrybutach (R1–R7) zostaje więcej niż jeden kandydat.** Dla `AcctSvcrRef` reguła duplikatów z §7.4 bez zmian. | Inaczej comiesięczne zlecenie stałe i raty z jedną RF (dopuszczone w T, i52c) nigdy się nie parują; reguła zachowuje ostrożność bez karania zwykłych przypadków. |
+| D1–D29 (§18.2) | **Przyjęte w całości**; D5 (kwoty z nadmiarowymi zerami jako `invalid_amount`) sprawdzić na plikach banku w N1. | Decyzje zachowawcze, z alternatywami; kontrola krzyżowa §18.9 bez rozbieżności. |
+| D0a, P9 (IBAN) | **Usunąć jawny IBAN z nowych notatek; istniejące notatki czyścić wyłącznie ręcznie wywoływaną akcją administratora z podglądem liczby wierszy**, nigdy automatycznie przy aktualizacji. Los pól `Sammlerreferenz=` i `GlaeubigerId=` otwarty. | Moduł publiczny, IBAN trafia też do logów; automatyczne czyszczenie zmieniałoby po cichu dane w tabeli rdzenia. Zmiana ścieżki zapisu: przyrost nadzorowany. |
+| Minimum PHP 8.0 | **phpunit 10.5 zostaje; w CI dochodzi kontrola składni (`php -l`) na PHP 8.0.** | Tańsze niż cofanie phpunit; minimum wynika ze składni. |
+
 ## 17. Decyzje [do potwierdzenia] (zestawienie)
 
 1. Tryb `unset` jako domyślny, blokujący obie akcje (§4.1).
@@ -779,9 +793,9 @@ Uczciwe zastrzeżenia:
 
 ### 18.7 Następny krok
 
-1. Commit sesji głównej (obie bramki wykonane).
-2. Decyzja właściciela o §12.5 (`RemittanceRef::parseTxDtls()`); po niej: odczyt referencji strukturalnej w `CamtParser::detail()` i test UZG-19. Silnik i model są na to gotowe.
-3. Decyzje D1–D29 z §18.2 oraz pytanie P13.
+1. Zrobione: commit (`9ff6a73`) i decyzje właściciela z 2026-12-17 (§16a).
+2. Przyrost nadzorowany `deep`: `RemittanceRef::parseTxDtls()`, odczyt referencji strukturalnej w `CamtParser::detail()`, test UZG-19 i test niezmienności importu (§16a).
+3. Przyrost: reguła P13 w silniku (§16a) z testami stałego zlecenia i rat z jedną RF.
 4. Próba na plikach banku (P3): `Sum` z nadmiarowymi miejscami (D5), klucze dopięcia camt.054, stabilność `AcctSvcrRef`.
 5. D3 część 2 (po P6 i P8): klej `ReconcileService`, `account_match`, rejestr, ekran, blokada w `writePlan()` przez `AccountModePolicy`, jedna wartość limitu rozmiaru pliku dla importu i parsera.
 
