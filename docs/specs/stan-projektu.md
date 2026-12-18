@@ -1,6 +1,6 @@
 # Stan projektu
 
-Stan na 2026-12-17.
+Stan na 2026-12-18.
 
 - Wersja modułu: 0.0.18. Import plików CAMT.053 i jednego profilu CSV z podglądem i zatwierdzeniem; zapis linii bankowych do Dolibarra.
 - Testy: jednostkowe dla czystych klas (`tests/`), 400 testów. Brak testów integracyjnych na Dolibarrze, brak analizy statycznej i formatera w `composer.json`.
@@ -12,3 +12,4 @@ Stan na 2026-12-17.
 - Następny krok: bramka 2 i commit D0a (§21); ręczna akcja czyszczenia istniejących notatek (osobny przyrost `deep`); próba na plikach banku (P3, D5). D3 część 2 (baza, ekrany, blokada w `writePlan()`) czeka na N1. D0a część `phpmin` zrobiona: deskryptor, `composer.json`, dokumentacja i pliki językowe deklarują PHP 8.0 (dowód: typ unia `int|float|string` w `ImportKey.php:51`; lint na PHP 8.0 i 8.1 czysty, na 7.4 błąd składni); bramka 2: brak wysokich. Ograniczenie: zestaw testów wymaga PHP 8.1 (phpunit 10.5 w `require-dev`), więc na deklarowanym minimum 8.0 sprawdzono tylko składnię; wydanie instaluje z `--no-dev`, zależności wykonawcze działają na 8.0. Decyzja właściciela 2026-12-17: phpunit 10.5 zostaje, w CI kontrola składni na PHP 8.0. Rozjazd poza zakresem: `SETUP_GUIDE.md` i `build/module_descriptor.json` mówią Dolibarr 16.0.0, README/INSTALL/langs 23.0.
 - CI (`.github/workflows/ci.yml`, push do main i pull_request): lint składni na PHP 8.0 (deklarowane minimum) i 8.2, testy phpunit na PHP 8.1 i 8.3.
 - Znane braki: brak unikalnego indeksu klucza importu, waluta z pliku nie jest sprawdzana, szczegóły paczek (TxDtls) są spłaszczane, CAMT.054 nie jest obsługiwany, plik źródłowy nie jest archiwizowany.
+- Decyzje właściciela 2026-12-18 (`tryb-uzgadniaj.md` §22): D30–D36 przyjęte.

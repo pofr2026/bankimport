@@ -202,7 +202,7 @@ Ten sam wpis w dwóch nakładających się eksportach nie jest duplikatem: ma je
 3. Identyfikator powtórzony **nadal zawęża kandydatów**, tą samą relacją co każdy inny (D11): pozycja z identyfikatorem jest kandydatem tylko dla linii, która niesie tę samą wartość tego rodzaju (kandydat ze zgodnym identyfikatorem) albo nie niesie żadnej wartości tego rodzaju (kandydat po atrybutach); linia z inną wartością tego rodzaju to `strong_id_contradiction`. Kandydat ze zgodnym identyfikatorem ma pierwszeństwo przed kandydatem bez identyfikatora na zasadach §7.3.
 4. O parze decydują atrybuty R1–R7 i jednoznaczność R8: para powstaje, gdy zostaje dokładnie jeden kandydat w obie strony (podstawa `strong_id`, gdy linia niesie identyfikator, inaczej `attributes`). Gdy po atrybutach zostaje więcej niż jeden (dwie identyczne raty tego samego dnia), wszystkie zostają otwarte jako **grupa niejednoznaczna** (§7.3), bez pary.
 5. Identyfikator powtórzony nie wskazuje jednej operacji, więc jego zgodność przy innej kwocie, znaku albo dacie poza oknem **nie daje** `strong_id_attribute_mismatch` ani `strong_id_date_outside_window`: to po prostu inna rata albo inny miesiąc i linia nie jest kandydatem. Konflikty te obowiązują bez zmian, gdy pozycję i linię łączy choć jedna wartość **dowolnego rodzaju**, która nie jest powtórzona (w szczególności nadpłata z §9.1 oraz rata z powtórzoną RF, ale własnym `EndToEndId`).
-6. Gdy po przebiegu ten sam powtórzony identyfikator zostaje bez pary po obu stronach (otwarta pozycja banku i otwarta linia), obie dostają oznaczenie `strong_id_repeated_no_candidate` w `flags` braków albo pozycji w drodze: możliwa nadpłata albo niedopłata raty. Oznaczenie jest wskazówką, nie konfliktem, i niczego nie blokuje. [do potwierdzenia, D35]
+6. Gdy po przebiegu ten sam powtórzony identyfikator zostaje bez pary po obu stronach (otwarta pozycja banku i otwarta linia), obie dostają oznaczenie `strong_id_repeated_no_candidate` w `flags` braków albo pozycji w drodze: możliwa nadpłata albo niedopłata raty. Oznaczenie jest wskazówką, nie konfliktem, i niczego nie blokuje. [D35, przyjęte przez właściciela 2026-12-18]
 
 Przy konflikcie i niejednoznaczności **oba dowody zostają, sprawa jest otwarta**; moduł niczego nie usuwa i niczego nie wybiera.
 
@@ -1041,7 +1041,7 @@ Decyzja: §16a (D0a, P9), zgoda właściciela na zmianę ścieżki zapisu: kolej
 
 Poza zakresem: istniejące notatki w `llx_bank.note` (ręczna akcja administratora, §16a, osobny przyrost); znaczenie klucza importu (bez zmian, IBAN nadal wchodzi do `ImportKey::build()` osobnym argumentem); plik tymczasowy wyciągu.
 
-Decyzja **[do potwierdzenia]** D36: w miejscu IBAN w notatce **nie zostaje nic**. Powód: dopasowanie korzysta z `llx_bankimport_line_ref` (HMAC IBAN, §9) i z klucza importu, nie z notatki; nic w module nie czyta notatki. Odrzucone: pseudonim z `IbanPseudonymizer` (wymagałby pieprzu w czystym planerze, a HMAC i tak jest w `line_ref`; notatkę widzi każdy z prawem odczytu banku, a stały pseudonim pozwala łączyć linie tego samego kontrahenta poza modułem); ostatnie 4 cyfry (dane częściowe bez zastosowania w module, a z nazwą kontrahenta nadal ułatwiają identyfikację rachunku).
+Decyzja D36 (**przyjęta przez właściciela 2026-12-18**): w miejscu IBAN w notatce **nie zostaje nic**. Powód: dopasowanie korzysta z `llx_bankimport_line_ref` (HMAC IBAN, §9) i z klucza importu, nie z notatki; nic w module nie czyta notatki. Odrzucone: pseudonim z `IbanPseudonymizer` (wymagałby pieprzu w czystym planerze, a HMAC i tak jest w `line_ref`; notatkę widzi każdy z prawem odczytu banku, a stały pseudonim pozwala łączyć linie tego samego kontrahenta poza modułem); ostatnie 4 cyfry (dane częściowe bez zastosowania w module, a z nazwą kontrahenta nadal ułatwiają identyfikację rachunku).
 
 ### 21.2 Implementacja
 
@@ -1099,3 +1099,12 @@ Bramka 2: do uruchomienia przez sesję główną (jeden recenzent Opus) przed do
 ### 21.6 Kontrole
 
 Pełny `vendor/bin/phpunit`: 400 testów OK (5503 asercje); `php -l` zmienionych i nowych plików PHP czysto. Instalacja na Dolibarrze niepotrzebna (deskryptor, SQL i uprawnienia bez zmian). Test integracyjny zapisu (`writePlan()` na jednorazowym Dolibarrze) **nie istnieje i nie został uruchomiony**; niezmienność zapisu wynika z niezmienności planu (K-3) i braku zmian w `writePlan()` (K-5). Próba na kopii z prawdziwymi danymi nie była wykonywana.
+
+## 22. Decyzje właściciela (2026-12-18)
+
+Właściciel przyjął D30–D35 (§20.2: reguła powtórzonego identyfikatora — grupa niejednoznaczna zamiast
+konfliktu, „powtórzony” liczony statycznie, pierwszeństwo `strong_id`, obce linie poza liczeniem,
+konflikt przy choć jednej wspólnej wartości niepowtórzonej, oznaczenie `strong_id_repeated_no_candidate`)
+oraz D36 (§21.1: w miejscu IBAN w notatce nic nie zostaje). Powód: każda z nich przy wątpliwości
+zostawia sprawę otwartą albo ją oznacza, zamiast tworzyć parę; notatki moduł nie czyta, a pseudonim lub
+końcówka numeru byłyby danymi osobowymi bez zastosowania.
