@@ -3,6 +3,7 @@
 namespace BankImport\Tests\Unit\Reconcile;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use BankImport\Tests\Support\PhpSource;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -42,22 +43,10 @@ class ReconcilePurityContractTest extends TestCase
         'StatementChecks.php' => ['liczby zmiennoprzecinkowe'],
     ];
 
-    private static function withoutComments(string $source): string
-    {
-        $code = '';
-        foreach (token_get_all($source) as $token) {
-            if (is_array($token) && in_array($token[0], [T_COMMENT, T_DOC_COMMENT], true)) {
-                continue;
-            }
-            $code .= is_array($token) ? $token[1] : $token;
-        }
-        return $code;
-    }
-
     /** @return list<string> nazwy naruszonych reguł */
     private static function violations(string $source, array $exempt = []): array
     {
-        $code = self::withoutComments($source);
+        $code = PhpSource::withoutComments($source);
         $violated = [];
         foreach (self::FORBIDDEN as $rule => $pattern) {
             if (!in_array($rule, $exempt, true) && preg_match($pattern, $code) === 1) {
@@ -139,7 +128,7 @@ class ReconcilePurityContractTest extends TestCase
         $classes = array_map(static fn(string $file): string => basename($file, '.php'), $files);
 
         foreach ($files as $file) {
-            $source = self::withoutComments((string) file_get_contents($file));
+            $source = PhpSource::withoutComments((string) file_get_contents($file));
             $used = array_values(array_filter($classes, static fn(string $class): bool => preg_match('/\b' . $class . '\b/', $source) === 1));
             $script = 'require ' . var_export($file, true) . ';'
                 . 'foreach (' . var_export($used, true) . ' as $c) {'

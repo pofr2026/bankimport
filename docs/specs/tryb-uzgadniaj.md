@@ -559,17 +559,17 @@ Sposób weryfikacji: J = jednostkowy, I = integracyjny (jednorazowy Dolibarr), K
 | `CamtFixtureBuilder` w `tests/`: buduje XML z listy wpisów i sam wylicza salda oraz podsumowanie, z możliwością celowego zepsucia jednego pola | kontrole i parser | jest: `tests/Support/CamtFixtureBuilder.php` |
 | `LedgerLineBuilder`, `MatchInputBuilder` w `tests/` | silnik | jest, w jednej klasie: `tests/Support/MatchInputBuilder.php` |
 | Test kontraktowy przeglądający źródła pod kątem zakazanych wywołań i zapytań (UZG-03) | niezmiennik §3 | jest dla czystych klas: `tests/Unit/Reconcile/ReconcilePurityContractTest.php`; dla kleju w części 2 |
-| Jednorazowy Dolibarr 24.0.4 z bazą i modułem, uruchamiany skryptem; izolowana baza na przebieg | wszystkie I | brak (zapisane w `AGENTS.md`, „Weryfikacja specyficzna”) |
-| `FinancialSnapshot`: liczby wierszy i sumy kwot tabel finansowych przed i po (§15, R2-B1) | UZG-02, UZG-69 | brak |
+| Jednorazowy Dolibarr 24.0.4 z bazą i modułem, uruchamiany skryptem; izolowana baza na przebieg | wszystkie I | jest od 2026-12-18: `tests/harness/` (§23); baza świeża przy każdym `up.sh`, wspólna dla przebiegów do następnego `up.sh` |
+| `FinancialSnapshot`: liczby wierszy i sumy kwot tabel finansowych przed i po (§15, R2-B1) | UZG-02, UZG-69 | jest od 2026-12-18: `tests/Support/Integration/FinancialSnapshot.php`, z sumą kontrolną tabeli (§23) |
 | Test end-to-end natywnego ekranu (żądania HTTP z sesją albo przeglądarka) | UZG-64 do UZG-66 | brak; wybór narzędzia to nowa zależność, decyzja właściciela (P8) |
 | Analiza statyczna i formater w `composer.json` | definicja ukończenia | brak (jest tylko PHPUnit) |
-| CI uruchamiające testy jednostkowe | wszystkie J | brak (jest tylko `release.yml`) |
+| CI uruchamiające testy jednostkowe | wszystkie J | jest: `.github/workflows/ci.yml` (testy integracyjne nie są w CI, §23.6) |
 
 D3 część 1 potrzebuje z tej listy tylko czterech pierwszych pozycji i buduje je sama.
 
 ## 14. D0a: usunięcie IBAN z notatek (nowe notatki: zrobione, §21; istniejące: otwarte)
 
-**Stan 2026-12-17:** część „nowe notatki” zaimplementowana w trybie max za wyraźną zgodą właściciela na tę jedną zmianę ścieżki zapisu (kolejka `melody-meads-ops/kolejki/2026-12-17-tryb-max-2.md`, odpowiedź 1); kryteria, Red i bramki w §21. Tabela niżej opisuje stan **sprzed** zmiany. Czyszczenie istniejących notatek (ręczna akcja administratora, §16a) i los `Sammlerreferenz=`/`GlaeubigerId=` pozostają otwarte.
+**Stan 2026-12-18:** D0a domknięty poza B-4 (czyszczenie istniejących notatek, przyrost nadzorowany): §24. **Stan 2026-12-17:** część „nowe notatki” zaimplementowana w trybie max za wyraźną zgodą właściciela na tę jedną zmianę ścieżki zapisu (kolejka `melody-meads-ops/kolejki/2026-12-17-tryb-max-2.md`, odpowiedź 1); kryteria, Red i bramki w §21. Tabela niżej opisuje stan **sprzed** zmiany. Czyszczenie istniejących notatek (ręczna akcja administratora, §16a) i los `Sammlerreferenz=`/`GlaeubigerId=` pozostają otwarte.
 
 Gdzie dziś trafia jawny IBAN kontrahenta:
 
@@ -1027,7 +1027,7 @@ Recenzent Opus, świeży kontekst, tylko odczyt, uruchomiony przez sesję głów
 
 ## 21. Przyrost D0a: notatka linii bez IBAN kontrahenta (2026-12-17, tryb max; obie bramki, zamknięty)
 
-Decyzja: §16a (D0a, P9), zgoda właściciela na zmianę ścieżki zapisu: kolejka trybu max 2026-12-17, odpowiedź 1. Poziom `deep` (ścieżka zapisu do `llx_bank`). Stan: **zaimplementowany, bramka 1 wykonana, bramka 2 i commit po stronie sesji głównej.**
+Decyzja: §16a (D0a, P9), zgoda właściciela na zmianę ścieżki zapisu: kolejka trybu max 2026-12-17, odpowiedź 1. Poziom `deep` (ścieżka zapisu do `llx_bank`). Stan: **zamknięty: obie bramki (§21.5, §21.5a), commit `3099502`, D36 przyjęta przez właściciela 2026-12-18 (§22).** Domknięcie całego D0a: §24.
 
 ### 21.1 Zakres i kryteria
 
@@ -1108,3 +1108,123 @@ konflikt przy choć jednej wspólnej wartości niepowtórzonej, oznaczenie `stro
 oraz D36 (§21.1: w miejscu IBAN w notatce nic nie zostaje). Powód: każda z nich przy wątpliwości
 zostawia sprawę otwartą albo ją oznacza, zamiast tworzyć parę; notatki moduł nie czyta, a pseudonim lub
 końcówka numeru byłyby danymi osobowymi bez zastosowania.
+
+## 23. Pakiet D4: testy braku zapisów finansowych w trybie „uzgadniaj” (2026-12-18, tryb max)
+
+Zadanie właściciela 2026-12-18 (`melody-meads-ops/kolejki/2026-12-18-przekazanie.md`, linia 2): przygotować testy D4 dowodzące, że w trybie „uzgadniaj” stara ścieżka `writePlan()`/`addline()` jest niedostępna (karta `pakiety/D4.md`, „Dodatkowo”; ADR-0003, Konsekwencje, P0). **Zakres: harness i testy, bez zmiany kodu produkcyjnego.** Blokada z §4.2 i magazyn trybu to D3 część 2 (po N1, schemat P6), a zmiana ścieżki zapisu do tabel banku nie może zapaść bez właściciela (`AGENTS.md`, „Ten projekt”). Dlatego testy blokady są przygotowanym Red: upadają dziś z oczekiwanego powodu i mają się zazielenić bez zmian po D3 części 2.
+
+### 23.1 Kryteria i testy
+
+| Kryterium | Test | Stan dziś |
+| --- | --- | --- |
+| D4-1 Harness: jednorazowy Dolibarr 24.0.4 na MariaDB 11.4 z modułem aktywowanym jak w ekranie modułów | `tests/harness/up.sh`, `HarnessTest::test_module_is_active_and_its_tables_exist` | zielony |
+| D4-2 Migawka nie jest pusta: wykrywa nową linię i `UPDATE` bez zmiany liczby i sumy (np. `updateImportKey`) | `HarnessTest` (3 testy) | zielony |
+| D4-3 Kontrola dodatnia: w trybie `import` import camt.053 i CSV zapisuje każdy wpis raz, ponowienie nic; podgląd i `commit` przez HTTP zapisują | `ImportModeWritesTest` (3 testy) | zielony |
+| D4-4 `writePlan()` jest jedynym miejscem wywołania `addline`/`updateImportKey`/`new Account` i żadnej klasy płatności (`Paiement*`, `Payment*`, `addPaymentToBank`), księgi ani `AccountLine`; każdy literał tekstowy zaczynający zapytanie modyfikujące jest w inwentarzu (poza `updateImportKey` wyłącznie tabele `bankimport_`); `writePlan()` wołają tylko obie gałęzie `processFile()`. Inwentarz z tokenizera PHP: plik, funkcja, wywołanie | `tests/Unit/WritePathChokePointTest` (4 testy, w tym samosprawdzenie: SQL sklejany z kilku literałów, `INSERT IGNORE`, `PaymentSalary`, funkcja JS w HTML) | zielony, w zestawie domyślnym i w CI |
+| D4-5 Rachunek `reconcile` albo `unset`: import camt.053 i CSV oraz ponowienie nie zmieniają tabel finansowych, wynik ma błąd, nie sukces | `ReconcileModeNoFinancialWritesTest::test_import_and_its_retry_write_nothing_financial` (4 przypadki) | **Red** |
+| D4-6 Ten sam rachunek, plik uszkodzony: brak zmian, błąd zgłoszony | `ErrorPathWritesNothingTest` (2) | zielony już dziś (ścieżka błędu), w przebiegu domyślnym jako straż |
+| D4-7 `writePlan()` sam odmawia (komunikat, nie `skipped`), bez zapisu i bez otwartej transakcji | `…::test_write_plan_itself_refuses_and_writes_nothing` (2) | **Red** |
+| D4-8 R2-B4 (a)(b): `import.php` przez HTTP, zalogowany administrator, ważne tokeny: podgląd na rachunku zablokowanym nie parkuje pliku; spreparowany `commit` z podmienionym ukrytym `accountid` nic nie zapisuje | `ImportPageRefusesNonImportAccountTest` (4) | **Red** |
+
+Tryby zablokowane bierze się z polityki: `AccountModeFixture::blockedModes()` = każda stała `MODE_*` z `AccountModePolicy`, dla której `allowsWrite()` jest fałszem (dziś `unset` i `reconcile`).
+
+Migawka (`FinancialSnapshot`) obejmuje tabele z R2-B1 (§15): `llx_bank` (wszystkie, `rappro = 1`, z `num_releve`), `llx_bank_url`, `llx_paiement`, `llx_paiement_facture`, `llx_paiementfourn`, `llx_paiementfourn_facturefourn`, `llx_payment_various`, `llx_accounting_bookkeeping`, `llx_category_bankline`: liczba wierszy, sumy kwot, największy `rowid`, `CHECKSUM TABLE` (każda kolumna każdego wiersza) i saldo każdego rachunku. Brak którejkolwiek tabeli przerywa test (inaczej porównanie byłoby puste). Tabele `llx_bankimport_*` są poza migawką (§3: jedyne dozwolone miejsce zapisu).
+
+Poza zakresem tego przyrostu (zostają w D4/D3 część 2): R2-B1 pełny przebieg ekranu uzgadniania (nie istnieje), R2-B2, R2-B3, R2-B4 (c)–(e), uprawnienie `reconcile` (P5), próba na kopii z danymi rzeczywistymi.
+
+### 23.2 Szew trybu rachunku
+
+`tests/Support/Integration/AccountModeFixture::set()` to jedyne miejsce, w którym testy ustawiają tryb. Dziś tylko sprawdza nazwę trybu (`AccountModePolicy::isKnown`) i niczego nie zapisuje, bo magazynu trybu nie ma (P6, §11 proponuje `llx_bankimport_account_mode`). D3 część 2 zastępuje jego ciało zapisem do magazynu; testy się nie zmieniają. **[do potwierdzenia]** Powód: testy opisują zachowanie, nie schemat, więc nie przesądzają P6. Odrzucona alternatywa: tymczasowa stała Dolibarra na tryb — wyglądałaby jak decyzja o schemacie i trzeba by ją migrować.
+
+### 23.3 Harness
+
+- `tests/harness/harness.env`: obrazy (`dolibarr/dolibarr:24.0.4`, `mariadb:11.4`, nadpisywalne zmiennymi `BI_HARNESS_*`), nazwy kontenerów, hasła wyłącznie testowe.
+- `tests/harness/up.sh`: zawsze od pustej bazy; moduł zamontowany tylko do odczytu w `htdocs/custom/bankimport`; `install-module.php` wywołuje `activateModule('modBankImport')` i sprawdza tabele modułu. `down.sh` usuwa wszystko. Start ok. 40 s.
+- `tests/harness/run-integration.sh`: PHPUnit w kontenerze Dolibarra (`phpunit.integration.xml`, katalog `tests/Integration`, `failOnWarning` jak w zestawie jednostkowym). Dolibarr ładowany przez `auto_prepend_file` (`tests/harness/dolibarr.php`), bo PHPUnit wczytuje bootstrap wewnątrz metody, a `master.inc.php` musi działać w zakresie globalnym. Grupa `pending-d3-part2` jest wyłączona zawsze, gdy argumenty nie zawierają `--group`; `--group pending-d3-part2` uruchamia przygotowany Red. Baza jest świeża przy każdym `up.sh` i wspólna dla przebiegów do następnego; każdy test zakłada własny rachunek.
+- HTTP: `HttpSession` (rozszerzenie curl obecne w obrazie) loguje się jak przeglądarka; `ImportPage` wysyła podgląd i `commit`. Bez nowej zależności Composera.
+- **[do potwierdzenia]** Wzorzec harnessu: według zadania właściciela miał nim być `dolibarr-TPOS-offline/test/harness`, ale dostęp do tego repozytorium w tej sesji został odrzucony; harness zbudowano samodzielnie na tych samych obrazach (`dolibarr/dolibarr:24.0.4`, `mariadb:11.4`). Do ujednolicenia nazw i skryptów z TakePOS Next przy najbliższej okazji. Pytanie P8 (§16) dotyczy narzędzia end-to-end przeglądarki; harness używa wyłącznie Dockera i obrazów już używanych w projekcie.
+
+### 23.4 Dowody Red (2026-12-18, przed jakąkolwiek implementacją blokady)
+
+```
+tests/harness/run-integration.sh --group pending-d3-part2
+FFFFFFFF..FF   Tests: 12, Assertions: 14, Failures: 10   (pierwszy przebieg; po bramce 2: FFFFFFFFFF, 10/10)
+ImportPageRefusesNonImportAccountTest::test_upload_on_blocked_account_… (reconcile, unset)
+  no preview may be parked for commit — Failed asserting that true is false.
+ImportPageRefusesNonImportAccountTest::test_forged_commit_naming_a_blocked_account_… (reconcile, unset)
+  bank: {"n":"154",…,"sum_amount":"2409.86…"} -> {"n":"159",…,"sum_amount":"2505.36…"}   (5 linii zapisanych)
+ReconcileModeNoFinancialWritesTest::test_import_and_its_retry_… (reconcile/unset × camt.053/csv)
+  first run — bank: {"n":"46",…} -> {"n":"50",…}; balances: … -> …   (wszystkie wpisy zapisane)
+ReconcileModeNoFinancialWritesTest::test_write_plan_itself_refuses_… (reconcile, unset)
+  bank: n +1 (writePlan() zapisał linię)
+```
+
+Powód każdej porażki jest oczekiwany: dzisiejszy kod nie zna trybu rachunku i zapisuje. Dwa zielone przypadki pierwszego przebiegu to plik uszkodzony (D4-6), po bramce 2 przeniesiony do przebiegu domyślnego. D3 część 2 dopisze w D4-8 asercję czytelnego komunikatu odmowy (R2-B4), gdy ten komunikat powstanie; dziś test sprawdza tylko brak parkowania i brak zapisu.
+
+### 23.5 Znalezisko poboczne
+
+Na PHP 8.5 (obraz Dolibarra 24.0.4) `fgetcsv()` bez argumentu `$escape` (`core/class/BankImport.class.php:281`) zgłasza deprecację (domyślna wartość się zmieni). Kod produkcyjny, ścieżka importu CSV: poza zakresem, do osobnego przyrostu (zachowanie przy ucieczce znaków nie może się zmienić po cichu).
+
+### 23.6 Kontrole
+
+- `vendor/bin/phpunit` (zestaw domyślny, PHP 8.3): 404 testy zielone (+4 `WritePathChokePointTest`).
+- `tests/harness/run-integration.sh` na świeżym harnessie: 9 testów zielonych, 1 deprecacja z §23.5; `--group pending-d3-part2`: 10 testów, 10 czerwonych.
+- `php -l` wszystkich plików PHP na `php:8.0-cli` (jak CI): czysto; `bash -n` skryptów harnessu: czysto (shellcheck niedostępny).
+- Testy integracyjne nie są w CI (wymagają Dockera i ok. 2 GB obrazów). Propozycja dla właściciela: osobne zadanie CI uruchamiane ręcznie albo przy zmianie `core/`, `import.php`, `sql/`.
+- Brak zmian kodu produkcyjnego, deskryptora i SQL: instalacja modułu nie była potrzebna jako dowód zmiany, ale każdy przebieg harnessu ją wykonuje.
+
+## 24. Pakiet D0a: domknięcie (2026-12-18, tryb max)
+
+Karta `melody-meads-ops/pakiety/D0a.md`: „poprawne `phpmin`, brak jawnego IBAN w notatkach i logach; przed użyciem prawdziwych danych”, warunek ukończenia „przegląd zaliczony”.
+
+### 24.1 Co jest zrobione i czym udowodnione
+
+| Element | Dowód |
+| --- | --- |
+| `phpmin` = PHP 8.0 w deskryptorze, `composer.json`, dokumentacji i plikach językowych | `4f87146`; bramka 2 bez wysokich (§14) |
+| Kontrola składni na PHP 8.0 (deklarowane minimum) i 8.2 w CI, testy na 8.1 i 8.3 | `1f80426`; CI zielone (raport `docs/night-reports/2026-12-17-max-2.md`) |
+| Nowe notatki linii (camt.053 i CSV) bez IBAN kontrahenta; plan importu i klucz importu bez zmian | `3099502`; obie bramki (§21); D36 przyjęta (§22) |
+| Logi modułu bez IBAN | sprawdzone ponownie 2026-12-18: wywołania `dol_syslog` w `core/` — w rzeczywistości siedem: `BankImport.class.php:609, 684, 702, 726, 929` i trigger `:85` zawierają tylko nazwę metody, `lasterror()` i `fk_bank`, a `:898` stały komunikat o braku pieprzu; `import.php` i `admin/setup.php` nie logują. `INSERT` linii, który Dolibarr loguje na poziomie debug, ma notatkę bez IBAN (§21.5) |
+
+### 24.2 Co zostaje (nie da się zamknąć bez właściciela)
+
+1. **B-4: ręczna akcja administratora czyszcząca istniejące notatki** (§16a: tylko ręcznie, z podglądem liczby wierszy, nigdy przy aktualizacji). Zmienia opublikowane dane w tabeli rdzenia `llx_bank`, więc według kolejki 2026-12-17 (odpowiedź 1) i przekazania 2026-12-18 to **przyrost nadzorowany**. Przygotowane kryteria dla tej sesji, do potwierdzenia przy starcie:
+
+   | Kryterium | Weryfikacja |
+   | --- | --- |
+   | B4-1 Czysta funkcja zamienia notatkę dawnej postaci na postać, którą dziś tworzy import: usuwa ` CounterpartyIBAN=<IBAN>` na końcu albo całą notatkę `CounterpartyIBAN=<IBAN>`; reszta bajt w bajt | J: każda notatka z wzorca `tests/fixtures/note-iban/golden-plan-before-21.json` daje dokładnie `EXPECTED_NOTES` z `EntryPlanNoteWithoutIbanTest` (wzorzec sprzed zmiany i oczekiwanie po zmianie już są w repozytorium) |
+   | B4-2 Notatki bez wzorca, z tekstem dopisanym przez człowieka po IBAN albo z wzorcem w środku nie są zmieniane, tylko liczone osobno jako „do ręcznego przejrzenia” | J |
+   | B4-3 Podgląd: liczba linii do zmiany i do przejrzenia, osobno na rachunek, wyłącznie w podmiocie użytkownika (`getEntity('bank_account')`), bez wyświetlania IBAN | I na harnessie |
+   | B4-4 Wykonanie tylko po potwierdzeniu, z tokenem CSRF i uprawnieniem administratora; zmienia wyłącznie `llx_bank.note` tych linii; `FinancialSnapshot` różni się tylko sumą kontrolną `llx_bank`, liczby, kwoty, `rappro`, `num_releve` i `import_key` bez zmian | I na harnessie (§23.3) |
+   | B4-5 Drugie uruchomienie nic nie zmienia; aktualizacja modułu nie uruchamia akcji | I |
+   | B4-6 Ślad: kto, kiedy, ile linii (bez treści notatek) | I |
+
+   Harness z §23 usuwa dotychczasową przeszkodę („test integracyjny zapisu nie istnieje”, §21.6): B-4 może mieć Red i Green na prawdziwym `llx_bank`.
+2. **Pola CSV `Sammlerreferenz=` i `GlaeubigerId=`** (P9, otwarte): rekomendacja bez zmian — zostawić (identyfikator wierzyciela SEPA i referencja zbiorcza opisują firmę wierzyciela i paczkę, nie rachunek osoby).
+3. **Rozjazd minimum Dolibarra** (poza kartą D0a, znaleziony 2026-12-17): `SETUP_GUIDE.md` i `build/module_descriptor.json` mówią 16.0.0, README, INSTALL i pliki językowe 23.0, deskryptor modułu nie deklaruje `need_dolibarr_version`. Która wersja jest prawdziwa, rozstrzyga właściciel (rekomendacja: 23.0, bo tylko na niej moduł był sprawdzany, plus harness na 24.0.4); potem jedna poprawka dokumentów i deklaracja w deskryptorze.
+
+D0a jest więc domknięty w części, która nie wymaga właściciela. Karta w melody-meads-ops może przejść na „w toku: zostaje B-4 (nadzorowany) i P9 pola CSV”; zmienia ją sesja główna.
+
+### 23.7 Bramki (2026-12-18)
+
+Bramka 1 (sesja): testy nie trafiają do paczki wydania (`release.yml` wyklucza `tests`), kontenery bez portów na hoście, moduł zamontowany tylko do odczytu, hasła wyłącznie testowe, kod produkcyjny bez zmian. Bez wysokich i średnich.
+
+Bramka 2 (recenzent Opus, tylko odczyt, niezatwierdzony diff): 0 wysokich.
+
+| # | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2-1 | średnia | inwentarz SQL gubił zapytanie sklejane `$sql = "UPDATE ..."; $sql .= " SET ..."` i `INSERT IGNORE` | poprawione: literały z tokenizera, samosprawdzenie z oboma przypadkami |
+| G2-2 | średnia | lista klas zapisu bez `Payment*` (`addPaymentToBank`) i `new Account` | poprawione |
+| G2-3 | średnia | brakująca tabela w migawce porównywała się jako równa | poprawione: wyjątek |
+| G2-4 | średnia | lista zablokowanych trybów w trzech miejscach | poprawione: `AccountModeFixture::blockedModes()` z polityki |
+| G2-5 | niska | test pliku uszkodzonego w grupie Red, bez asercji błędu | poprawione: `ErrorPathWritesNothingTest` w przebiegu domyślnym |
+| G2-6 | niska | D4-8 nie sprawdza komunikatu odmowy | odłożone do D3 części 2 (§23.4) |
+| G2-7 | niska | wartości harnessu (`http://localhost`, `mysql`, ścieżka `install.lock`, lista tabel, kraj zastępczy) w kilku miejscach | poprawione: `harness.env`, `HarnessFixtures::MODULE_TABLES`, kraj z `BI_HARNESS_COUNTRY_CODE` |
+| G2-8 | niska | przypisanie do funkcji myliło funkcje JS w HTML; klucz bez nazwy wywołania | poprawione: tokenizer pomija `T_INLINE_HTML`, klucz plik::funkcja::wywołanie |
+| G2-9 | niska | `--filter` wyłączał wykluczenie grupy Red | poprawione |
+| G2-10 | niska | brak `failOnWarning` w zestawie integracyjnym | poprawione |
+| G2-11 | niska | „osiem” wywołań `dol_syslog` (jest siedem), `:898` opisany błędnie | poprawione (§24.1) |
+| G2-12 | niska | „izolowana baza na przebieg” nieprawdziwe | poprawione (§13.7, §23.3) |
+| G2-13 | niska | `AGENTS.md` („Weryfikacja specyficzna”) mówi, że harness jest „do zbudowania” | bez zmian: zasady zmienia właściciel; propozycja w raporcie |
+| G2-14 | info | liczby linii zależały od domyślnego `BANKIMPORT_SPLIT_FEES` | poprawione: podział opłat wyłączony jawnie |
+| G2-15 | info | „D4”/„D6” myli się z decyzjami D4/D6 z §18.2 | poprawione: „Pakiet D4”, „Pakiet D0a” w nagłówkach |

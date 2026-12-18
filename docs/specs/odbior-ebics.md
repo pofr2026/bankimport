@@ -1,0 +1,266 @@
+---
+execution_tier: deep
+---
+
+# Odbiór wyciągów przez EBICS (pakiet D6)
+
+- **Status: [do zatwierdzenia przez właściciela]**. Specyfikacja napisana 2026-12-18 w trybie max. **Tylko specyfikacja:** bez kluczy, bez połączenia z bankiem, bez kodu. Implementacja nie zaczyna się przed zatwierdzeniem i przed rozstrzygnięciem pytań z §14.
+- Podstawa: ADR-0003 część G (R4-D4) i karta D6 w `melody-meads-ops`; ADR-0001 pkt 4a (odbiór wyciągów należy do BankImport i nie jest zapisem finansowym); przegląd R4 §6. Przyrost poprzedzający: D3 część 2 (rejestr dowodów, `tryb-uzgadniaj.md` §11, P6).
+- Moduł jest uniwersalny: profil banku (parametry zlecenia, adres serwera, identyfikatory) jest konfiguracją, nie kodem. Pierwszym profilem jest PostFinance (EBICS 3.0, BTD). Wszystkie przykłady są fikcyjne.
+
+## 1. Przypadek użycia
+
+Księgowa prowadzi rachunek w trybie „uzgadniaj” (`tryb-uzgadniaj.md`). Zamiast pobierać plik camt.053 z bankowości internetowej i wgrywać go ręcznie, klika „Pobierz” albo czeka na pobranie według harmonogramu. Dostaje te same wyciągi, w tym samym rejestrze dowodów, z tymi samymi kontrolami co przy wgraniu pliku, a do tego pewność, że żaden pobrany plik nie zginął: każdy jest zapisany lokalnie, zanim bank uzna go za odebrany.
+
+Pobrany plik jest dla modułu dowodem tak samo jak plik wgrany ręcznie. Kanał (plik, EBICS, rekonstrukcja) zmienia tylko źródło, nie dalsze przetwarzanie.
+
+## 2. Zakres i rzeczy poza zakresem
+
+W zakresie:
+
+- EBICS 3.0, zlecenie BTD z parametrami usługi z profilu banku; dla pierwszego profilu: usługa EOP, zakres CH, komunikat camt.053, kontener ZIP, wersja komunikatu według §14 E-P3;
+- najpierw camt.053 ze szczegółami (`TxDtls`);
+- jeden proces odbiorczy dla przycisku i harmonogramu (§4);
+- jeden odbiorca danych banku dla danego użytkownika EBICS (§3);
+- klucze poza katalogiem WWW, bazą danych i kontem procesu PHP serwera WWW (§8);
+- niezależna weryfikacja kluczy banku (§8.3);
+- trwały zapis paczki przed pozytywnym potwierdzeniem odbioru (§5);
+- archiwum: oryginał, skrót SHA-256, dziennik odbioru (§6);
+- kontrola wszystkich wyciągów w paczce: rachunki, waluty, ciągłość, salda (§7.2);
+- ponowne przetworzenie lokalnej kopii po błędzie parsera (§7.3);
+- rozpoznanie dokumentów powtórnych (DUPL, numer 999) po treści ekonomicznej (§7.4);
+- wykrycie tej samej pozycji wczytanej z pliku, przez EBICS i z rekonstrukcji (§7.4).
+
+Poza zakresem:
+
+- camt.054 i awiza (osobna próba importera, ADR-0003 G1);
+- bLink i inni pośrednicy (alternatywa, osobna decyzja);
+- **wszystkie zlecenia wysyłkowe**, w tym płatnicze: moduł nie zawiera kodu żadnego zlecenia przesyłającego dane do banku poza wymianą kluczy (§8.4);
+- zapis finansowy w Dolibarrze: odbiór kończy się na rejestrze dowodów; uzgadnianie odbywa się według `tryb-uzgadniaj.md`, a rachunek w trybie `import` nie dostaje automatycznego zapisu z EBICS (§9);
+- EBICS 2.5 i starsze (Z53 itp.).
+
+## 3. Warunki wstępne poza kodem (blokują aktywację, nie specyfikację)
+
+| Nr | Warunek | Kto |
+| --- | --- | --- |
+| W-1 | Pisemne potwierdzenie banku: użytkownik EBICS, rachunki, dozwolone komunikaty i **brak praw do przesyłania i autoryzacji zleceń płatniczych**. Podpis transportowy ani brak przycisku płatności tego nie dowodzą. | właściciel |
+| W-2 | Jeden odbiorca: dane tego użytkownika EBICS nie są pobierane przez inne oprogramowanie ani biuro rachunkowe. Plik pobrany przez innego klienta nie wraca do kolejki EBICS. Dotychczasowy odbiorca zostaje odłączony przed pierwszym pobraniem. | właściciel |
+| W-3 | Historia wyciągów sprzed aktywacji wyeksportowana z dotychczasowego oprogramowania i z bankowości internetowej; luki uzupełnione dokumentami powtórnymi (DUPL). Wczytanie historii to zwykły import pliku (§7.4 rozpoznaje powtórzenia). | właściciel |
+| W-4 | Środowisko testowe (S2) nie ma kluczy produkcyjnych. | właściciel, kontrola w kodzie §8.5 |
+
+## 4. Architektura: odbiornik i moduł
+
+Dwie części, rozdzielone katalogiem przekazania:
+
+```
+ przycisk „Pobierz” ─┐                         ┌─ katalog przekazania (spool) ─┐
+ (Dolibarr, CSRF,    ├─► żądanie pobrania ───► │ requests/   incoming/         │
+  uprawnienie)       │   (plik w requests/)    └──────▲──────────┬────────────┘
+ harmonogram ────────┘                                │          │
+ (timer systemu)                                      │          ▼
+                         odbiornik EBICS (osobny proces CLI,   moduł Dolibarra:
+                         osobny użytkownik systemu, klucze)    rejestr dowodów,
+                         blokada: jeden przebieg naraz         kontrole, uzgadnianie
+```
+
+1. **Odbiornik** to program wiersza poleceń uruchamiany przez harmonogram systemu (np. timer) jako osobny użytkownik systemu, który jako jedyny ma dostęp do kluczy. Nie jest częścią procesu serwera WWW i nie ładuje Dolibarra. Pobiera, archiwizuje, potwierdza i przekazuje paczki do `incoming/`.
+2. **Przycisk „Pobierz”** w module nie łączy się z bankiem. Zapisuje żądanie pobrania do `requests/` (nazwa z identyfikatora żądania, treść: kto, kiedy, podmiot). Odbiornik obsługuje żądania tym samym przebiegiem co harmonogram. Tak powstaje jeden proces odbiorczy (ADR-0003 G4).
+3. **Blokada:** przebieg odbiornika bierze wyłączną blokadę pliku; drugi przebieg w tym czasie kończy się bez kontaktu z bankiem i zostawia żądanie w kolejce. Dwa równoległe pobrania tego samego użytkownika EBICS są niemożliwe.
+4. **Moduł** czyta `incoming/` (zadanie Dolibarra albo przy otwarciu ekranu), rejestruje każdą paczkę jako dowód tą samą ścieżką co wgrany plik (`tryb-uzgadniaj.md` §5, §11) i pokazuje stan z dziennika (tylko odczyt).
+
+**[do potwierdzenia]** Powody rozdziału:
+
+- ADR-0003 G4 wymaga kluczy poza kontem procesu PHP; proces serwera WWW, który ma klucze, nie spełnia tego z definicji;
+- sprawdzona biblioteka (§14 E-P1) wymaga nowszego PHP (8.5) niż minimum modułu (8.0); osobny proces ma własne środowisko i nie wnosi zależności do Dolibarra;
+- awaria albo aktualizacja Dolibarra nie przerywa pobrania w połowie transakcji EBICS.
+
+Odrzucone alternatywy: pobieranie wprost z żądania przycisku (klucze w procesie WWW, przerwanie żądania przerywa transakcję); osobny proces z kluczami w bazie Dolibarra (narusza G4).
+
+Moduł i odbiornik są w tym samym repozytorium i wydaniu; odbiornik ma osobny katalog (proponowany `ebics/`) i osobne zależności. Instalacja odbiornika jest opcjonalna; bez niego moduł działa jak dziś (import pliku, ADR-0003 G7).
+
+## 5. Przebieg pobrania i trwałość przed potwierdzeniem
+
+Jeden przebieg odbiornika:
+
+1. Blokada (§4.3). Sprawdzenie środowiska (§8.5). Wpis do dziennika: `run_started`.
+2. Zlecenie BTD z parametrami profilu, bez zakresu dat (pobierz wszystko, co czeka). Bank odpowiada brakiem danych (kod „brak danych do pobrania”) albo transakcją pobrania.
+3. Pobranie wszystkich segmentów, odszyfrowanie.
+4. **Przed potwierdzeniem:**
+   1. zapis danych zlecenia (kontener ZIP po odszyfrowaniu, bajt w bajt) do pliku tymczasowego w katalogu archiwum, `fsync` pliku;
+   2. SHA-256 i rozmiar;
+   3. zmiana nazwy na docelową `<sha256>.zip` (atomowa w obrębie systemu plików), `fsync` katalogu;
+   4. wpis do dziennika `stored` (identyfikator transakcji EBICS, SHA-256, rozmiar, czas), `fsync` dziennika.
+5. **Dopiero gdy krok 4 zakończył się sukcesem, odbiornik wysyła pozytywne potwierdzenie.** Każdy błąd w kroku 4 kończy się potwierdzeniem negatywnym albo brakiem potwierdzenia; bank zatrzymuje wtedy dane do ponownego pobrania.
+6. Wynik potwierdzenia do dziennika: `acknowledged` albo `ack_uncertain` (błąd sieci, wyjątek, brak odpowiedzi).
+7. Przekazanie: twarde dowiązanie albo kopia do `incoming/` przez plik tymczasowy i atomową zmianę nazwy; wpis `handed_over`.
+8. Kolejna transakcja, jeśli bank ma więcej danych; koniec przebiegu `run_finished` z liczbami.
+
+Archiwum odbiornika jest źródłem prawdy o tym, co przyszło z banku. Kopia w `incoming/` i rejestr modułu są wtórne i dają się odtworzyć z archiwum.
+
+Fakt sprawdzony w źródłach biblioteki (§14 E-P1, `ebics-api/ebics-client-php` 3.x, `EbicsClient::executeDownloadOrder`): potwierdzenie wysyłane jest wewnątrz tego samego wywołania, po odszyfrowaniu; wywołujący wpływa na nie funkcją `RequestContext::setAckClosure`, która dostaje transakcję i zwraca `true` (potwierdzenie pozytywne) albo `false` (negatywne). Krok 4 wykonuje się w tej funkcji. **Do sprawdzenia w próbie S-1 (§12), zanim cokolwiek się na tym oprze:** czy funkcja dostaje kontener ZIP, czy już rozpakowane pliki; co dzieje się, gdy funkcja rzuci wyjątek (czy potwierdzenie nie odchodzi); czy błąd wysłania potwierdzenia zwraca dane czy tylko wyjątek.
+
+## 6. Archiwum i dziennik odbioru
+
+- Archiwum: katalog odbiornika poza katalogiem WWW i katalogiem dokumentów Dolibarra, właściciel: użytkownik odbiornika; moduł ma tylko odczyt `incoming/`. Nazwa pliku z SHA-256, bez nazw nadanych przez bank albo użytkownika.
+- Plik w archiwum jest niezmienny; ponowne pobranie tych samych bajtów (ten sam SHA-256) nie tworzy drugiego pliku, tylko wpis dziennika `duplicate_bytes`.
+- Dziennik: plik dopisywany wierszami JSON (jeden wiersz na zdarzenie): czas, przebieg, zdarzenie, identyfikator transakcji EBICS, kod odpowiedzi banku, SHA-256, rozmiar, liczby. **Nigdy treść danych, IBAN, nazwy kontrahentów ani materiał kluczy.**
+- Retencja archiwum i dziennika: §14 E-P4. Do decyzji nic nie jest usuwane automatycznie.
+
+## 7. Przetwarzanie paczki w module
+
+### 7.1 Rejestracja
+
+Paczka z `incoming/` staje się dowodem w rejestrze (`tryb-uzgadniaj.md` §11, `llx_bankimport_evidence`) z kanałem `ebics` i SHA-256 kontenera. Każdy plik z kontenera jest osobnym dowodem podrzędnym (komunikat camt.053) ze swoim SHA-256. Ten sam SHA-256 już zarejestrowany: brak nowych wierszy (jak `tryb-uzgadniaj.md` §5).
+
+### 7.2 Kontrola kompletności paczki
+
+Paczka jest oznaczona jako **kompletna** dopiero wtedy, gdy dla każdego pliku w kontenerze:
+
+| Kontrola | Niepowodzenie |
+| --- | --- |
+| kontener otwiera się; nazwy plików bez ścieżek (`../`, ukośnik na początku), liczba plików i rozmiar po rozpakowaniu w limitach z konfiguracji | `container_invalid`, paczka odrzucona w całości |
+| plik parsuje się `CamtParser` (bez `DOCTYPE`, `LIBXML_NONET`) jako camt.053 w obsługiwanej wersji | `parse_failed` (§7.3) |
+| każdy rachunek z pliku odpowiada rachunkowi Dolibarra skonfigurowanemu dla tego użytkownika EBICS; IBAN porównywany w pamięci, niezapisywany | `account_unknown` |
+| waluta wyciągu = waluta rachunku Dolibarra | `currency_mismatch` |
+| kontrole wyciągu (`StatementChecks::run`, `tryb-uzgadniaj.md` §6), w tym `balance_equation` | według §6: blokujące albo ostrzeżenia |
+| ciągłość względem wcześniejszych wyciągów tego rachunku (`StatementChecks::continuity` → `StatementContinuity::check`) | `continuity_break`: ostrzeżenie z luką, sprawa otwarta |
+
+Kontrole są te same co dla wgranego pliku; nowy kod ich nie powiela. Paczka niekompletna jest widoczna w module z powodem i nie jest podstawą uzgadniania.
+
+### 7.3 Błąd parsera i ponowne przetworzenie
+
+Paczka `parse_failed` zostaje w archiwum i w `incoming/`. Po poprawce modułu administrator wybiera „Przetwórz ponownie” (uprawnienie, CSRF), co przetwarza **lokalną kopię** bez kontaktu z bankiem. To samo umie polecenie wiersza poleceń modułu dla wskazanego SHA-256 z archiwum.
+
+### 7.4 Powtórzenia: DUPL, numer 999, nakładające się źródła
+
+Bank może wysłać ten sam wyciąg ponownie jako dokument powtórny (oznaczenie kopii/duplikatu w komunikacie, numer wyciągu 999). Ten sam wyciąg może też przyjść raz z pliku, raz przez EBICS i raz z rekonstrukcji, za każdym razem z innymi bajtami. Dlatego tożsamość nie opiera się na SHA-256 ani na numerze wyciągu.
+
+- **Treść ekonomiczna wyciągu:** (rachunek Dolibarra, waluta, `dateFrom`, `dateTo`, saldo otwarcia, saldo zamknięcia, posortowany zbiór tożsamości wpisów `EntryIdentity` z kwotą ze znakiem i datą księgowania). Skrót tej listy to odcisk wyciągu.
+- Wyciąg o odcisku już znanym: nowy dowód jest dopinany jako dodatkowe źródło tego samego wyciągu (`llx_bankimport_entry_source`), bez nowych wpisów; oznaczenie DUPL i numer 999 są tylko zapisywane.
+- Wyciąg o tym samym rachunku i okresie, ale innym odcisku: konflikt `statement_content_conflict`, oba dowody widoczne, nic nie jest nadpisywane, sprawa otwarta do decyzji człowieka.
+- **Ta sama pozycja z trzech kanałów:** tożsamość wpisu to istniejące `EntryIdentity::of()` (`tryb-uzgadniaj.md` §12.4), niezależne od kanału i od pliku. Test EB-14 wczytuje tę samą pozycję z pliku, z paczki EBICS i z rekonstrukcji i wymaga jednej tożsamości.
+- **Ograniczenie znane:** tożsamość wpisu bez `AcctSvcrRef` jest stabilna tylko w obrębie tego samego wyciągu (`tryb-uzgadniaj.md` §12.4, P3). Dla takich wpisów powtórzenie rozpoznaje odcisk wyciągu, a nie pojedyncza pozycja; nakładające się wyciągi o różnych okresach z wpisami bez referencji dają konflikt do decyzji, nie cichy duplikat.
+- `CamtParser` dziś nie czyta oznaczenia duplikatu (`CpyDplctInd`); dochodzi to w przyrostach D6 (pole w `CanonicalStatement`, test).
+
+## 8. Klucze i bezpieczeństwo
+
+### 8.1 Przechowywanie
+
+- Klucze użytkownika (podpis, uwierzytelnienie, szyfrowanie) w pliku kluczy odbiornika: właściciel użytkownik odbiornika, uprawnienia `0600`, katalog `0700`, poza katalogiem WWW, poza katalogiem dokumentów Dolibarra i poza bazą danych.
+- Klucze prywatne zaszyfrowane hasłem; hasło dostarcza system przy starcie przebiegu (mechanizm poświadczeń usługi), nigdy w pliku konfiguracyjnym modułu, w bazie ani w zmiennych środowiska procesu WWW. Mechanizm: §14 E-P8.
+- Konto procesu serwera WWW nie ma prawa odczytu katalogu kluczy ani archiwum (poza `incoming/`). Sprawdza to test instalacji EB-20.
+
+### 8.2 Odwołanie i odtworzenie
+
+Procedura w dokumentacji instalacji (część specyfikacji odbioru, wersja robocza w przyroście D6-4):
+
+- odwołanie: zawieszenie użytkownika u banku (zlecenie zawieszenia albo telefonicznie) i usunięcie pliku kluczy; kiedy i kto;
+- odtworzenie po utracie: nowe klucze, ponowna inicjalizacja i list inicjalizacyjny, weryfikacja kluczy banku (§8.3);
+- kopia zapasowa zaszyfrowanego pliku kluczy poza serwerem, z hasłem przechowywanym osobno.
+
+### 8.3 Klucze banku
+
+Po pobraniu kluczy banku (HPB) odbiornik porównuje ich skróty z wartościami uzyskanymi niezależnie (list banku albo opublikowane wartości), wpisanymi przez administratora do konfiguracji odbiornika. Niezgodność albo brak wartości wzorcowej: odbiornik nie wykonuje żadnego zlecenia pobrania. Biblioteka sama tego nie robi (sprawdzone w źródłach, §14 E-P1), więc porównanie jest kodem odbiornika i ma test EB-17.
+
+### 8.4 Wyłącznie odbiór
+
+- Odbiornik zna tylko zlecenia inicjalizacji kluczy (INI, HIA, HPB), informacyjne potrzebne do diagnozy (np. HTD, HKD, jeśli bank je udostępnia) i BTD. Lista dozwolonych typów zleceń jest stałą; test kontraktowy EB-18 zatrzymuje zestaw, gdy w kodzie pojawi się zlecenie wysyłkowe (np. BTU) albo wywołanie metody wysyłki biblioteki.
+- To jest zabezpieczenie po stronie oprogramowania. Gwarancją jest potwierdzenie banku W-1.
+
+### 8.5 Środowisko testowe
+
+Odbiornik odmawia startu z kluczami, gdy konfiguracja oznacza środowisko testowe albo adres serwera banku nie jest na liście profilu (EB-19). Testy i harness używają wyłącznie atrapy transportu (§12).
+
+### 8.6 Prywatność
+
+Dane wyciągów zawierają IBAN i nazwy kontrahentów. Nie trafiają do logów, dziennika ani komunikatów błędów (EB-21). Archiwum jest danymi źródłowymi i ma ograniczony dostęp jak klucze, z wyjątkiem `incoming/` dla modułu.
+
+## 9. Rachunki w trybie `import`
+
+Paczki z EBICS są tylko dowodami. Dla rachunku w trybie `import` moduł nie uruchamia automatycznie `writePlan()`; użytkownik może wybrać paczkę jako plik do zwykłego importu z podglądem, tą samą ścieżką co wgrany plik. **[do potwierdzenia]** Powód: automatyczny zapis z harmonogramu byłby nową ścieżką zapisu do tabel banku bez podglądu człowieka (`AGENTS.md`, „Nigdy bez właściciela”). Odrzucona alternatywa: automatyczny import po pobraniu.
+
+## 10. Konfiguracja (bez wartości na sztywno)
+
+| Gdzie | Co |
+| --- | --- |
+| plik konfiguracyjny odbiornika (poza WWW, właściciel użytkownik odbiornika) | adres serwera banku, HostID, PartnerID, UserID, wersja EBICS, parametry BTD (usługa, zakres, komunikat, wersja, kontener), skróty kluczy banku, ścieżki: klucze, archiwum, dziennik, spool; limity kontenera; oznaczenie środowiska |
+| profil banku w repozytorium | wartości domyślne parametrów BTD i lista dozwolonych adresów serwera dla danego banku; zmienia się tylko w przeglądzie |
+| konfiguracja modułu w Dolibarrze | ścieżka `incoming/` i `requests/`, przypisanie rachunków Dolibarra do użytkownika EBICS, harmonogram tylko do wyświetlenia |
+| system | częstotliwość harmonogramu (timer), hasło do kluczy (poświadczenie usługi) |
+
+## 11. Ekran modułu
+
+- Uprawnienie do pobierania (`bankimport` / `ebics_fetch`) osobne od uzgadniania; numer zależy od D0b, jak P5 w `tryb-uzgadniaj.md`.
+- „Pobierz”: CSRF, uprawnienie, zapis żądania; komunikat „żądanie przyjęte, pobranie przy najbliższym przebiegu”. Brak odbiornika albo brak żądań obsłużonych od określonego czasu: ostrzeżenie.
+- Lista paczek z dziennika: czas, stan (`stored`, `acknowledged`, `ack_uncertain`, `complete`, `parse_failed`, `rejected`), liczba wyciągów, powód; „Przetwórz ponownie” dla `parse_failed`.
+- Teksty w plikach językowych (`de_CH`, `en_US` i dotychczasowe), każda blokada mówi, dlaczego i co zrobić (ADR-0003 K4).
+- Ekran nie pokazuje ani nie przyjmuje materiału kluczy.
+
+## 12. Harness i próby
+
+| Harness | Do czego |
+| --- | --- |
+| Atrapa transportu EBICS za interfejsem odbiornika (fikstury odpowiedzi: brak danych, jedna paczka, kilka segmentów, błąd segmentu, błąd potwierdzenia) | EB-01…EB-12 bez banku |
+| Wstrzykiwanie awarii w punktach: przed zapisem, po zapisie przed potwierdzeniem, błąd `fsync`, brak miejsca, wyjątek w potwierdzeniu, przerwanie procesu (sygnał) | EB-03…EB-08 |
+| Fikstury fikcyjne: kontener ZIP z kilkoma camt.053 (dwa rachunki, dwie waluty), z plikiem uszkodzonym, z nazwą `../`, z „bombą” rozpakowania, wyciąg DUPL 999, rekonstrukcja tej samej pozycji | EB-09…EB-16 |
+| Harness Dolibarra `tests/harness/` (istnieje od 2026-12-18, `tryb-uzgadniaj.md` §23) | EB-13…EB-16, EB-20, ekran |
+| **Próba S-1 (spike) biblioteki** na atrapie serwera albo na serwerze testowym dostawcy biblioteki, bez danych i kluczy banku: zachowanie funkcji potwierdzenia, potwierdzenie negatywne, wyjątek, segmenty, kody błędów | zanim D6-2 oprze się na bibliotece |
+| **Próba S-2 na prawdziwym banku** (po W-1, W-2, nadzorowana): inicjalizacja, weryfikacja kluczy banku, pierwsze pobranie, przerwanie przed potwierdzeniem i powtórzenie | warunek ukończenia karty D6 |
+
+## 13. Kryteria akceptacji
+
+| Nr | Kryterium | Weryfikacja |
+| --- | --- | --- |
+| EB-01 | Brak danych w banku: przebieg kończy się bez błędu, wpis `no_data`, nic w archiwum | J (atrapa) |
+| EB-02 | Jedna paczka: archiwum ma plik `<sha256>.zip` identyczny bajtowo z danymi z atrapy; dziennik `stored`, `acknowledged`, `handed_over` w tej kolejności | J |
+| EB-03 | Awaria przed zapisem (wyjątek, brak miejsca): potwierdzenie negatywne albo żadne; archiwum bez pliku częściowego; kolejny przebieg pobiera te same dane | J (atrapa + wstrzyknięcie) |
+| EB-04 | Awaria po zapisie, przed potwierdzeniem: kolejny przebieg dostaje te same dane; brak drugiego pliku, wpis `duplicate_bytes`; rejestr bez nowych wierszy | J + I |
+| EB-05 | Błąd potwierdzenia: dane są w archiwum, stan `ack_uncertain` widoczny w module; kolejny przebieg (brak danych albo te same dane) nie gubi ani nie dubluje | J + I |
+| EB-06 | Przerwanie procesu w każdym kroku §5: po restarcie archiwum spójne (plik pełny albo brak), dziennik bez wpisu `stored` dla niepełnego pliku | J |
+| EB-07 | Pozytywne potwierdzenie nigdy nie odchodzi przed `fsync` pliku, zmianą nazwy, `fsync` katalogu i wpisem `stored` (kolejność zdarzeń w atrapie) | J |
+| EB-08 | Dwa przebiegi naraz (przycisk + harmonogram): jeden pobiera, drugi kończy bez kontaktu z bankiem; żądanie nie ginie | J |
+| EB-09 | Paczka z kilkoma wyciągami: każdy sprawdzony (§7.2); kompletna tylko, gdy wszystkie przeszły | J + I |
+| EB-10 | Kontener złośliwy (`../`, ścieżka bezwzględna, przekroczony rozmiar lub liczba plików): odrzucony w całości, nic nie rozpakowane poza katalogiem roboczym | J |
+| EB-11 | Rachunek z pliku nieprzypisany albo waluta niezgodna: paczka niekompletna z powodem, IBAN nie trafia do logu ani komunikatu | J + I |
+| EB-12 | Błąd parsera: paczka `parse_failed`; „Przetwórz ponownie” przetwarza lokalną kopię bez kontaktu z bankiem | I |
+| EB-13 | DUPL 999 o tej samej treści ekonomicznej: dopięty jako źródło istniejącego wyciągu, bez nowych wpisów | I |
+| EB-14 | Ta sama pozycja z pliku, z EBICS i z rekonstrukcji: jedna tożsamość wpisu, trzy źródła | J (tożsamość) + I (rejestr) |
+| EB-15 | Ten sam rachunek i okres, inna treść: `statement_content_conflict`, oba dowody, nic nie nadpisane | I |
+| EB-16 | Ciągłość: luka między wyciągami z EBICS a wcześniej wgranymi jest widoczna | I |
+| EB-17 | Skrót klucza banku niezgodny z wzorcem albo brak wzorca: żadne zlecenie pobrania nie jest wysyłane | J |
+| EB-18 | Test kontraktowy: w kodzie odbiornika tylko typy zleceń z listy dozwolonej, żadnej metody wysyłki biblioteki | J (statyczny) |
+| EB-19 | Konfiguracja środowiska testowego albo adres spoza profilu: odbiornik odmawia startu z kluczami | J |
+| EB-20 | Uprawnienia plików po instalacji: klucze i archiwum niedostępne dla konta serwera WWW, `incoming/` tylko do odczytu | I (harness) + ręczna na serwerze |
+| EB-21 | Logi, dziennik i komunikaty bez IBAN, nazw kontrahentów, treści plików i materiału kluczy | J (przegląd wyjść na fiksturach) |
+| EB-22 | Rachunek w trybie `reconcile`: odbiór i przetwarzanie nie zmieniają tabel finansowych (`FinancialSnapshot`, `tryb-uzgadniaj.md` §23) | I |
+| EB-23 | Rachunek w trybie `import`: brak automatycznego `writePlan()`; paczka dostępna jako plik do zwykłego importu z podglądem | I |
+| EB-24 | „Pobierz”: bez uprawnienia albo bez ważnego tokenu odmowa po stronie serwera; z nimi tylko plik żądania, bez kontaktu z bankiem z procesu WWW | I |
+| EB-25 | Ekran: każdy stan i blokada ma tekst w plikach językowych z przyczyną i działaniem | I + przegląd |
+| EB-26 | Próba S-2 na banku: inicjalizacja, weryfikacja kluczy, pobranie, przerwanie przed potwierdzeniem i powtórzenie bez utraty pliku | ręczna, nadzorowana, dowód poza repozytorium |
+
+## 14. Pytania do właściciela
+
+| Nr | Pytanie | Rekomendacja |
+| --- | --- | --- |
+| E-P1 | Biblioteka EBICS (nowa zależność). Sprawdzone 2026-12-18: `ebics-api/ebics-client-php`, licencja MIT, wersja 3.2.1 (27.08.2026), EBICS 3.0 i BTD, wymaga PHP ^8.5 i rozszerzeń bcmath, curl, dom, json, openssl, zip, zlib; potwierdzenie sterowane funkcją `setAckClosure`; nie weryfikuje sama skrótów kluczy banku; atrapa serwera tylko w płatnej wersji. Innych bibliotek PHP nie sprawdzono. | ta biblioteka w odbiorniku (osobny proces, §4), zablokowana wersja, po próbie S-1; licencja MIT zgodna z GPL modułu |
+| E-P2 | Gdzie działa odbiornik: ten sam serwer co Dolibarr, osobny użytkownik systemu, PHP 8.5 CLI (pakiet systemowy albo kontener) | ten sam serwer, osobny użytkownik, timer systemu |
+| E-P3 | Wersja camt.053 w BTD: przegląd R4 według arkusza banku 01765 podaje wersję 08 (ISO 2019) dla EBICS 3.0, a tabela mapowania SIX (fragment wyszukiwarki, nie sam dokument) podaje 04 dla odpowiednika Z53. Arkusza banku w tej sesji nie dało się pobrać (blokada sieci). | potwierdzić w arkuszu 01765 i w potwierdzeniu banku W-1; parser obsługuje obie wersje (`tryb-uzgadniaj.md` §9.4) |
+| E-P4 | Retencja archiwum i dziennika (dane źródłowe księgowości) | bez usuwania automatycznego; okres według obowiązku przechowywania dokumentów, decyzja z biurem rachunkowym |
+| E-P5 | Częstotliwość harmonogramu | raz dziennie rano w dni robocze + przycisk |
+| E-P6 | Czy moduł ma pozwalać na import paczki EBICS na rachunku w trybie `import` (§9) | tak, wyłącznie ręcznie z podglądem |
+| E-P7 | Struktura repozytorium: odbiornik w tym samym repozytorium (`ebics/`) czy osobnym | to samo repozytorium, osobny katalog i `composer.json` |
+| E-P8 | Mechanizm hasła do kluczy | poświadczenie usługi systemu (szyfrowane przez system), kopia hasła offline |
+
+## 15. Plan przyrostów (po zatwierdzeniu)
+
+| Przyrost | Zawartość | Zależy od | Poziom |
+| --- | --- | --- | --- |
+| D6-0 | Próba S-1 biblioteki bez banku; wynik dopisany do §5 i §14 | E-P1 | `deep` |
+| D6-1 | Czysta logika: kontrola kontenera (§7.2 wiersz 1), odcisk wyciągu i porównanie treści ekonomicznej (§7.4), odczyt `CpyDplctInd` w `CamtParser`; EB-10, EB-13…EB-15 (część J) | — (może ruszyć przed N1) | `deep` |
+| D6-2 | Odbiornik z atrapą transportu: blokada, archiwum, dziennik, kolejność potwierdzenia, przekazanie, klucze banku, lista zleceń; EB-01…EB-08, EB-17…EB-19, EB-21 | D6-0 | `deep` |
+| D6-3 | Moduł: rejestracja paczek, kontrole, „Pobierz”, ekran, ponowne przetworzenie; EB-09, EB-11, EB-12, EB-16, EB-20, EB-22…EB-25 | D3 część 2 (rejestr dowodów, P6), D6-1 | `deep` |
+| D6-4 | Instalacja na serwerze, procedury kluczy, próba S-2 na banku; EB-26 | W-1…W-3, D6-2, D6-3; nadzorowany | `deep` |
+
+## 16. Stan
+
+- 2026-12-18: specyfikacja napisana (tryb max), czeka na zatwierdzenie właściciela i odpowiedzi E-P1…E-P8. Decyzje [do potwierdzenia]: rozdział odbiornik/moduł (§4), brak automatycznego zapisu dla trybu `import` (§9). Fakty o bibliotece pochodzą z odczytu jej źródeł i Packagist w tej sesji (podsumowanie, nie pełny audyt kodu); arkusz banku nieodczytany.

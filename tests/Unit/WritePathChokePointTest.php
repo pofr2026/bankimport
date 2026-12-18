@@ -1,0 +1,221 @@
+<?php
+
+namespace BankImport\Tests\Unit;
+
+use BankImport\Tests\Support\PhpSource;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Test kontraktowy D4 (docs/specs/tryb-uzgadniaj.md §3, §4.2 pkt 1, §23): cały zapis modułu do
+ * tabel finansowych Dolibarra przechodzi przez jedno miejsce, `BankImport::writePlan()`.
+ *
+ * Blokada trybu „uzgadniaj” w writePlan() (D3 część 2) jest wystarczająca tylko wtedy, gdy nie ma
+ * innej drogi do `Account::addline`, do klas zapisu rdzenia ani do zapytań modyfikujących tabele
+ * spoza prefiksu `bankimport_`. Ten test spisuje wszystkie takie miejsca dziś (plik, funkcja,
+ * wywołanie); nowe miejsce zapisu zatrzymuje zestaw i wymaga świadomej zmiany inwentarza
+ * i przeglądu względem §3. Czytany jest tylko kod PHP: komentarze i HTML/JS poza znacznikami PHP
+ * (`T_INLINE_HTML`) nie liczą się.
+ */
+final class WritePathChokePointTest extends TestCase
+{
+    private const ROOT = __DIR__ . '/../..';
+
+    /** Katalogi i pliki z kodem wykonywanym przez Dolibarra (bez vendor, testów i dokumentacji). */
+    private const SOURCES = ['core', 'admin', 'import.php'];
+
+    /**
+     * Wywołania i klasy rdzenia, które zapisują dane finansowe. `Payment\w*` obejmuje klasy
+     * księgujące przez addPaymentToBank (wynagrodzenia, składki, wydatki, darowizny, różne).
+     */
+    private const CORE_WRITE_CALLS = '/->\s*(addline|add_url_line|update_conciliation|updateImportKey|addPaymentToBank)\s*\(|\bnew\s+\\\\?(Account|AccountLine|Paiement\w*|Payment\w*|BookKeeping)\b/';
+
+    /** Początek literału tekstowego, który jest zapytaniem modyfikującym (słowo i odstęp po nim). */
+    private const SQL_WRITE_LITERAL = '/^\s*(INSERT|UPDATE|DELETE|REPLACE|TRUNCATE|ALTER|DROP)\s/i';
+
+    /**
+     * Dozwolone wywołania zapisu: writePlan() tworzy rachunek, woła jedyne `addline`
+     * i `updateImportKey`.
+     */
+    private const ALLOWED_CORE_WRITE_CALLS = [
+        'core/class/BankImport.class.php::writePlan::->addline(' => 1,
+        'core/class/BankImport.class.php::writePlan::->updateImportKey(' => 1,
+        'core/class/BankImport.class.php::writePlan::new Account' => 1,
+    ];
+
+    /**
+     * Inwentarz zapytań modyfikujących. Wszystkie poza updateImportKey() (UPDATE llx_bank) dotyczą
+     * własnych tabel modułu; updateImportKey() jest wołane tylko z writePlan() (wyżej).
+     */
+    private const ALLOWED_SQL_WRITES = [
+        'core/class/BankImport.class.php::persistStatementBalances::DELETE' => 1,
+        'core/class/BankImport.class.php::persistStatementBalances::INSERT' => 1,
+        'core/class/BankImport.class.php::updateImportKey::UPDATE' => 1,
+        'core/class/BankImport.class.php::writeLineRef::INSERT' => 1,
+        'core/triggers/interface_99_modBankImport_LineRef.class.php::runTrigger::DELETE' => 1,
+    ];
+
+    /** Kto może wywołać writePlan(): obie gałęzie processFile() (camt.053 i CSV). */
+    private const WRITE_PLAN_CALLERS = [
+        'core/class/BankImport.class.php::processRow::->writePlan(' => 1,
+        'core/class/BankImport.class.php::processXmlEntry::->writePlan(' => 1,
+    ];
+
+    public function test_writeplan_is_the_only_place_calling_core_write_methods(): void
+    {
+        $this->assertSame(self::ALLOWED_CORE_WRITE_CALLS, self::inventory(fn (string $file, string $source) => self::calls($file, $source, self::CORE_WRITE_CALLS)));
+    }
+
+    public function test_every_modifying_query_is_inventoried(): void
+    {
+        $this->assertSame(self::ALLOWED_SQL_WRITES, self::inventory(fn (string $file, string $source) => self::sqlWrites($file, $source)));
+    }
+
+    public function test_writeplan_is_reached_only_from_the_two_import_branches(): void
+    {
+        $this->assertSame(self::WRITE_PLAN_CALLERS, self::inventory(fn (string $file, string $source) => self::calls($file, $source, '/->\s*writePlan\s*\(/')));
+    }
+
+    public function test_the_inventory_recognises_new_write_paths(): void
+    {
+        $source = '<?php class X { function sneaky() { if ($action == "update") { $a->addline(1); }'
+            . ' $sql = "UPDATE " . MAIN_DB_PREFIX . "bank";' . "\n" . ' $sql .= " SET x = 1"; $db->query($sql);'
+            . ' $db->query("INSERT IGNORE INTO llx_paiement (rowid) VALUES (1)");'
+            . ' $p = new PaymentSalary($db); $p->addPaymentToBank($user, "salary", "", 1, "", ""); } }'
+            . "\n?><script>function later() {}</script><?php function after() { \$b->update_conciliation(); }";
+
+        $this->assertSame([
+            'x.php::sneaky::->addline(' => 1,
+            'x.php::sneaky::new PaymentSalary' => 1,
+            'x.php::sneaky::->addPaymentToBank(' => 1,
+            'x.php::after::->update_conciliation(' => 1,
+        ], self::calls('x.php', $source, self::CORE_WRITE_CALLS));
+        $this->assertSame([
+            'x.php::sneaky::UPDATE' => 1,
+            'x.php::sneaky::INSERT' => 1,
+        ], self::sqlWrites('x.php', $source));
+    }
+
+    /**
+     * @param callable(string, string): array<string, int> $collect
+     * @return array<string, int> „plik::funkcja::wywołanie” → liczba, posortowane
+     */
+    private static function inventory(callable $collect): array
+    {
+        $found = [];
+        foreach (self::phpFiles() as $relative) {
+            $found += $collect($relative, (string) file_get_contents(self::ROOT . '/' . $relative));
+        }
+        ksort($found);
+        return $found;
+    }
+
+    /** @return array<string, int> */
+    private static function calls(string $file, string $source, string $pattern): array
+    {
+        $found = [];
+        foreach (self::codeByFunction($source) as [$function, $code]) {
+            preg_match_all($pattern, $code, $matches);
+            foreach ($matches[0] as $match) {
+                $key = $file . '::' . $function . '::' . self::normalise($match);
+                $found[$key] = ($found[$key] ?? 0) + 1;
+            }
+        }
+        return $found;
+    }
+
+    /** `-> addline (` → `->addline(`, `new \\Account` → `new Account`. */
+    private static function normalise(string $match): string
+    {
+        $text = preg_replace('/\s+/', ' ', trim(str_replace('\\', '', $match)));
+        return preg_replace(['/->\s*/', '/\s*\($/'], ['->', '('], $text);
+    }
+
+    /** @return array<string, int> */
+    private static function sqlWrites(string $file, string $source): array
+    {
+        $found = [];
+        foreach (self::literalsByFunction($source) as [$function, $literal]) {
+            if (preg_match(self::SQL_WRITE_LITERAL, $literal, $m) === 1) {
+                $key = $file . '::' . $function . '::' . strtoupper($m[1]);
+                $found[$key] = ($found[$key] ?? 0) + 1;
+            }
+        }
+        return $found;
+    }
+
+    /**
+     * Kod PHP (bez komentarzy i HTML) pocięty na fragmenty z nazwą funkcji, w której leżą.
+     * Funkcja to `function nazwa` w kodzie PHP; kod po niej należy do niej aż do następnej.
+     *
+     * @return list<array{string, string}>
+     */
+    private static function codeByFunction(string $source): array
+    {
+        $chunks = [];
+        $function = '(file scope)';
+        $code = '';
+        $expectName = false;
+        foreach (token_get_all(PhpSource::withoutComments($source)) as $token) {
+            [$id, $text] = is_array($token) ? [$token[0], $token[1]] : [null, $token];
+            if ($id === T_INLINE_HTML) {
+                continue;
+            }
+            if ($expectName && $id === T_STRING) {
+                $chunks[] = [$function, $code];
+                [$function, $code, $expectName] = [$text, '', false];
+                continue;
+            }
+            if ($id === T_FUNCTION) {
+                $expectName = true;
+            } elseif ($id !== T_WHITESPACE && $text !== '&') {
+                // Closure (`function (`) or anything else: no named function starts here.
+                $expectName = false;
+            }
+            $code .= $text;
+        }
+        $chunks[] = [$function, $code];
+        return $chunks;
+    }
+
+    /**
+     * Literały tekstowe kodu PHP z nazwą funkcji, w której leżą (do wykrycia zapytań SQL budowanych
+     * z kilku kawałków: liczy się literał, od którego zapytanie się zaczyna).
+     *
+     * @return list<array{string, string}>
+     */
+    private static function literalsByFunction(string $source): array
+    {
+        $literals = [];
+        foreach (self::codeByFunction($source) as [$function, $code]) {
+            foreach (token_get_all('<?php ' . $code) as $token) {
+                if (is_array($token) && $token[0] === T_CONSTANT_ENCAPSED_STRING) {
+                    $literals[] = [$function, substr($token[1], 1, -1)];
+                } elseif (is_array($token) && $token[0] === T_ENCAPSED_AND_WHITESPACE) {
+                    $literals[] = [$function, $token[1]];
+                }
+            }
+        }
+        return $literals;
+    }
+
+    /** @return list<string> ścieżki względem katalogu modułu */
+    private static function phpFiles(): array
+    {
+        $files = [];
+        foreach (self::SOURCES as $source) {
+            $path = self::ROOT . '/' . $source;
+            if (is_file($path)) {
+                $files[] = $source;
+                continue;
+            }
+            $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS));
+            foreach ($iterator as $file) {
+                if ($file->getExtension() === 'php') {
+                    $files[] = $source . substr($file->getPathname(), strlen($path));
+                }
+            }
+        }
+        sort($files);
+        return $files;
+    }
+}
