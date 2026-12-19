@@ -71,11 +71,16 @@ final class Money
     /**
      * Zamienia nieujemny zapis dziesiętny ("120.00", "5", "0.5") na jednostki minimalne.
      *
+     * Zera końcowe ponad wykładnik waluty są tą samą wartością (`594.380` = `594.38` w CHF):
+     * kwoty i sumy ISO 20022 to liczby dziesiętne XML, a bank może pisać więcej miejsc
+     * (decyzja W-9, §26.3). Cyfra niezerowa ponad wykładnik zmieniałaby kwotę i jest odrzucana.
+     * Tylko zera końcowe: inne zapisy `xs:decimal` (`+1.00`, `.5`, `5.`) nadal są odrzucane.
+     *
      * Komunikat wyjątku jest stałym kodem i nigdy nie zawiera odrzuconej wartości:
      * pochodzi ona z niezaufanego pliku.
      *
      * @throws \InvalidArgumentException dla wartości ujemnej, niezgodnej z wzorcem,
-     *         większej niż MAX_MINOR albo o większej liczbie miejsc niż wykładnik waluty
+     *         większej niż MAX_MINOR albo z cyfrą niezerową ponad wykładnik waluty
      */
     public static function toMinor(string $decimal, string $currency): int
     {
@@ -86,6 +91,9 @@ final class Money
         }
         $integer  = ltrim($parts[1], '0');
         $fraction = $parts[2] ?? '';
+        if (strlen($fraction) > $exponent && trim(substr($fraction, $exponent), '0') === '') {
+            $fraction = substr($fraction, 0, $exponent);
+        }
 
         if (strlen($fraction) > $exponent || strlen($integer) + $exponent > self::MAX_MINOR_DIGITS) {
             throw new \InvalidArgumentException('invalid_amount');
