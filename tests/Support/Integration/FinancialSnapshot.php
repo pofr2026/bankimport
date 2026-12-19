@@ -43,6 +43,12 @@ final class FinancialSnapshot
     {
     }
 
+    /** A snapshot saved earlier with toArray() (e.g. before an upgrade, in another process). */
+    public static function fromArray(array $data): self
+    {
+        return new self($data);
+    }
+
     /** @param \DoliDB $db */
     public static function capture($db): self
     {
@@ -55,6 +61,29 @@ final class FinancialSnapshot
         }
         $data['balances'] = self::balances($db);
         return new self($data);
+    }
+
+    /**
+     * Row count and checksum of each listed table that exists (a missing table is left out), for
+     * tables outside the snapshot, e.g. the module's own ones across an upgrade (2A-7).
+     *
+     * @param \DoliDB $db
+     * @param list<string> $tables without prefix
+     * @return array<string, array{n: string, checksum: ?string}>
+     */
+    public static function tableChecksums($db, array $tables): array
+    {
+        $state = [];
+        foreach ($tables as $table) {
+            $name = MAIN_DB_PREFIX . $table;
+            if ($db->num_rows(self::query($db, "SHOW TABLES LIKE '" . $db->escape($name) . "'")) === 0) {
+                continue;
+            }
+            $count = self::fetchRow($db, 'SELECT COUNT(*) AS n FROM ' . $name);
+            $checksum = self::fetchRow($db, 'CHECKSUM TABLE ' . $name);
+            $state[$table] = ['n' => $count['n'], 'checksum' => $checksum['Checksum'] ?? null];
+        }
+        return $state;
     }
 
     public function toArray(): array
