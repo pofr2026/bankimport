@@ -1228,3 +1228,185 @@ Bramka 2 (recenzent Opus, tylko odczyt, niezatwierdzony diff): 0 wysokich.
 | G2-13 | niska | `AGENTS.md` („Weryfikacja specyficzna”) mówi, że harness jest „do zbudowania” | bez zmian: zasady zmienia właściciel; propozycja w raporcie |
 | G2-14 | info | liczby linii zależały od domyślnego `BANKIMPORT_SPLIT_FEES` | poprawione: podział opłat wyłączony jawnie |
 | G2-15 | info | „D4”/„D6” myli się z decyzjami D4/D6 z §18.2 | poprawione: „Pakiet D4”, „Pakiet D0a” w nagłówkach |
+
+## 25. Analiza: co z D3 część 2 naprawdę zależy od N1 (2026-12-19, tryb max, bez implementacji)
+
+**Status: [do potwierdzenia].** Sesja analityczna na polecenie sesji głównej; kod, testy, SQL i deskryptor bez zmian. Pytanie: skoro priorytetem jest narzędzie uniwersalne, które elementy D3 część 2 (baza, ekrany, blokada w `writePlan()`, grupa `pending-d3-part2`) naprawdę czekają na próbę na plikach firmy (N1), a które da się zbudować i udowodnić na fiksturach fikcyjnych zgodnych ze standardem ISO 20022. Przeczytane: `AGENTS.md`, `CLAUDE.md`, dokument stanu, ta specyfikacja, raporty 18.12 i 19.12, karty `pakiety/D3.md`, `N1.md`, `D4.md`, `D0b.md`, kontrakt K1, `odbior-ebics.md` w miejscach odwołań do D3, kod ścieżki zapisu i testy integracyjne. Archiwum dowodów nie było czytane; harness nie był uruchamiany (nic się nie zmieniło).
+
+### 25.1 Wniosek
+
+1. **Żaden element D3 część 2 nie jest technicznie zablokowany przez N1.** Magazyn trybu, blokada serwerowa i zazielenienie grupy `pending-d3-part2` nie dotykają żadnej niewiadomej N1; zależą wyłącznie od decyzji właściciela (§25.7).
+2. Niewiadome N1 (P3, D5, P11, wersja formatu) to **fakty o jednym banku**. Narzędzie uniwersalne musi obsłużyć każdy wariant dopuszczony przez standard, a czysta logika części 1 już reaguje na nie zachowawczo: wariant, którego nie umie rozstrzygnąć, zostaje otwarty (brak, grupa niejednoznaczna, awizo niedopięte), nigdy nie daje błędnej pary. N1 nie rozstrzyga więc poprawności, tylko: strojenie wartości domyślnych, potwierdzenie przepisu tożsamości przed pierwszym publicznym wydaniem, odbiór na danych rzeczywistych (N2, ręczna część D4) i ocenę, ile pracy narzędzie oszczędza.
+3. **Jedyne dane trwałe, których postać zależy od niewiadomej N1, to tożsamość wpisu zapisana w decyzjach** (P3: stabilność `AcctSvcrRef`). Założenie da się uczynić odwracalnym: wersja przepisu tożsamości, współrzędne źródła przy decyzji i dowód przechowywany bajt w bajt (§25.2, W-5).
+4. Rzeczywiste blokady to decyzje, nie dane: P6 „budowa schematu po N1” (§16a), zakaz zmiany ścieżki zapisu bez właściciela (`AGENTS.md`, „Ten projekt”), status [do potwierdzenia] tej specyfikacji (plan: D2 po N1), P5 (numer uprawnienia, D0b), P8 (narzędzie end-to-end).
+5. Od razu, bez żadnej decyzji, może ruszyć tylko przyrost 2P (czysta logika, §25.4). Reszta czeka na słowo właściciela, nie na N1.
+
+### 25.2 Niewiadome N1 i czym je zastąpić
+
+| Nr | Niewiadoma (źródło) | Na co wpływa | Stan dziś | Zastąpienie |
+| --- | --- | --- | --- | --- |
+| N-1 | Stabilność `AcctSvcrRef` między nakładającymi się eksportami (P3, §12.4) | tożsamość wpisu (`EntryIdentity.php:116-123`), a przez nią decyzje i odcisk wyciągu | referencja stabilna → jedna pozycja (`ReconcileEngineMatchingTest::test_same_entry_in_overlapping_exports_is_one_bank_position`); niestabilna → dwie pozycje o tych samych atrybutach, czyli grupa niejednoznaczna bez pary i różnica mostka (wniosek z R8 i D17; testem przypina to dopiero 2P-4) | **założenie odwracalne**: wersja przepisu w tożsamości (wzorzec już jest: `StatementFingerprint::RECIPE`, `StatementFingerprint.php:42`), decyzja niesie współrzędne źródła (dowód, wyciąg, numer wpisu i szczegółu), więc po zmianie przepisu tożsamości przelicza się z archiwum; żadne publiczne wydanie z rejestrem decyzji przed potwierdzeniem w N1 |
+| N-2 | Poziom, na którym bank nadaje referencje: wpis czy szczegół (P3) | tożsamość szczegółu, parowanie paczek | obsłużone oba (D9; szczegół po własnej referencji albo po pozycji) | nic; wariant w macierzy fikstur (2P) |
+| N-3 | Klucz łączący camt.054 z camt.053 (P3, §9.3) | dopinanie szczegółów | `AcctSvcrRef`, inaczej `NtryRef`, plus kwota, znak, data i jednoznaczność; brak trafienia = awizo niedopięte, wynik bez zmian (UZG-59) | nic; dopięcie jest wyliczane przy każdym przeliczeniu, więc nowa reguła po N1 to czysta logika bez migracji (pod warunkiem W-5 B) |
+| N-4 | Obecność `TxsSummry` (P3) | kontrole liczności i sum | `skipped`, nie porównanie z zerem (UZG-22) | nic |
+| N-5 | Kwoty i sumy z nadmiarowymi zerami (D5) | `Money::toMinor()` (`Money.php:90`), `invalid_amount` | odrzucane, także gdy nadmiar to zera | **standard zamiast N1**: `Sum` ma w schemacie typ dziesiętny bez waluty, a zapisy `594.38` i `594.380` to w XML ta sama liczba; narzędzie uniwersalne powinno przyjmować zera końcowe i odrzucać cyfry niezerowe (W-9) |
+| N-6 | Wersja camt (.04 czy .08) | parser | obie obsłużone (UZG-10…12) | nic |
+| N-7 | Okno dat i `transitDays` (P11) | liczba fałszywych braków i niejednoznaczności | stałe domyślne 5/5/5 (`MatchRules.php:24-26`), wartości z `MatchRules` | **konfiguracja**: stałe Dolibarra modułu; N1 może zmienić tylko wartości domyślne |
+| N-8 | Jakie silne identyfikatory niosą prawdziwe linie Dolibarra (P4, K1) | odsetek par `strong_id` | brak identyfikatora = parowanie po atrybutach; nigdy błędna para | nic dla poprawności; czytnik RF według K1 jako osobny, opcjonalny przyrost (zależy od K1, nie od N1) |
+| N-9 | Rachunek opisany w pliku bez IBAN (`Acct/Id/Othr/Id`) — nie było na liście N1, wychodzi z wymogu uniwersalności | `account_match`, `mixed_accounts` | parser czyta tylko `Acct/Id/IBAN` (`CamtParser.php:225`); rachunek bez IBAN ma identyfikator `null` | uzupełnić w 2P (ISO dopuszcza oba warianty) |
+| N-10 | Wynik miesiąca wzorcowego, czas pracy ręcznej, które narzędzia budować (cel karty N1) | wartość produktu, odbiór N2 i D4 na kopii | — | nie do zastąpienia; zostaje po N1 (§25.5) |
+
+### 25.3 Elementy D3 część 2
+
+| Element | Zależy od N1? | Dowód | Propozycja |
+| --- | --- | --- | --- |
+| E1 Magazyn trybu rachunku i historia zmian (`llx_bankimport_account_mode`, `llx_bankimport_mode_log`) | **nie** | kolumny nie zawierają niczego z pliku banku (§11); nośnik i trzy kolumny publiczne ustalił właściciel w K1-Q1 (`kontrakty/K1-takeposnext-bankimport.md` §2.2, M1); powód odroczenia P6 w §16a mówi o `AcctSvcrRef` i dopięciu camt.054, czyli o innych tabelach | przyrost 2A; wymaga W-1 |
+| E2 Blokada w `writePlan()`, `processFile()`, `import.php` (§4.2) | **nie** | `BankImport.class.php:803-817` (pierwsza instrukcja to deduplikacja, potem `begin()`), `:224`; `import.php:110-177`, ukryte `accountid` `:368`; polityka gotowa (`AccountModePolicy.php`) | przyrost 2A; wymaga W-2 (zmiana ścieżki zapisu) i W-3 |
+| E3 Zazielenienie grupy `pending-d3-part2` (10 testów) | **nie** | testy żądają tylko: zapisu trybu w szwie (`AccountModeFixture.php:38-44`), odmowy `processFile()` z błędem, odmowy `writePlan()` komunikatem bez transakcji, braku `tokenfile` i braku zapisu po spreparowanym `commit` (`ReconcileModeNoFinancialWritesTest.php`, `ImportPageRefusesNonImportAccountTest.php`); żaden nie czyta pliku trybu „uzgadniaj” | wynik 2A; kryterium 2A-2 |
+| E4 Wybór trybu na stronie ustawień, reguły zmiany (UZG-04, P2) | **nie** | `admin/setup.php:57, 71-72` (dziś jedna stała); P2 rozstrzygnięte (§16a) | 2A |
+| E5 Odczyt trybu przez inne moduły (§4.4) | **nie** | K1 M1: drugi moduł czyta tabelę zapytaniem `SELECT`; interfejsem jest tabela | 2A: test przypina nazwy kolumn i wartości do stałych `AccountModePolicy` |
+| E6 Uprawnienie `reconcile` (§4.3, P5) | **nie** (zależy od D0b) | `modBankImport.class.php:51-55`: numer = numer modułu + kolejny; `pakiety/D0b.md` nie rozpoczęty | 2E; W-6 |
+| E7 Archiwum dowodu: plik bajt w bajt i `llx_bankimport_evidence` (UZG-60) | **nie** | skrót SHA-256, rozmiar, typ i wersja komunikatu: nic zależnego od banku; `$this->dirs` puste (`modBankImport.class.php:40`) | 2C; wymaga W-1; odblokowuje D6-3 (`odbior-ebics.md` §7.1, §15) |
+| E8 Rejestr wyciągów: nagłówki, odcisk, ciągłość (P12) | **częściowo** | odcisk zawiera `AcctSvcrRef` i `NtryRef` wpisów (`StatementFingerprint.php:53-75`); przy niestabilnych referencjach (N-1) ponowny eksport tego samego okresu da `statement_content_conflict` zamiast `duplicate` | 2C; zachowanie przy błędnym założeniu jest bezpieczne (konflikt do decyzji człowieka, nic nie nadpisane), przepis ma wersję; W-4 (nowa tabela zamiast zmiany opublikowanej) |
+| E9 Tabele wpisów i szczegółów (`entry`, `entry_source`, `entry_detail`, §11) | **tak, jeśli są źródłem prawdy** | klucz unikalny (`fk_account`, `identity`) utrwala przepis tożsamości (N-1), `entry_detail.fk_evidence` utrwala dopięcie camt.054 (N-3) | W-5: w v1 ich nie budować; pozycje banku wylicza się z archiwum przy każdym przeliczeniu (silnik już scala nakładające się eksporty w pamięci). Wtedy zależność znika; tabela pochodna może dojść później bez migracji |
+| E10 Rejestr decyzji, cofnięcia, unieważnienie wyzwalaczem (UZG-61, UZG-62) | **częściowo** | decyzja wskazuje stronę banku tożsamością (`PriorAssignment.bankIdentity`, §12.6), a ta zależy od N-1; reszta (dopisywanie, migawki linii, wyzwalacz `interface_99_modBankImport_LineRef.class.php:71`) nie | 2D; założenie odwracalne z N-1 (kryterium 2D-3 dowodzi przeliczenia po zmianie przepisu) |
+| E11 `account_match` (UZG-27) | **nie** | reguła porównania nie zależy od banku; luka N-9 | czysta klasa w 2P, podpięcie w 2B |
+| E12 Czytnik linii Dolibarra: podmiot, okno dat, kwoty `double` → jednostki minimalne, saldo `Account::solde()` (§7.1, §8, §12.1) | **nie** | wyłącznie tabele rdzenia; `accountExists()` bez filtra podmiotu (`BankImport.class.php:207-215`) pokazuje, czego klej ma nie powtórzyć | 2B |
+| E13 Silne identyfikatory linii: RF faktur według K1, `llx_bankimport_line_ref`, `num_chq` (P4) | **nie** (zależy od K1) | K1 jest szkicem K1/2; brak pola `tpn_payment_ref` = pusta lista (K1 §1.4) | po 2B, osobny mały przyrost po potwierdzeniu K1; P4 według rekomendacji „nie” |
+| E14 `ReconcileService` (sklejenie parsera, kontroli, dopinania, silnika) | **nie** | wszystkie składniki są czyste i zielone (§18); kontrola krzyżowa na fikcyjnym miesiącu bez rozbieżności (§18.9) | 2B (bez zapisu), 2C i 2D dokładają rejestr |
+| E15 Ekran wyniku `reconcile.php` (UZG-64) | **nie** | model kanoniczny nie niesie nazwy kontrahenta ani tytułu (§12.2), więc ekran nie ma czym opisać pozycji; odczyt tych pól siedzi w `EntryPlan::planXmlEntry()` | 2E; W-7 (wspólny odczyt opisu pozycji), W-8 |
+| E16 Odsyłacz do natywnego ekranu, numer wyciągu, „potwierdzone natywnie” (UZG-65…67) | **nie** | zależy od zachowania rdzenia 24.0.4 (§10), sprawdzalnego na harnessie istniejącym `HttpSession` | 2F |
+| E17 Konfiguracja reguł parowania (R6, §8) | **częściowo** | tylko wartości domyślne (N-7) | stałe Dolibarra modułu w 2B; N1 koryguje wartości domyślne |
+| E18 Instalacja i aktualizacja z 0.0.18 (UZG-68) | **nie** (część ręczna na kopii: tak) | tabele tworzy `_load_tables()` przy aktywacji (`modBankImport.class.php:89`); aktualizacja plików bez ponownej aktywacji zostawia moduł bez tabeli trybu | część I w 2A (kryteria 2A-4, 2A-7); część R z właścicielem po N1 |
+| E19 Brak IBAN w tabelach modułu i logach (UZG-63) | **nie** | D2 i B1-10 w §18; fikstury mają IBAN fikcyjny | 2C i 2G |
+| E20 Odbiór R2-B1…R2-B4 (UZG-69, pakiet D4) | **częściowo** | na harnessie z danymi fikcyjnymi w całości wykonalny; „na kopii” z danymi rzeczywistymi wymaga S2 i N1 | 2G na harnessie; próba na kopii po N1 |
+| E21 Jedna wartość limitu rozmiaru pliku, przełączenie importu na wspólny parser (P7) | **nie** | §12.7; zmiana ścieżki importu | bez zmian: po D4, decyzja właściciela |
+
+Profil CSV w trybie „uzgadniaj” zostaje poza v1 (§2); CSV występuje w tych przyrostach tylko jako drugi kanał blokowanego importu (testy D4-5).
+
+### 25.4 Przyrosty „teraz”
+
+Wszystkie na danych fikcyjnych. Kolejność wynika z zależności; każdy przyrost to jedna sesja, obie bramki, Red zapisany w tej specyfikacji.
+
+| Przyrost | Zakres | Poziom | Wymaga | Po |
+| --- | --- | --- | --- | --- |
+| **2P** Zgodność ze standardem w czystej logice | wersja przepisu w `EntryIdentity`; rachunek bez IBAN (`Othr/Id`); czysta klasa `AccountMatch`; macierz wariantów standardu jako fikstury i testy; po W-9 także zera końcowe | `deep` (kwoty, tożsamość) | nic (jak część 1: czyste klasy, decyzje odwracalne [do potwierdzenia]) | — |
+| **2A** Magazyn trybu i blokada serwerowa | dwie tabele, odczyt i zapis trybu z historią, blokada w trzech punktach §4.2, wybór trybu w ustawieniach, teksty, dziennik zmian; ciało `AccountModeFixture::set()` | `deep` (schemat, ścieżka zapisu, aktualizacja modułu) | W-0 (§3–§4), W-1, W-2, W-3 | — |
+| **2B** Klej tylko do odczytu | czytnik linii i salda, `ReconcileService` liczący wynik z podanych treści plików, `account_match`, konfiguracja reguł; bez zapisu i bez punktu wejścia HTTP | `deep` (kwoty Dolibarra → jednostki minimalne, podmiot) | W-0 | 2P |
+| **2C** Archiwum dowodu i rejestr wyciągów | katalog dokumentów modułu, tabela dowodów, nagłówki wyciągów z odciskiem, wczytanie idempotentne, ciągłość | `deep` (schemat, dane trwałe, prywatność) | W-0, W-1, W-4 | 2A, 2B |
+| **2D** Rejestr decyzji | tabele decyzji i ich linii, zapis decyzji z §7.6, cofnięcie, unieważnienie przez wyzwalacz i przy nieaktualnej migawce | `deep` (dane trwałe, współbieżność; najtrudniejszy z listy) | W-0, W-1, W-5 | 2C |
+| **2E** Ekran wyniku | `reconcile.php`, uprawnienie, menu, teksty, opis pozycji banku | `deep` (uprawnienia, CSRF, deskryptor) | W-6, W-7, W-8 | 2D (ekran samego wyniku bez decyzji: po 2C) |
+| **2F** Odsyłacz do natywnego uzgodnienia | odsyłacz z §10, proponowany numer wyciągu, stan „potwierdzone natywnie” z odczytu | `standard` | W-8 | 2E |
+| **2G** Odbiór D4 na harnessie | R2-B1…R2-B4 w całości na danych fikcyjnych, UZG-63 | `deep` | — | 2F |
+
+Kryteria akceptacji (I = harness Dolibarra, J = jednostkowy, K = kontraktowy, E = HTTP na harnessie):
+
+**2P**
+
+| Id | Kryterium | Weryfikacja |
+| --- | --- | --- |
+| 2P-1 | Tożsamość zawiera nazwaną wersję przepisu; zmiana stałej zmienia każdą tożsamość; `of()` i `forStatement()` nadal równe; klej może odczytać wersję | J |
+| 2P-2 | Plik z rachunkiem opisanym przez `Othr/Id` parsuje się bez błędu; identyfikator jest dostępny w pamięci i nie występuje w `toArray()` ani w `json_encode` (jak IBAN, D2); `mixed_accounts` rozróżnia takie rachunki | J |
+| 2P-3 | `AccountMatch`: ten sam identyfikator w różnym zapisie (spacje, wielkość liter) `ok`; inny identyfikator albo waluta `mismatch`; brak identyfikatora po którejkolwiek stronie blokuje z nazwanym powodem; rekord w kształcie §6 i bez wartości identyfikatora | J |
+| 2P-4 | Macierz wariantów, każdy z testem i wynikiem zapisanym w specyfikacji: referencje tylko na wpisie, tylko na szczególe, brak referencji; nakładające się eksporty z tą samą i z różną referencją tej samej operacji (różna: grupa niejednoznaczna, zero par, różnica mostka); brak `TxsSummry`; księgowanie zbiorcze z awizem dopinanym po `AcctSvcrRef`, po `NtryRef` i bez trafienia; `BookgDt/DtTm`; status w trzech postaciach; okres złożony z wyciągów dziennych; wyciąg wielowalutowy | J |
+| 2P-5 | Po W-9: `594.380` w walucie o wykładniku 2 daje 59438, `594.381` daje `invalid_amount`, dla kwot wpisów i dla sum podsumowania | J |
+| 2P-6 | Po W-10: fikstury statyczne przechodzą walidację schematem ISO 20022 swojej wersji | J |
+
+**2A**
+
+| Id | Kryterium | Weryfikacja |
+| --- | --- | --- |
+| 2A-1 | Aktywacja tworzy obie tabele, ponowna aktywacja jest bezpieczna; kolumny `fk_account`, `entity`, `mode` i wartości `mode` równe stałym `AccountModePolicy` (K1); plik SQL z komentarzem o K1 | I |
+| 2A-2 | `tests/harness/run-integration.sh --group pending-d3-part2`: 10 z 10 zielone; testy bez zmian poza ciałem `AccountModeFixture::set()` i dopisaną asercją komunikatu odmowy (G2-6, §23.4); potem grupa wchodzi do przebiegu domyślnego | I, E |
+| 2A-3 | Przebieg domyślny zielony: w trybie `import` import zapisuje każdy wpis raz (`ImportModeWritesTest`); UZG-02 | I, E |
+| 2A-4 | UZG-06: brak tabeli trybu albo błąd zapytania = odmowa importu i podglądu z komunikatem wskazującym ponowną aktywację modułu; zero zapisów | I |
+| 2A-5 | UZG-04: `reconcile` tylko dla rachunku z `canBeConciliated()`; zmiana wymaga administratora i tokenu; każda zmiana dopisuje wiersz historii; `reconcile → import` odmówione (P2) | I, E |
+| 2A-6 | UZG-05: rachunek innego podmiotu nie jest na liście, nie da się mu ustawić trybu identyfikatorem podanym wprost, a import na nim jest odmawiany | I |
+| 2A-7 | Aktualizacja: baza w stanie sprzed przyrostu z zaimportowanymi liniami; po podmianie kodu i ponownej aktywacji `FinancialSnapshot`, `llx_bankimport_statement` i `llx_bankimport_line_ref` bez zmian, każdy rachunek `unset`; po wyborze `import` ponowny import tego samego pliku daje same pominięcia | I |
+| 2A-8 | `WritePathChokePointTest`: inwentarz zapytań rośnie wyłącznie o tabele trybu; `writePlan()` pozostaje jedynym miejscem zapisu rdzenia; tryb czytany raz na żądanie i rachunek, nie na wpis | K, J |
+| 2A-9 | Teksty w plikach językowych; punkt w „Niewydane”: po aktualizacji administrator wybiera tryb każdego używanego rachunku; wersja bez zmian | przegląd |
+
+**2B**
+
+| Id | Kryterium | Weryfikacja |
+| --- | --- | --- |
+| 2B-1 | Fikcyjny miesiąc na harnessie (rachunek i linie utworzone API Dolibarra w fiksturze testu): wynik usługi równy tabeli oczekiwań (pary, braki po obu stronach, grupa niejednoznaczna, w drodze, paczka pełna i częściowa, mostek z różnicą 0) | I |
+| 2B-2 | Kwoty linii z bazy dają te same jednostki minimalne co zaokrąglenie Dolibarra, dla wartości granicznych, ujemnych i największych dozwolonych (D25) | I |
+| 2B-3 | UZG-27: plik innego rachunku albo waluty odrzucony przed parowaniem; identyfikator rachunku nie trafia do bazy ani do logu na poziomie debug | I |
+| 2B-4 | Rachunek innego podmiotu podany wprost: odmowa; linie obcego rachunku nigdy nie wchodzą do wejścia silnika | I |
+| 2B-5 | UZG-03 dla kleju: zero zapytań modyfikujących poza `bankimport_` i zero wywołań zapisu rdzenia w plikach kleju; po przeliczeniu `FinancialSnapshot` bez zmian | K, I |
+| 2B-6 | Brak bufora: zmiana kwoty linii między dwoma przeliczeniami zmienia wynik drugiego | I |
+| 2B-7 | Okno dat i `transitDays` z konfiguracji modułu, wartości domyślne z `MatchRules`; brak liczby w kodzie kleju | J, I |
+
+**2C**
+
+| Id | Kryterium | Weryfikacja |
+| --- | --- | --- |
+| 2C-1 | UZG-60: plik w katalogu dokumentów modułu pod nazwą ze skrótu, bajt w bajt; ponowne wczytanie nie dodaje wierszy ani plików | I |
+| 2C-2 | Ten sam wyciąg z innego pliku: dodatkowe źródło, bez nowego wyciągu; ten sam rachunek i okres z inną treścią: `statement_content_conflict`, nic nie nadpisane | I |
+| 2C-3 | Przerwanie między zapisem pliku a wierszami: ponowne wczytanie doprowadza rejestr do tego samego stanu | I |
+| 2C-4 | Nagłówki są danymi pochodnymi: usunięcie wierszy nagłówków i przeliczenie z archiwum odtwarza je co do wartości | I |
+| 2C-5 | Ciągłość liczona z rejestru; przerwa w jednej walucie nie wpływa na drugą; żadna tabela modułu nie zawiera identyfikatora rachunku z pliku (UZG-63 dla tego przyrostu) | I |
+| 2C-6 | `FinancialSnapshot` bez zmian; istniejące tabele modułu z trybu `import` bez zmian | I |
+
+**2D**
+
+| Id | Kryterium | Weryfikacja |
+| --- | --- | --- |
+| 2D-1 | UZG-61: decyzje tylko dopisywane; cofnięcie to nowy wiersz; stan na dowolną chwilę odtwarzalny z historii | I |
+| 2D-2 | UZG-62: usunięcie linii w Dolibarrze dopisuje unieważnienie i nie blokuje usunięcia nawet przy błędzie modułu | I |
+| 2D-3 | Odwracalność N-1: decyzje zapisane pod przepisem tożsamości n, po podmianie przepisu na testowy n+1, są odnajdywane przez współrzędne źródła i obowiązują dalej dla tych samych pozycji; pozycja, której nie da się wskazać jednoznacznie, daje `stale_assignment`, nie cichą zmianę | I |
+| 2D-4 | Każda decyzja z §7.6 przechodzi przez `ManualDecisionValidator` i ponowne przeliczenie w chwili zapisu; nieaktualna propozycja jest odrzucana | I |
+| 2D-5 | Dwie równoczesne decyzje sięgające po tę samą linię albo pozycję: obowiązuje jedna, druga jest odrzucona (R9) | I |
+| 2D-6 | Uprawnienie i token; R2-B3; `FinancialSnapshot` bez zmian | I, E |
+
+**2E, 2F, 2G:** UZG-64 i R2-B4 (c)(d) dla 2E; UZG-65…67 i R2-B4 (e) dla 2F; UZG-63, UZG-69 (część I) i R2-B1…R2-B3 w pełnym przebiegu dla 2G. Kryteria szczegółowe pisze sesja przyrostu po decyzjach W-6…W-8.
+
+### 25.5 Przyrosty „po N1”
+
+| Przyrost | Co wnosi N1 | Poziom |
+| --- | --- | --- |
+| **N-A** Strojenie wartości domyślnych okna dat i `transitDays` (P11) | liczby fałszywych braków i niejednoznaczności na prawdziwym miesiącu | `standard` |
+| **N-B** Potwierdzenie przepisu tożsamości i odcisku (P3) | czy `AcctSvcrRef` jest stabilny i na którym poziomie; wynik: bez zmian albo przepis 2 z przeliczeniem decyzji (mechanizm z 2D-3). **Brama przed publicznym wydaniem (D5) zawierającym rejestr decyzji** | `deep` |
+| **N-C** Reguła dopięcia camt.054, jeśli bank łączy inaczej niż §9.3 | rzeczywisty klucz; czysta logika, bez migracji | `deep` |
+| **N-D** Miesiąc wzorcowy (N2), R2-B1…R2-B4 na kopii z danymi rzeczywistymi, ręczna część UZG-68 i UZG-69 | odbiór z właścicielem; wyniki poza repozytorium | nadzorowany |
+
+Po N1 nie zostaje żadna budowa schematu ani ekranu.
+
+### 25.6 Harness
+
+| Harness | Stan | Dla |
+| --- | --- | --- |
+| `CamtFixtureBuilder` z przełącznikami wariantów (poziom referencji, brak `TxsSummry`, `DtTm`, `Othr/Id`, zera końcowe) | rozszerzenie istniejącego (`tests/Support/CamtFixtureBuilder.php`) | 2P |
+| Schematy ISO 20022 do walidacji fikstur | brak; W-10 | 2P-6 |
+| Jednorazowy Dolibarr 24.0.4 (`tests/harness/`), `FinancialSnapshot`, `HttpSession` | jest (§23) | 2A…2G |
+| Wariant aktualizacji: instancja aktywowana na drzewie commita sprzed przyrostu (osobne drzewo robocze Git montowane zamiast bieżącego), potem podmiana montowania i ponowna aktywacja | brak | 2A-7, potem każdy przyrost ze schematem |
+| Rachunek drugiego podmiotu w fiksturze (wiersz `llx_bank_account` z innym `entity`) | brak | 2A-6, 2B-4 |
+| `LedgerFixture`: linie bankowe i uzgodnienia tworzone API Dolibarra z tabeli scenariusza; tabela oczekiwań fikcyjnego miesiąca | brak (`MatchInputBuilder` jest tylko dla czystego silnika) | 2B, 2D, 2G |
+| Migawka tabel modułu i katalogu dokumentów oraz wyszukanie wzorca identyfikatora rachunku w zrzucie bazy i logu debug | brak | 2C, 2G |
+| Strona ustawień i ekran wyniku przez `HttpSession` (logowanie, token, formularze) | częściowo (`ImportPage`) | 2A-5, 2E, 2F |
+
+Testy integracyjne nadal nie są w CI (§23.6); po 2A grupa blokady staje się strażą ścieżki zapisu, więc pytanie o CI z raportu 18.12 zyskuje na wadze.
+
+### 25.7 Decyzje wymagające właściciela
+
+| Nr | Decyzja | Rekomendacja | Odrzucona alternatywa |
+| --- | --- | --- | --- |
+| W-0 | Zatwierdzenie tej specyfikacji w zakresie potrzebnym przyrostom „teraz” (plan przewiduje D2 po N1) | zatwierdzić §3–§4 dla 2A od razu; §5–§11 w brzmieniu tej sekcji przed 2B–2D | czekać z całością na N1 |
+| W-1 | Zmiana decyzji P6 z 2026-12-17 („budowa schematu po N1”) | budować teraz: tabele trybu (żadnej zależności od N1), dowody i nagłówki wyciągów, decyzje z wersją przepisu; warunek: publiczne wydanie z rejestrem decyzji dopiero po N-B | zostawić: stoją 2A…2G, a z nimi D6-3, C3, H2 i H3 |
+| W-2 | Zgoda na zmianę ścieżki zapisu (`writePlan()`, `processFile()`, `import.php`): blokada dodaje wyłącznie odmowy, w trybie `import` nic się nie zmienia | zgoda; przyrost 2A w trybie max, bo Red jest gotowy, a kontrola dodatnia istnieje | przyrost nadzorowany |
+| W-3 | Zachowanie po aktualizacji z 0.0.18 (§4.1, §17 pkt 1): każdy rachunek zaczyna jako `unset` i import stoi do wyboru trybu | tak, bez migracji danych; komunikat i punkt w dzienniku zmian | automatyczne `import` dla rachunków z liniami modułu (moduł sam rozstrzygałby, kto zapisuje na rachunku) |
+| W-4 | Nagłówki wyciągów trybu `reconcile` w **nowej** tabeli (kwoty w jednostkach minimalnych, dowód, okres, odcisk), bez zmiany opublikowanej `llx_bankimport_statement` i bez ruszania zapisu „usuń i wstaw” importu; P12: łańcuch sald trybu `reconcile` z nowej tabeli, stara czytana tylko dla ciągłości przy przejściu `import → reconcile` | tak | §11: rozszerzenie opublikowanej tabeli i zmiana zapisu importu (migracja plus zmiana ścieżki importu) |
+| W-5 | Tabele wpisów i szczegółów w v1 | **B: nie budować**; pozycje banku wyliczane z archiwum przy każdym przeliczeniu, decyzja niesie tożsamość, wersję przepisu, współrzędne źródła i migawkę strony banku. Skutek: zależność od N1 ograniczona do jednej kolumny, mniej danych osobowych w bazie. Wymaga poprawki sformułowania w zatwierdzonej `odbior-ebics.md` §7.4 (źródło dodatkowe na poziomie wyciągu) | A: §11 bez zmian (utrwala przepis tożsamości i dopięcie camt.054 przed N1) |
+| W-6 | P5: uprawnienie `reconcile` | dodać w 2E jako kolejny numer modułu; D0b migruje oba uprawnienia razem | czekać na D0b (ekran stoi) |
+| W-7 | Opis pozycji banku na ekranie (kontrahent, tytuł): wydzielenie odczytu z `EntryPlan::planXmlEntry()` do wspólnego pomocnika; teksty tylko w pamięci | tak, osobnym krokiem jak §12.5, z testem niezmienności planu importu | ekran bez opisów; drugi odczyt tych samych pól (duplikacja) |
+| W-8 | P8: testy end-to-end | poziom HTTP istniejącym `HttpSession`, bez nowej zależności; przeglądarka dopiero, gdy coś zależy od JavaScriptu | nowe narzędzie przeglądarkowe od razu |
+| W-9 | D5 (przyjęte 2026-12-17 „do sprawdzenia w N1”): zera końcowe ponad wykładnik waluty | przyjmować jako tę samą wartość, cyfry niezerowe odrzucać; rozstrzyga standard, nie plik jednego banku | zostawić ścisłość do N1 |
+| W-10 | Schematy ISO 20022 jako pliki testowe w repozytorium (paczka wydania wyklucza `tests`) | tak, jeśli warunki ich rozpowszechniania na to pozwalają; inaczej walidacja opcjonalna ze ścieżki podanej zmienną środowiskową | bez walidacji schematem |
+
+### 25.8 Decyzje sesji [do potwierdzenia] i ograniczenia analizy
+
+- Podział na przyrosty 2P, 2A…2G i ich kolejność. Powód: 2A zamyka ryzyko P0 (podwójny zapis) niezależnie od reszty; 2B dowodzi wyniku przed jakimkolwiek schematem rejestru. Odrzucona alternatywa: jeden przyrost „baza i ekrany”.
+- `account_match` przy braku identyfikatora rachunku po którejkolwiek stronie blokuje parowanie (2P-3). Powód: `skipped` wpuściłby plik obcego rachunku. Odrzucona alternatywa: ostrzeżenie.
+- Reguły parowania w v1 jako stałe Dolibarra modułu, bez nadpisania dla rachunku (§7.2 przewiduje je „z możliwością”). Powód: nadpisanie wymaga kolumn albo tabeli, a nikt go jeszcze nie potrzebuje.
+- Niesprawdzone w tej sesji: typy kwot w plikach XSD (N-5 opiera się na zapisie z D5 i na regułach liczb dziesiętnych XML; potwierdza 2P-6); dokumenty Swiss Payment Standards nie były czytane, więc sekcja nie przypisuje im żadnego wymagania; zachowanie natywnego ekranu z §10 znane nadal tylko z kodu rdzenia; harness nie był uruchamiany.
