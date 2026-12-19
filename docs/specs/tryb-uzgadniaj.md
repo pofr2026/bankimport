@@ -1972,3 +1972,45 @@ Bramka 2 (jeden recenzent Opus, tylko odczyt, `git diff 78ab994` z drzewem roboc
 ### 30.11 Następny krok
 
 2E (ekran wyniku, uprawnienie `reconcile` W-6, opis pozycji W-7, punkt wejścia decyzji z tokenem i przebudowy D2C-o) w nowej sesji. Do decyzji właściciela: D2D-a…n; pytanie N-B (przepis tożsamości) bez zmian — mechanizm przeliczenia gotowy (2D-3).
+
+## 31. Przyrost 2E: ekran wyniku z decyzjami (2026-12-19, tryb max, `deep`)
+
+**Status: w toku** (sesja zadaniowa linii BankImport, polecenie sesji głównej; W-6, W-7, W-8 przyjęte przez właściciela 2026-12-19, §25.7). Zakres: UZG-64, R2-B4 (c)(d), część „uprawnienie i token” z 2D-6 (D2D-i), punkt wejścia przebudowy rejestru (D2C-o), opis pozycji banku (W-7), aktualizacja z `v0.0.18` i `9f80c3f`. Poza zakresem: odsyłacz do natywnego ekranu, numer wyciągu i „potwierdzone natywnie” (2F), D6-3, pola reguł na stronie ustawień (D2E-h). Bez podbicia wersji (0.0.18), bez nowych zależności. Gałąź `claude/d3cz2-2e`.
+
+### 31.1 Projekt
+
+- **Uprawnienie** `bankimport` / `reconcile`, numer `numero + 1` (104002, W-6), domyślnie nienadane (`rights[][3] = 0`); opis z pliku językowego (`Permission104002`). Odczyt wyniku, wczytanie pliku, decyzje, cofnięcie i przebudowa wymagają tego uprawnienia; tryb rachunku nadal tylko administrator (§4.3). Natywne „Uzgodnij” zostaje przy `banque`/`consolidate` (2F).
+- **Menu** lewe w module Bank: „Uzgadnianie wyciągów” → `/custom/bankimport/reconcile.php`, widoczne tylko z uprawnieniem `reconcile`. Uprawnienie i menu powstają przy aktywacji, więc po aktualizacji moduł trzeba raz wyłączyć i włączyć (jak w 2A).
+- **`reconcile.php`** (klej HTTP, bez logiki domeny): `CSRFCHECK_WITH_TOKEN`, więc każde żądanie POST i każde żądanie z parametrem `action` wymaga ważnego tokenu niezależnie od konfiguracji instancji; kontrola uprawnienia przed jakąkolwiek akcją (`accessforbidden()`). Widok (GET bez `action`): wybór rachunku spośród rachunków bieżącego podmiotu w trybie `reconcile`, lista dowodów wczytanych dla rachunku (zakres przeliczenia z pól wyboru; domyślnie wszystkie, D2E-c), wynik `DecisionRegister::result()` i obowiązujące decyzje. Akcje (POST z tokenem, potem przekierowanie na widok): `upload` (`EvidenceRegistry::ingest()`, kanał `upload`, limit `BankImport::MAX_FILE_SIZE`), `decide` (`DecisionRegister::record()`: typ, pozycje banku, linie, notatka), `acceptall` (każda para proponowana przez `record(accept)`), `revoke`, `rebuild` (`EvidenceRegistry::rebuild()`, tylko przy `register_rebuild_needed`). Rachunek zawsze przez `DolibarrLedger::open()` (podmiot, tryb), więc rachunek innego podmiotu albo nie w trybie `reconcile` daje odmowę z komunikatem i żadnych danych.
+- **Opis pozycji banku (W-7):** odczyt tekstu z `EntryPlan::planXmlEntry()` wydzielony do czystego `EntryText` (`ofDetail()` dla jednego `TxDtls` z kierunkiem, `combine()` jak dotąd: pierwsza niepusta nazwa, IBAN i BIC, teksty sklejone `|`, w braku `AddtlNtryInf`). `EntryPlan` woła go bez zmiany wyniku (test niezmienności planu na wszystkich fiksturach XML z wzorcem wygenerowanym z `9f80c3f`). Parser trybu czyta przez `ofDetail()` nazwę kontrahenta i tekst każdego szczegółu oraz `AddtlNtryInf` wpisu **tylko w pamięci**: poza `toArray()`, więc tożsamości, odciski i skróty treści szczegółu się nie zmieniają; IBAN i BIC kontrahenta nie wchodzą do modelu. `BankPositions::description()` składa opis pozycji (wpis: `combine()` szczegółów; szczegół: własny).
+- **Bez numeru rachunku na ekranie i w logach (UZG-63):** identyfikatory wyciągów w wyniku `ReconcileService` maskowane regułą `StatementRegister::mask()` numerami rachunku każdego wyciągu z plików i rachunku Dolibarra (dotąd wynik niósł `statementId` z pliku bez maskowania — znalezisko, §31.5); teksty opisu na ekranie dodatkowo maskują każdy poprawny IBAN (suma kontrolna ISO 13616) i numer rachunku Dolibarra. Rachunek na ekranie: numer referencyjny i nazwa Dolibarra, nigdy IBAN.
+- **Kwoty:** `Money::toDecimal()` (jednostki minimalne → zapis dziesiętny z wykładnikiem waluty), wyświetlane przez `price()` z walutą.
+- **Teksty:** wszystkie z plików językowych; kody odmów, błędów, kontroli, konfliktów, oznaczeń, powodów wykluczenia, typów decyzji i stanów mają klucze w `en_US` i `de_DE` (test kontraktowy wylicza stałe klas).
+
+### 31.2 Kryteria akceptacji
+
+| Id | Kryterium | Weryfikacja |
+| --- | --- | --- |
+| 2E-1 | Deskryptor: uprawnienie `reconcile` = numer modułu + 1, klasa `bankimport`, domyślnie nienadane; menu do `reconcile.php` z warunkiem uprawnienia; po aktywacji wiersz w `llx_rights_def` i menu | J, I |
+| 2E-2 | R2-B4 (c): użytkownik bez uprawnienia `reconcile` dostaje odmowę dostępu przy widoku i przy każdej akcji (z ważnym tokenem); nic nie zapisane. Użytkownik bez administratora z nadanym uprawnieniem widzi wynik | E |
+| 2E-3 | R2-B4 (d): rachunek innego podmiotu albo rachunek nie w trybie `reconcile` podany wprost: komunikat odmowy, brak danych wyniku, akcje nic nie zapisują | E |
+| 2E-4 | CSRF: każda akcja bez tokenu albo ze złym tokenem nic nie zapisuje (tabele modułu, archiwum) | E |
+| 2E-5 | UZG-64: na fikcyjnym miesiącu ekran pokazuje kontrole, pary, grupę niejednoznaczną, konflikty, braki po obu stronach, pozycje w drodze, paczki i mostek z kwotami; opis pozycji (nazwa i tekst kontrahenta); brak nieprzetłumaczonych kluczy na stronie | E |
+| 2E-6 | Decyzje przez HTTP: przyjęcie pary, przyjęcie wszystkich jednoznacznych, odrzucenie, para i grupa ręczna, wyjaśnienie z notatką, cofnięcie; odmowa rejestru (np. nieaktualna propozycja, brak notatki) pokazana komunikatem z pliku językowego i nic nie zapisuje | E |
+| 2E-7 | W-7: plan importu bez zmian na wszystkich fiksturach XML (wzorzec z `9f80c3f`); `EntryText` sam; teksty modelu kanonicznego poza `toArray()`, `json_encode` i zrzutem obiektu; tożsamości i skróty szczegółów bez zmian | J |
+| 2E-8 | UZG-63 dla ekranu: IBAN rachunku (także w identyfikatorze wyciągu i w tekście płatności) i IBAN kontrahenta nie występują na stronie ani w logu debug po wczytaniu, widoku i decyzji; wynik `ReconcileService` bez numeru rachunku | J, E |
+| 2E-9 | Wczytanie pliku przez ekran: plik zarchiwizowany i zarejestrowany; plik innego rachunku albo nie-camt odrzucony komunikatem; ponowne wczytanie bez nowych wierszy z informacją | E |
+| 2E-10 | D2C-o: przy nagłówkach innego przepisu odcisku ekran pokazuje odmowę i przycisk przebudowy; przebudowa z tokenem przywraca wynik | E |
+| 2E-11 | R2-B1 dla ekranu: `FinancialSnapshot` bez zmian po pełnym przebiegu HTTP; `WritePathChokePointTest`: `reconcile.php` bez zapisów rdzenia i bez zapytań SQL | E, K |
+| 2E-12 | Aktualizacja z `v0.0.18` i `9f80c3f`: po wyłączeniu i włączeniu modułu uprawnienie i menu istnieją, dane bez zmian; `ChangeLog.md` „Niewydane”, `PERMISSIONS.md`, `INSTALL.md`; wersja bez zmian | I, przegląd |
+
+### 31.3 Decyzje sesji [do potwierdzenia]
+
+- **D2E-a** Uprawnienie `reconcile` domyślnie nienadane (fail-closed); administrator nadaje je w uprawnieniach użytkowników. Odrzucona alternatywa: nadane domyślnie jak `import`.
+- **D2E-b** Jedno uprawnienie na odczyt wyniku i decyzje (§4.3). Odrzucona alternatywa: osobne „czytaj” i „decyduj” (nikt jeszcze nie potrzebuje).
+- **D2E-c** Zakres przeliczenia na ekranie: domyślnie wszystkie dowody rachunku, zawężany polami wyboru. Odrzucona alternatywa: tylko ostatni plik (pozycje w drodze i nakładające się eksporty wymagają sąsiednich wyciągów).
+- **D2E-d** Akcje przez POST z przekierowaniem na widok (odświeżenie nie powtarza decyzji). Odrzucona alternatywa: wynik akcji w tej samej odpowiedzi.
+- **D2E-e** „Przyjmij wszystkie jednoznaczne” zapisuje każdą parę osobnym `record(accept)` (każda z własnym przeliczeniem i kontrolą R9); liczby przyjętych i odrzuconych w komunikacie. Odrzucona alternatywa: jedna zbiorcza decyzja (nowy typ, zmiana schematu).
+- **D2E-f** Opis pozycji tylko w pamięci, z pliku z archiwum przy każdym widoku; IBAN i BIC kontrahenta nie wchodzą do modelu. Każdy poprawny IBAN w tekście jest maskowany na ekranie. Odrzucona alternatywa: tekst bez maskowania (IBAN w tytule płatności bywa wpisany przez płatnika).
+- **D2E-g** Rachunek poza zasięgiem (inny podmiot, inny tryb) daje komunikat odmowy na stronie, a nie `accessforbidden()`; brak uprawnienia daje `accessforbidden()`. Powód: komunikat mówi, co zrobić (tryb wybiera administrator).
+- **D2E-h** Reguły parowania nadal tylko jako stałe (D2B-f); ekran pokazuje reguły użyte w przeliczeniu. Pola na stronie ustawień poza 2E.
