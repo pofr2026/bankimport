@@ -3,6 +3,7 @@
 namespace BankImport\Tests\Integration;
 
 use BankImport\AccountModeStore;
+use BankImport\DecisionRegister;
 use BankImport\EvidenceRegistry;
 use BankImport\Reconcile\AccountModePolicy;
 use BankImport\Tests\Support\CamtFixtureBuilder;
@@ -101,5 +102,15 @@ final class UpgradeTest extends TestCase
         $this->assertSame($content, file_get_contents($registry->archiveDirectory() . '/' . hash('sha256', $content)));
         $this->assertSame([false], array_column($registry->ingest($account, $content, EvidenceRegistry::CHANNEL_UPLOAD, $user)['statements'], 'registered'));
         $this->assertSame([], $beforeLoad->diff(FinancialSnapshot::capture($db)), 'after 2C load');
+
+        // 2D after the update: an explained bank position is recorded, read back and revoked.
+        $evidence = $registry->ingest($account, $content, EvidenceRegistry::CHANNEL_UPLOAD, $user)['evidence'];
+        $decisions = new DecisionRegister($db);
+        $identity = $decisions->result($account, [$evidence])->match->missingInLedger[0]['bankIdentity'];
+        $recorded = $decisions->record($account, [$evidence], 'explained', [$identity], [], 'do wyjaśnienia', $user);
+        $this->assertNull($recorded['refusal'], 'decision after the update');
+        $this->assertSame([$recorded['decision']], array_map(static fn($d): int => $d->decisionId, $decisions->effective($account)));
+        $this->assertNull($decisions->revoke($account, $recorded['decision'], '', $user)['refusal']);
+        $this->assertSame([], $beforeLoad->diff(FinancialSnapshot::capture($db)), 'after 2D decisions');
     }
 }

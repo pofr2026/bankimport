@@ -15,6 +15,7 @@ require_once __DIR__ . '/Reconcile/StatementFingerprint.php';
 require_once __DIR__ . '/Reconcile/StatementRegister.php';
 require_once __DIR__ . '/StatementContinuity.php';
 require_once __DIR__ . '/StoredStatements.php';
+require_once __DIR__ . '/RegisterSql.php';
 
 /**
  * Archive of bank files and register of reconcile-mode statements (docs/specs/tryb-uzgadniaj.md
@@ -36,6 +37,8 @@ require_once __DIR__ . '/StoredStatements.php';
  */
 final class EvidenceRegistry
 {
+    use RegisterSql;
+
     /** Table names without prefix. */
     public const EVIDENCE_TABLE = 'bankimport_evidence';
     public const SOURCE_TABLE = 'bankimport_stmt_source';
@@ -127,7 +130,7 @@ final class EvidenceRegistry
 
         $this->db->begin();
         // One load per account at a time: classification depends on the headers already there.
-        $known = $this->lock($accountId) ? $this->knownHeaders($accountId) : null;
+        $known = $this->lockAccount($accountId) ? $this->knownHeaders($accountId) : null;
         if ($known === null) {
             return $this->rollback(AccountModeStore::UNREADABLE);
         }
@@ -208,7 +211,7 @@ final class EvidenceRegistry
             return $account;
         }
         $this->db->begin();
-        if (!$this->lock($accountId)) {
+        if (!$this->lockAccount($accountId)) {
             return $this->rollback(AccountModeStore::UNREADABLE)['refusal'];
         }
         $sources = $this->select(
@@ -402,12 +405,6 @@ final class EvidenceRegistry
         require_once __DIR__ . '/DolibarrLedger.php';
         $ledger = DolibarrLedger::open($this->db, $accountId);
         return is_string($ledger) ? $ledger : $ledger->account();
-    }
-
-    /** Locks the account row until the end of the transaction: one load or rebuild per account at a time. */
-    private function lock(int $accountId): bool
-    {
-        return $this->select('SELECT rowid FROM ' . MAIN_DB_PREFIX . 'bank_account WHERE rowid = ' . $accountId . ' FOR UPDATE') !== null;
     }
 
     /**
@@ -683,38 +680,6 @@ final class EvidenceRegistry
         return $value === null ? 'NULL' : (is_int($value) ? (string) $value : $this->quote((string) $value));
     }
 
-    /** @return list<object>|null */
-    private function select(string $sql): ?array
-    {
-        $resql = $this->db->query($sql);
-        if (!$resql) {
-            $this->logError('read');
-            return null;
-        }
-        $rows = array();
-        while ($obj = $this->db->fetch_object($resql)) {
-            $rows[] = $obj;
-        }
-        return $rows;
-    }
-
-    /** Entity of the evidence and register rows: the current one, whose document directory holds the archive. */
-    private function entity(): int
-    {
-        global $conf;
-        return (int) $conf->entity;
-    }
-
-    private function quote(string $value): string
-    {
-        return "'" . $this->db->escape($value) . "'";
-    }
-
-    private function now(): string
-    {
-        return "'" . $this->db->idate(dol_now()) . "'";
-    }
-
     /** @return array{refusal: string, evidence: null, statements: array{}} */
     private function rollback(string $refusal): array
     {
@@ -732,11 +697,5 @@ final class EvidenceRegistry
     {
         dol_syslog(__CLASS__ . ' archive: ' . $reason, LOG_ERR);
         return $refusal;
-    }
-
-    /** Logs the database error only: never a file's content or an account number. */
-    private function logError(string $what): void
-    {
-        dol_syslog(__CLASS__ . ' ' . $what . ': ' . $this->db->lasterror(), LOG_ERR);
     }
 }

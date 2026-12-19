@@ -18,6 +18,7 @@ require_once __DIR__ . '/Reconcile/PriorAssignment.php';
 require_once __DIR__ . '/Reconcile/ReconcileEngine.php';
 require_once __DIR__ . '/Reconcile/RecordedDecision.php';
 require_once __DIR__ . '/EvidenceRegistry.php';
+require_once __DIR__ . '/RegisterSql.php';
 
 /**
  * Register of reconcile-mode decisions (docs/specs/tryb-uzgadniaj.md §7.6, §30; UZG-61, UZG-62,
@@ -38,11 +39,16 @@ require_once __DIR__ . '/EvidenceRegistry.php';
  */
 final class DecisionRegister
 {
+    use RegisterSql;
+
     /** Table names without prefix. */
     public const DECISION_TABLE = 'bankimport_decision';
     public const BANK_TABLE = 'bankimport_decision_bank';
     public const LINE_TABLE = 'bankimport_decision_line';
     public const TABLES = array(self::DECISION_TABLE, self::BANK_TABLE, self::LINE_TABLE);
+
+    /** Savepoint of the delete trigger inside the core's transaction (invalidateLine()). */
+    private const TRIGGER_SAVEPOINT = 'bankimport_decision';
 
     /** Length of the `note` column; a longer note is refused, never cut. */
     public const NOTE_MAX_LENGTH = 255;
@@ -302,7 +308,7 @@ final class DecisionRegister
     public static function invalidateLine($db, int $fkBank, \User $user): bool
     {
         $savepoint = !empty($db->transaction_opened);
-        if ($savepoint && !$db->query('SAVEPOINT bankimport_decision')) {
+        if ($savepoint && !$db->query('SAVEPOINT ' . self::TRIGGER_SAVEPOINT)) {
             dol_syslog(__CLASS__ . ' savepoint: ' . $db->lasterror(), LOG_WARNING);
             return false;
         }
@@ -318,12 +324,12 @@ final class DecisionRegister
         if (!$db->query($sql)) {
             dol_syslog(__CLASS__ . ' invalidate line ' . $fkBank . ': ' . $db->lasterror(), LOG_WARNING);
             if ($savepoint) {
-                $db->query('ROLLBACK TO SAVEPOINT bankimport_decision');
+                $db->query('ROLLBACK TO SAVEPOINT ' . self::TRIGGER_SAVEPOINT);
             }
             return false;
         }
         if ($savepoint) {
-            $db->query('RELEASE SAVEPOINT bankimport_decision');
+            $db->query('RELEASE SAVEPOINT ' . self::TRIGGER_SAVEPOINT);
         }
         return true;
     }
@@ -347,7 +353,7 @@ final class DecisionRegister
             return $ledger;
         }
         $this->db->begin();
-        if ($this->select('SELECT rowid FROM ' . MAIN_DB_PREFIX . 'bank_account WHERE rowid = ' . $accountId . ' FOR UPDATE') === null) {
+        if (!$this->lockAccount($accountId)) {
             $this->db->rollback();
             return AccountModeStore::UNREADABLE;
         }
@@ -484,12 +490,11 @@ final class DecisionRegister
 
     private function insertDecision(int $accountId, string $type, ?int $target, ?string $reason, string $note, \User $user): ?int
     {
-        global $conf;
         $sql = 'INSERT INTO ' . MAIN_DB_PREFIX . self::DECISION_TABLE
             . ' (entity, fk_account, decision_type, fk_decision_revoked, reason, note, fk_user, date_decision) VALUES ('
-            . (int) $conf->entity . ', ' . $accountId . ', ' . $this->quote($type) . ', ' . ($target === null ? 'NULL' : $target) . ', '
+            . $this->entity() . ', ' . $accountId . ', ' . $this->quote($type) . ', ' . ($target === null ? 'NULL' : $target) . ', '
             . ($reason === null ? 'NULL' : $this->quote($reason)) . ', ' . ($note === '' ? 'NULL' : $this->quote($note)) . ', '
-            . (int) $user->id . ", '" . $this->db->idate(dol_now()) . "')";
+            . (int) $user->id . ', ' . $this->now() . ')';
         if (!$this->db->query($sql)) {
             $this->logError('decision');
             return null;
@@ -529,26 +534,6 @@ final class DecisionRegister
         return true;
     }
 
-    /** @return list<object>|null */
-    private function select(string $sql): ?array
-    {
-        $resql = $this->db->query($sql);
-        if (!$resql) {
-            $this->logError('read');
-            return null;
-        }
-        $rows = array();
-        while ($obj = $this->db->fetch_object($resql)) {
-            $rows[] = $obj;
-        }
-        return $rows;
-    }
-
-    private function quote(string $value): string
-    {
-        return "'" . $this->db->escape($value) . "'";
-    }
-
     /** @return array{refusal: string, errors: array{}, decision: null, invalidated: array{}} */
     private function rollback(string $refusal): array
     {
@@ -562,9 +547,4 @@ final class DecisionRegister
         return array('refusal' => $refusal, 'errors' => array(), 'decision' => null, 'invalidated' => array());
     }
 
-    /** Logs the database error only: never a file's content or an account number. */
-    private function logError(string $what): void
-    {
-        dol_syslog(__CLASS__ . ' ' . $what . ': ' . $this->db->lasterror(), LOG_ERR);
-    }
 }

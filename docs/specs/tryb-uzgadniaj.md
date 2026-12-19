@@ -1876,3 +1876,20 @@ Dowód Red poprawek (przed kodem): `vendor/bin/phpunit --filter 'StatementRegist
 
 - `DecisionRegister::record()` w jednej transakcji z blokadą wiersza rachunku (`FOR UPDATE`, jak `EvidenceRegistry`): obowiązujące decyzje, przeliczenie zakresu, unieważnienia `stale_assignment` dla decyzji, które przeliczenie uznało za nieaktualne, kontrola (`ManualDecisionValidator`, pozycje z zakresu, linie rachunku, dla `accept` para nadal proponowana, dla `reject` para proponowana albo w jednej grupie niejednoznacznej), zapis. Odmowa nie zapisuje niczego (także unieważnień).
 - `revoke()`: tylko obowiązujący wiersz pierwotny tego rachunku. Wyzwalacz `BANKACCOUNTLINE_DELETE`: dla każdej obowiązującej decyzji z usuniętą linią wiersz `invalidate` / `line_deleted`; nigdy nie zwraca błędu (usunięcie linii nie może zależeć od modułu, 2D-2), nie blokuje wiersza rachunku (zakleszczenie wycofałoby usunięcie); gdy mu się nie uda, przeliczenie i tak widzi brak linii (`stale_assignment`), a najbliższy zapis dopisuje unieważnienie.
+
+### 30.4 Analiza Fable i zmiany projektu
+
+Właściciel kazał trudne pytania zlecać Fable. Projekt §30.1–§30.3 (przed kodem) przeszedł jedną analizę Fable (tylko odczyt, pytania o współbieżność i dane trwałe). Zgłoszenia i co z nimi zrobiono:
+
+| Nr | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| F-1 | wysoka | walidator R9 widział tylko decyzje „dotyczące przeliczenia”: linia spoza okna związana decyzją spoza zakresu dałaby się związać drugi raz | poprawione: walidator dostaje przełożenie **każdej** obowiązującej decyzji (`ReconcileOutcome::assignments`), filtr dotyczy tylko wejścia silnika |
+| F-2 | wysoka | szczegół dopięty z camt.054 w paczce równych kwot: inne awizo albo inna kolejność dopięcia daje tę samą tożsamość złożoną i tę samą migawkę dla innego płatnika (także przy bieżącym przepisie) | poprawione: migawka szczegółu niesie skrót treści (`detail_hash`, `BankPositions::detailHash()`), porównywany przy każdym przepisie; niezgodny = decyzja nierozstrzygnięta |
+| F-3 | wysoka | utrwalanie każdej `stale_assignment` zamieniałoby przyczyny zależne od zakresu (konflikt tożsamości po nowym eksporcie, paczka bez sumy, pozycja nierozstrzygnięta) w trwałe unieważnienie, zależne od tego, czy ktoś akurat coś zapisał | poprawione: silnik podaje przyczynę po stronie Dolibarra (`attribute` = `ledger_line`: linii nie ma, jest na innym rachunku albo zmieniła kwotę lub datę); tylko ją rejestr utrwala |
+| F-4 | wysoka | decyzja innego przepisu spoza zakresu działa jak „gdzie indziej”, a ta sama pozycja może być w zakresie pod nową tożsamością z nakładającego się eksportu: podwójne związanie pozycji | poprawione: decyzja wiążąca jest odmawiana (`decision_recipe_outdated`), dopóki każda obowiązująca decyzja innego przepisu nie daje się umieścić w zakresie |
+| F-5 | średnia | blokada musi być pierwszą instrukcją własnej transakcji; bez kluczy obcych; bez klucza unikalnego na celu wiersza kończącego | zgodne z projektem: odmowa `inside_transaction`, brak FK (test schematu), `DecisionHistory` przyjmuje kilka wierszy kończących |
+| F-6 | średnia | `linesById()` musi filtrować `fk_account` (linia przeniesiona na inny rachunek) | zrobione, z mutacją |
+| F-7 | średnia | walidator musi dostać stan po unieważnieniach, inaczej nieaktualna decyzja blokuje swoją linię | zrobione, z testem i mutacją |
+| F-8 | średnia | instrukcje wyzwalacza w punkcie zapisu (`SAVEPOINT`), jedno `INSERT … SELECT` | zrobione; PostgreSQL nie jest w harnessie, więc 2D-2 sprawdzone tylko na MariaDB; istniejące `DELETE` z `line_ref` w tym samym wyzwalaczu ma tę samą ekspozycję na PostgreSQL (bez zmian, poza zakresem) |
+| F-9 | niska | ponowne użycie identyfikatora linii po restarcie starszego MySQL przy nieudanym wyzwalaczu „ożywia” decyzję | zostawione (D2D-j) |
+| F-10 | niska | linie doczytane po identyfikatorze po końcu okna trafiają do list w drodze albo braków, gdy ich decyzja jest nieaktualna albo jest odrzuceniem | zostawione (D2D-k); mostek bez wpływu |
