@@ -97,9 +97,10 @@ class StatementContinuity
      * Ordering key for an electronic sequence number. Revolut emits an integer
      * <ElctrncSeqNb>, so numeric ordering is correct (and avoids "10" sorting
      * before "2" as strings would). A non-numeric seq casts to 0, which keeps
-     * sorting stable rather than throwing.
+     * sorting stable rather than throwing. Public: the one ordering of sequence
+     * numbers, also used by EvidenceRegistry to find the import-mode predecessor.
      */
-    private static function seqOrder(string $seq): int
+    public static function seqOrder(string $seq): int
     {
         return (int) $seq;
     }

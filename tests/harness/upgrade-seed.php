@@ -54,7 +54,7 @@ if (!empty($activation['errors'])) {
 
 // A tree from 2A on blocks import until an account has a mode: choose `import` with its own code.
 $moduleTables = FinancialSnapshot::tableChecksums($db, HarnessFixtures::MODULE_TABLES);
-$hasModes = isset($moduleTables['bankimport_account_mode']);
+$hasModes = isset($moduleTables[\BankImport\AccountModeStore::TABLE]);
 
 $accounts = [];
 foreach ([HarnessFixtures::CAMT053_FILE, HarnessFixtures::CSV_FILE] as $fixture) {

@@ -59,8 +59,8 @@ final class WritePathChokePointTest extends TestCase
      * własnych tabel modułu; updateImportKey() jest wołane tylko z writePlan() (wyżej).
      * AccountModeStore::change() pisze tylko do tabel trybu (2A-8): wiersz trybu (INSERT albo
      * UPDATE) i wiersz historii (INSERT). EvidenceRegistry (2C) pisze tylko do tabel rejestru:
-     * dowód, źródło i nagłówek (INSERT), przebudowa nagłówków (DELETE) i poprawka odcisku źródła
-     * (UPDATE); test_2c_register_writes_only_its_own_tables pilnuje, że do żadnej innej.
+     * dowód, źródło i nagłówek (INSERT), przebudowa nagłówków (DELETE), poprawka odcisku źródła
+     * i wartości oryginału w miejsce kopii (UPDATE); test_2c_register_writes_only_its_own_tables pilnuje, że do żadnej innej.
      */
     private const ALLOWED_SQL_WRITES = [
         'core/class/AccountModeStore.php::change::INSERT' => 2,
@@ -74,6 +74,7 @@ final class WritePathChokePointTest extends TestCase
         'core/class/EvidenceRegistry.php::insertSource::INSERT' => 1,
         'core/class/EvidenceRegistry.php::rebuild::DELETE' => 1,
         'core/class/EvidenceRegistry.php::rebuild::UPDATE' => 1,
+        'core/class/EvidenceRegistry.php::updateHeader::UPDATE' => 1,
         'core/triggers/interface_99_modBankImport_LineRef.class.php::runTrigger::DELETE' => 1,
     ];
 

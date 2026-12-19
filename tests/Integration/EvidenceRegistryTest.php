@@ -125,7 +125,8 @@ final class EvidenceRegistryTest extends TestCase
     public function test_2c1_file_is_archived_byte_for_byte_and_reloading_adds_nothing(): void
     {
         $account = self::account();
-        $content = self::month(self::currency($account));
+        // Content unique to this run, so the write and the evidence row are really exercised.
+        $content = self::month(self::currency($account), ['id' => 'STMT-2C1-' . $account]);
 
         $first = self::ingest($account, $content);
 
@@ -142,7 +143,7 @@ final class EvidenceRegistryTest extends TestCase
         $this->assertSame($content, file_get_contents($path), 'byte for byte');
         $this->assertSame($sha, hash_file('sha256', $path), 'UZG-60: SHA-256 of the archive equals the stored one');
         $this->assertSame([[
-            'index' => 0, 'messageType' => 'camt.053', 'statementId' => 'STMT-2026-01',
+            'index' => 0, 'messageType' => 'camt.053', 'statementId' => 'STMT-2C1-' . $account,
             'classification' => StatementFingerprint::NEW, 'registered' => true,
         ]], $first['statements']);
         $this->assertCount(1, self::rows(EvidenceRegistry::SOURCE_TABLE, 'fk_account = ' . $account));
@@ -307,6 +308,19 @@ final class EvidenceRegistryTest extends TestCase
         $this->assertSame($before, self::rows(EvidenceRegistry::HEADER_TABLE, 'fk_account = ' . $account));
     }
 
+    /** 2C-4: plik, który po zmianie IBAN rachunku w Dolibarrze nie daje już pozycji rachunku: odmowa, nic nie zmienione. */
+    public function test_2c4_rebuild_refuses_a_source_the_account_no_longer_matches(): void
+    {
+        global $db;
+        $account = self::account();
+        self::ingest($account, self::month(self::currency($account), ['id' => 'STMT-MOVED-' . $account]));
+        $before = self::rows(EvidenceRegistry::HEADER_TABLE, 'fk_account = ' . $account);
+        $this->assertTrue((bool) $db->query('UPDATE ' . MAIN_DB_PREFIX . "bank_account SET iban_prefix = '" . CamtFixtureBuilder::OTHER_IBAN . "' WHERE rowid = " . $account));
+
+        $this->assertSame(EvidenceRegistry::REFUSED_SOURCE_UNMATCHED, self::registry()->rebuild($account));
+        $this->assertSame($before, self::rows(EvidenceRegistry::HEADER_TABLE, 'fk_account = ' . $account));
+    }
+
     /** 2C-5, P12: ciągłość z rejestru; przerwa w jednej walucie nie wpływa na drugą. */
     public function test_2c5_continuity_comes_from_the_register_per_currency(): void
     {
@@ -335,46 +349,75 @@ final class EvidenceRegistryTest extends TestCase
     }
 
     /**
-     * Rachunek, który w trybie `import` zaimportował wyciąg IMP-12 (saldo otwarcia 100.00, jedna
-     * wpłata $credit), a potem przeszedł w tryb `reconcile`.
+     * Rachunek, który w trybie `import` zaimportował wyciągi $statements (każdy: id, seq, saldo
+     * otwarcia, jedna wpłata), a potem przeszedł w tryb `reconcile`.
+     *
+     * @param list<array{0: string, 1: string, 2: string, 3: string}> $statements [id, seq, opening, credit]
      */
-    private static function accountSwitchedFromImport(string $credit): int
+    private static function accountSwitchedFromImport(array $statements): int
     {
         global $db, $user;
         $account = HarnessFixtures::createBankAccount($db, $user);
         self::assertTrue((bool) $db->query('UPDATE ' . MAIN_DB_PREFIX . "bank_account SET iban_prefix = '" . CamtFixtureBuilder::IBAN . "' WHERE rowid = " . $account));
         AccountModeFixture::set($db, $account, AccountModePolicy::MODE_IMPORT);
-        $file = tempnam(sys_get_temp_dir(), 'bi-2c-');
-        file_put_contents($file, (new CamtFixtureBuilder())->messageId('MSG-P12-' . $account)->statement([
-            'id' => 'IMP-12', 'seq' => '12', 'from' => '2026-01-01', 'to' => '2026-01-31', 'currency' => self::currency($account), 'opening' => '100.00',
-            'entries' => [['amount' => $credit, 'cd' => 'CRDT', 'ref' => 'P12-' . $account, 'bookingDate' => '2026-01-10']],
-        ])->toXml());
-        try {
-            self::assertSame([], ImportRunner::importer($db, $account)->processFile($file)['errors']);
-        } finally {
-            @unlink($file);
+        foreach ($statements as [$id, $seq, $opening, $credit]) {
+            $file = tempnam(sys_get_temp_dir(), 'bi-2c-');
+            file_put_contents($file, (new CamtFixtureBuilder())->messageId('MSG-P12-' . $account . '-' . $seq)->statement([
+                'id' => $id, 'seq' => $seq, 'from' => '2026-01-' . str_pad($seq, 2, '0', STR_PAD_LEFT), 'to' => '2026-01-' . str_pad($seq, 2, '0', STR_PAD_LEFT),
+                'currency' => self::currency($account), 'opening' => $opening,
+                'entries' => [['amount' => $credit, 'cd' => 'CRDT', 'ref' => 'P12-' . $account . '-' . $seq, 'bookingDate' => '2026-01-' . str_pad($seq, 2, '0', STR_PAD_LEFT)]],
+            ])->toXml());
+            try {
+                self::assertSame([], ImportRunner::importer($db, $account)->processFile($file)['errors']);
+            } finally {
+                @unlink($file);
+            }
         }
         AccountModeFixture::set($db, $account, AccountModePolicy::MODE_RECONCILE);
         return $account;
     }
 
+    /** Wyciąg trybu `reconcile` numer $seq (stycznia, dzień = numer) bez wpisów, z saldem otwarcia $opening. */
+    private static function reconcileStatement(int $account, string $seq, string $opening): string
+    {
+        $day = '2026-01-' . str_pad($seq, 2, '0', STR_PAD_LEFT);
+        return self::month(self::currency($account), [
+            'id' => 'REC-' . $seq, 'seq' => $seq, 'from' => $day, 'to' => $day, 'opening' => $opening, 'entries' => [],
+        ], 'MSG-P12-REC-' . $account . '-' . $seq);
+    }
+
     /** P12, W-4: przy przejściu `import → reconcile` łańcuch zaczyna się od ostatniego wyciągu starej tabeli. */
     public function test_p12_chain_continues_from_the_import_table_after_switching_to_reconcile(): void
     {
-        $next = static fn(int $account): string => self::month(self::currency($account), [
-            'id' => 'REC-13', 'seq' => '13', 'from' => '2026-02-01', 'to' => '2026-02-28', 'opening' => '120.00', 'entries' => [],
-        ], 'MSG-P12-NEXT');
-
-        $continuous = self::accountSwitchedFromImport('20.00');
-        $this->assertNull(self::ingest($continuous, $next($continuous))['refusal']);
+        $continuous = self::accountSwitchedFromImport([['IMP-12', '12', '100.00', '20.00']]);
+        $this->assertNull(self::ingest($continuous, self::reconcileStatement($continuous, '13', '120.00'))['refusal']);
         $this->assertSame(['ok'], array_column(self::registry()->continuity($continuous), 'status'), 'CLBD 120.00 of IMP-12 = OPBD of REC-13');
 
-        $gap = self::accountSwitchedFromImport('19.00');
-        $this->assertNull(self::ingest($gap, $next($gap))['refusal']);
+        // The old id carries the account number: the continuity record masks it like a header (UZG-63).
+        $gap = self::accountSwitchedFromImport([[CamtFixtureBuilder::IBAN . '-12', '12', '100.00', '19.00']]);
+        $this->assertNull(self::ingest($gap, self::reconcileStatement($gap, '13', '120.00'))['refusal']);
         $this->assertSame([[
             'check' => 'continuity', 'stmt' => 'REC-13', 'status' => 'mismatch', 'ref' => self::currency($gap),
-            'expected' => 11900, 'actual' => 12000, 'detail' => 'from_stmt=IMP-12',
+            'expected' => 11900, 'actual' => 12000, 'detail' => 'from_stmt=' . StatementRegister::MASK . '-12',
         ]], self::registry()->continuity($gap));
+    }
+
+    /**
+     * P12: ze starej tabeli wchodzi wyłącznie wyciąg o najwyższym numerze niższym niż pierwszy
+     * zarejestrowany; starsze i nakładające się (ten sam numer po zmianie trybu) zostają poza łańcuchem.
+     */
+    public function test_p12_only_the_direct_predecessor_from_the_import_table_joins_the_chain(): void
+    {
+        $account = self::accountSwitchedFromImport([
+            ['IMP-10', '10', '100.00', '10.00'],
+            ['IMP-11', '11', '110.00', '20.00'],
+            ['IMP-12', '12', '130.00', '5.00'],
+        ]);
+        // 12 registered again in reconcile mode, with other content than the imported one, then 13.
+        $this->assertNull(self::ingest($account, self::reconcileStatement($account, '12', '130.00'))['refusal']);
+        $this->assertNull(self::ingest($account, self::reconcileStatement($account, '13', '130.00'))['refusal']);
+
+        $this->assertSame(['ok'], array_column(self::registry()->continuity($account), 'status'), 'IMP-11 (130.00) → REC-12 → REC-13');
     }
 
     /** UZG-63 dla 2C: numer rachunku z pliku (także wpisany w identyfikator wyciągu) nie trafia do tabel modułu ani do logu debug. */
@@ -427,6 +470,70 @@ final class EvidenceRegistryTest extends TestCase
 
         $this->assertSame([], $before->diff(FinancialSnapshot::capture($db)));
         $this->assertSame($moduleBefore, FinancialSnapshot::tableChecksums($db, self::OTHER_MODULE_TABLES));
+    }
+
+    /**
+     * Dokument powtórny (DUPL, numer 999) wczytany przed oryginałem: nagłówek przejmuje wartości
+     * oryginału, gdy ten dojdzie; dopóki jest tylko kopia, wyciąg nie jest ogniwem łańcucha.
+     */
+    public function test_reprint_loaded_first_gives_way_to_the_original_and_stays_out_of_the_chain(): void
+    {
+        $account = self::account();
+        $currency = self::currency($account);
+        $january = self::month($currency, ['id' => 'JAN', 'seq' => '1', 'entries' => []], 'MSG-RP-JAN');
+        $february = ['id' => 'FEB', 'seq' => '2', 'from' => '2026-02-01', 'to' => '2026-02-28', 'entries' => []];
+        $reprint = self::month($currency, ['id' => 'FEB-DUPL', 'seq' => '999', 'copyDuplicate' => 'DUPL'] + $february, 'MSG-RP-DUPL');
+        self::ingest($account, $january);
+        self::ingest($account, $reprint);
+
+        $this->assertSame(['skipped'], array_column(self::registry()->continuity($account), 'status'), 'only the copy: no chain link');
+
+        $result = self::ingest($account, self::month($currency, $february, 'MSG-RP-FEB'));
+
+        $this->assertSame([StatementFingerprint::DUPLICATE], array_column($result['statements'], 'classification'));
+        $headers = self::rows(EvidenceRegistry::HEADER_TABLE, 'fk_account = ' . $account);
+        $this->assertSame(['JAN', 'FEB'], array_column($headers, 'statement_id'));
+        $this->assertSame([null, null], array_column($headers, 'copy_duplicate'));
+        $this->assertSame(['ok'], array_column(self::registry()->continuity($account), 'status'));
+        // The rebuild applies the same preference.
+        $withoutRowid = static fn(array $rows): array => array_map(static fn(array $row): array => array_diff_key($row, ['rowid' => true]), $rows);
+        $this->assertNull(self::registry()->rebuild($account));
+        $this->assertSame($withoutRowid($headers), $withoutRowid(self::rows(EvidenceRegistry::HEADER_TABLE, 'fk_account = ' . $account)));
+    }
+
+    /** Nagłówki liczone innym przepisem odcisku: wczytanie i konflikty czekają na przebudowę. */
+    public function test_headers_of_an_older_fingerprint_recipe_require_a_rebuild(): void
+    {
+        global $db;
+        $account = self::account();
+        $content = self::month(self::currency($account), ['id' => 'STMT-RECIPE-' . $account]);
+        self::ingest($account, $content);
+        $this->assertTrue((bool) $db->query('UPDATE ' . MAIN_DB_PREFIX . EvidenceRegistry::HEADER_TABLE
+            . " SET fingerprint_recipe = 'statement-fingerprint-0' WHERE fk_account = " . $account));
+
+        $this->assertSame(EvidenceRegistry::REFUSED_REBUILD_NEEDED, self::ingest($account, $content)['refusal']);
+        $this->assertSame(EvidenceRegistry::REFUSED_REBUILD_NEEDED, self::registry()->conflicts($account));
+
+        $this->assertNull(self::registry()->rebuild($account));
+        $this->assertSame([StatementFingerprint::RECIPE], array_column(self::rows(EvidenceRegistry::HEADER_TABLE, 'fk_account = ' . $account), 'fingerprint_recipe'));
+        $this->assertNull(self::ingest($account, $content)['refusal']);
+    }
+
+    /** Wywołanie wewnątrz otwartej transakcji nie mogłoby wycofać swoich wierszy: odmowa, nic nie zapisane. */
+    public function test_a_load_inside_an_open_transaction_is_refused(): void
+    {
+        global $db;
+        $account = self::account();
+        $content = self::month(self::currency($account), ['id' => 'STMT-TX-' . $account]);
+        $before = self::registerState();
+        $db->begin();
+        try {
+            $this->assertSame(EvidenceRegistry::REFUSED_INSIDE_TRANSACTION, self::ingest($account, $content)['refusal']);
+            $this->assertSame(EvidenceRegistry::REFUSED_INSIDE_TRANSACTION, self::registry()->rebuild($account));
+        } finally {
+            $db->rollback();
+        }
+        $this->assertSame($before, self::registerState());
     }
 
     /** Odmowy: nic nie jest zapisane, ani wiersz, ani plik. */

@@ -68,6 +68,15 @@ final class RegisterSchemaTest extends TestCase
         }
     }
 
+    public function test_descriptor_creates_the_archive_directory_without_loading_the_register(): void
+    {
+        // The descriptor names the directory literally: it is loaded on every Modules page and must
+        // not pull in the reconcile classes (gate 2, G2C-6).
+        $descriptor = (string) file_get_contents(__DIR__ . '/../../core/modules/modBankImport.class.php');
+        $this->assertStringContainsString("\$this->dirs = array('/bankimport/" . EvidenceRegistry::ARCHIVE_DIR . "')", $descriptor);
+        $this->assertStringNotContainsString('EvidenceRegistry', $descriptor);
+    }
+
     public function test_harness_lists_the_register_tables_among_the_module_tables(): void
     {
         foreach ([EvidenceRegistry::EVIDENCE_TABLE, EvidenceRegistry::SOURCE_TABLE, EvidenceRegistry::HEADER_TABLE] as $table) {

@@ -22,8 +22,11 @@ use BankImport\IbanPseudonymizer;
  *   przy przeliczeniu): wyciąg innego rachunku albo waluty nie zostawia w bazie śladu, bo zapisanie
  *   go wymagałoby numeru rachunku z pliku (UZG-63).
  * - Nagłówek nie zawiera numeru rachunku. Identyfikator wyciągu (`Stmt/Id`, wolny tekst banku)
- *   może go zawierać; każde wystąpienie IBAN albo `Othr/Id` rachunku z pliku (w zapisie, który
- *   AccountMatch uznaje za ten sam numer) zastępuje MASK.
+ *   może go zawierać; mask() zastępuje każde wystąpienie IBAN (także bez kodu kraju i sam BBAN)
+ *   albo `Othr/Id` rachunku z pliku znakiem MASK. Numer bardzo krótkiego `Othr/Id` maskuje też
+ *   przypadkowe wystąpienia tych znaków (prywatność przed czytelnością).
+ * - Wartości nagłówka pochodzą z pierwszego źródła, chyba że później przyjdzie oryginał, a pierwsze
+ *   było kopią (prefers()).
  * - Odcisk to StatementFingerprint dla klucza rachunku Dolibarra. Awizo (camt.054) nie ma klucza
  *   okresu: kilka awiz z tego samego okna to zwykły przypadek, nie sprzeczność.
  * - Kolejne wyciągi tego samego pliku są porównywane także ze sobą (ten sam wyciąg dwa razy
@@ -33,6 +36,10 @@ final class StatementRegister
 {
     /** Zastępuje numer rachunku w identyfikatorze wyciągu; jeden znak, więc tekst się nie wydłuża. */
     public const MASK = '*';
+
+    /** IBAN (ISO 13616): dwie litery kraju, potem dwie cyfry kontrolne, potem BBAN. */
+    private const IBAN_COUNTRY_LENGTH = 2;
+    private const IBAN_PREFIX_LENGTH = 4;
 
     /** Tekst nagłówka dłuższy niż granica ISO 20022 (kolumny mają dokładnie te długości). */
     public const REFUSED_FIELD_TOO_LONG = 'statement_field_too_long';
@@ -107,23 +114,47 @@ final class StatementRegister
         return $plan;
     }
 
-    /** Identyfikator wyciągu bez numeru rachunku z pliku. */
-    private static function masked(CanonicalStatement $statement): string
+    /**
+     * Czy nagłówek $candidate powinien zastąpić wartości nagłówka $current tego samego odcisku:
+     * tylko oryginał (bez `CpyDplctInd`) zastępuje kopię (COPY, CODU, DUPL), której numer kolejny
+     * bywa zastępczy (999). Jedna reguła dla wczytania i przebudowy.
+     *
+     * @param array<string, mixed> $candidate
+     * @param array<string, mixed> $current
+     */
+    public static function prefers(array $candidate, array $current): bool
+    {
+        return $current['copy_duplicate'] !== null && $candidate['copy_duplicate'] === null;
+    }
+
+    /**
+     * $text bez numeru rachunku: każde wystąpienie IBAN (pełnego, bez kodu kraju, jak polski NRB,
+     * albo samego BBAN) i numeru `Othr/Id` zastępuje MASK. Zapis jak w AccountMatch: IBAN bez
+     * znaków spoza liter i cyfr, `Othr/Id` bez białych znaków, wielkość liter bez znaczenia.
+     * Także dla tekstów sprzed trybu `reconcile` (identyfikatory z tabeli importu) z numerami
+     * rachunku Dolibarra.
+     */
+    public static function mask(string $text, ?string $iban, ?string $otherId): string
     {
         $patterns = [];
-        // Ten sam numer w zapisie, który AccountMatch uznaje za równy: IBAN bez znaków spoza liter
-        // i cyfr, `Othr/Id` bez białych znaków; wielkość liter bez znaczenia.
-        if ($statement->accountIban !== null) {
-            $patterns[] = self::spread(IbanPseudonymizer::canonicalize($statement->accountIban), '[^A-Za-z0-9]*');
+        $canonical = $iban === null ? '' : IbanPseudonymizer::canonicalize($iban);
+        // Od najdłuższej formy, żeby pełny IBAN nie zostawił swojego początku.
+        foreach ($canonical === '' ? [] : [$canonical, substr($canonical, self::IBAN_COUNTRY_LENGTH), substr($canonical, self::IBAN_PREFIX_LENGTH)] as $form) {
+            $patterns[] = self::spread($form, '[^A-Za-z0-9]*');
         }
-        if ($statement->accountOtherId !== null) {
-            $patterns[] = self::spread(StrongIds::normalize($statement->accountOtherId), '\s*');
+        if ($otherId !== null) {
+            $patterns[] = self::spread(StrongIds::normalize($otherId), '\s*');
         }
-        $text = $statement->statementId;
         foreach (array_filter($patterns) as $pattern) {
             $text = (string) preg_replace($pattern, self::MASK, $text);
         }
         return $text;
+    }
+
+    /** Identyfikator wyciągu bez numeru rachunku z pliku. */
+    private static function masked(CanonicalStatement $statement): string
+    {
+        return self::mask($statement->statementId, $statement->accountIban, $statement->accountOtherId);
     }
 
     /** Wzorzec znaków $value w kolejności, z dowolnym $separator między nimi; null dla pustej. */

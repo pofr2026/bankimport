@@ -329,9 +329,9 @@ Zachowanie modułu:
 
 ## 11. Rejestr dowodów i decyzji: PROPOZYCJA schematu
 
-**To jest propozycja do decyzji właściciela (P6). Tej nocy schemat się nie zmienia.** (Stan 2026-12-19: po W-1 tabele `llx_bankimport_account_mode` i `llx_bankimport_mode_log` zbudowane w przyroście 2A, §27; pozostałe według §25.4.) Każda tabela wymaga osobnego przyrostu `deep` z instalacją na jednorazowym Dolibarrze.
+**To jest propozycja do decyzji właściciela (P6). Tej nocy schemat się nie zmienia.** (Stan 2026-12-19: po W-1 tabele `llx_bankimport_account_mode` i `llx_bankimport_mode_log` zbudowane w przyroście 2A, §27; dowody, źródła i nagłówki wyciągów w 2C według W-4 i W-5, §29: `llx_bankimport_evidence` bez `fk_account`, `msg_id` i `storage_path`, nowe `llx_bankimport_stmt_source` i `llx_bankimport_stmt_header` zamiast rozszerzenia `llx_bankimport_statement`, bez tabel wpisów i szczegółów; decyzje według §25.4.) Każda tabela wymaga osobnego przyrostu `deep` z instalacją na jednorazowym Dolibarrze.
 
-Stan dzisiejszy: `llx_bankimport_statement` (salda OPBD i CLBD na wyciąg, klucz unikalny rachunek + waluta + `electronic_seq_nb`; `sql/llx_bankimport_statement.sql`) i `llx_bankimport_line_ref` (klucze dopasowania 1:1 z linią, `sql/llx_bankimport_line_ref.sql`). Oryginał pliku nie jest archiwizowany; plik tymczasowy leży w `DOL_DATA_ROOT/bankimport/temp` (`import.php:83`).
+Stan przed 2C: `llx_bankimport_statement` (salda OPBD i CLBD na wyciąg, klucz unikalny rachunek + waluta + `electronic_seq_nb`; `sql/llx_bankimport_statement.sql`) i `llx_bankimport_line_ref` (klucze dopasowania 1:1 z linią, `sql/llx_bankimport_line_ref.sql`). Tryb `import` nadal nie archiwizuje oryginału (plik tymczasowy w `DOL_DATA_ROOT/bankimport/temp`, `import.php:83`); archiwum trybu `reconcile` jest od 2C (§29).
 
 | Tabela | Rola | Najważniejsze kolumny | Klucze |
 | --- | --- | --- | --- |
@@ -1740,7 +1740,7 @@ Bramka 2 (jeden recenzent Opus, tylko odczyt, `git diff origin/main` z drzewem r
 
 ## 29. Przyrost 2C: archiwum dowodu i rejestr wyciągów (2026-12-19, tryb max, `deep`)
 
-**Status: w toku** (sesja zadaniowa linii BankImport, polecenie sesji głównej; W-1, W-4, W-5 przyjęte przez właściciela 2026-12-19, §25.7). Zakres: kryteria 2C-1…2C-6 z §25.4, UZG-60 i UZG-63 dla tego przyrostu, aktualizacja z `v0.0.18` i `7b43f98`. Bez punktu wejścia HTTP (ekran to 2E, rejestracja paczek EBICS to D6-3), bez rejestru decyzji (2D), bez podbicia wersji, bez nowych zależności. Gałąź `claude/d3cz2-2c`.
+**Status: zrobiony 2026-12-19, obie bramki** (sesja zadaniowa linii BankImport, polecenie sesji głównej; W-1, W-4, W-5 przyjęte przez właściciela 2026-12-19, §25.7). Zakres: kryteria 2C-1…2C-6 z §25.4, UZG-60 i UZG-63 dla tego przyrostu, aktualizacja z `v0.0.18` i `7b43f98`. Bez punktu wejścia HTTP (ekran to 2E, rejestracja paczek EBICS to D6-3), bez rejestru decyzji (2D), bez podbicia wersji, bez nowych zależności. Gałąź `claude/d3cz2-2c`.
 
 ### 29.1 Model
 
@@ -1762,7 +1762,7 @@ Bramka 2 (jeden recenzent Opus, tylko odczyt, `git diff origin/main` z drzewem r
 
 - `core/class/EvidenceRegistry.php` (klej z bazą i plikami, poza czystym `Reconcile/`):
   - `ingest(rachunek, treść, kanał, użytkownik)`: kanał ze stałych `CHANNELS`; treść musi być komunikatem camt przyjętym przez `CamtParser` (`file_unreadable`); rachunek bieżącego podmiotu w trybie `reconcile` (`DolibarrLedger::open()`: `account_unavailable`, `unreadable`, `not_reconcile_mode`); potem w jednej transakcji: blokada wiersza rachunku (`FOR UPDATE`, jedno wczytanie na rachunek naraz), odciski znane z nagłówków, plan (`no_statement_of_account`, `statement_field_too_long`), dowód po (`entity`, `sha256`), **plik do archiwum przed wierszami** (zapis obok i `rename`, więc nigdy pół pliku; istniejący plik musi mieć skrót równy nazwie, inaczej `archive_mismatch` i nic nie jest nadpisane), wiersz dowodu, źródła nowych pozycji, nagłówki pozycji `new` i `statement_content_conflict`. Każda odmowa przed plikiem nie zostawia ani wiersza, ani pliku; błąd po pliku zostawia sam plik, a ponowne wczytanie dokańcza rejestr (2C-3).
-  - `rebuild(rachunek)`: w jednej transakcji usuwa nagłówki rachunku i odtwarza je ze źródeł w kolejności wczytania, czytając każdy plik z archiwum (skrót sprawdzany), z odciskiem liczonym bieżącym przepisem (odcisk źródła poprawiany, gdy przepis się zmienił); brak pliku albo pozycji = `archive_mismatch`, nic nie zmienione (2C-4).
+  - `rebuild(rachunek)`: w jednej transakcji usuwa nagłówki rachunku i odtwarza je ze źródeł w kolejności wczytania, czytając każdy plik z archiwum (skrót sprawdzany), z odciskiem liczonym bieżącym przepisem (odcisk źródła poprawiany, gdy przepis się zmienił); brak albo zmiana pliku = `archive_mismatch`, plik, który nie daje już pozycji rachunku = `source_unmatched`, plik odrzucony przez bieżący plan = kod planu; nic nie zmienione (2C-4).
   - `continuity(rachunek)`: łańcuch z nagłówków camt.053 z numerem i oboma saldami, bez nagłówków w konflikcie (która wersja jest prawdziwa, rozstrzyga człowiek); na styku z trybem `import` dla każdej waluty ostatni wyciąg starej tabeli o numerze niższym niż pierwszy zarejestrowany (W-4, P12), kwoty `double` przez `DolibarrLedger::amountToMinor()`; wynik `StatementChecks::continuityOfChain()`.
   - `conflicts(rachunek)`: grupy nagłówków o tym samym kluczu okresu.
   - Loguje wyłącznie błąd bazy albo skrót pliku, nigdy treść ani numer rachunku.
@@ -1781,3 +1781,76 @@ Bramka 2 (jeden recenzent Opus, tylko odczyt, `git diff origin/main` z drzewem r
 - `HarnessFixtures::MODULE_TABLES` wypisuje tabele rejestru literalnie: zasiew czyta tę listę obok starszego drzewa, a `EvidenceRegistry` ładuje klasy, które zderzyłyby się z jego klasami (`Cannot redeclare class BankImport\Amount`); `RegisterSchemaTest` sprawdza nazwy ze stałymi.
 - Red: test powstał po kodzie, więc sprawdzony mutacją: pusty `$this->dirs` w deskryptorze (katalog powstawałby dopiero przy pierwszym wczytaniu) — test upada na „archive directory created on activation”; mutacja cofnięta.
 - Wynik: `tests/harness/upgrade.sh v0.0.18` zielony (35 asercji), `tests/harness/upgrade.sh 7b43f98` zielony (29 asercji); przebieg domyślny na świeżym harnessie 64 zielone; `vendor/bin/phpunit` 618 zielonych, 9 pomijanych; `php -l` całego repozytorium na `php:8.0-cli` czysto.
+
+### 29.5 Kryteria i dowody
+
+| Id | Dowód | Wynik |
+| --- | --- | --- |
+| 2C-1, UZG-60 | `EvidenceRegistryTest::test_2c1_*` (plik `…/bankimport/evidence/<sha256>` bajt w bajt, skrót pliku = zapisany, wiersz dowodu z rozmiarem, typem, wersją i kanałem; ponowne wczytanie: zero nowych wierszy i plików, `registered=false`), `test_archived_file_that_does_not_match_its_name_*` (plik niezgodny z nazwą nienadpisany, odmowa) | zielone |
+| 2C-2 | `test_2c2_same_statement_from_another_file_*` (dokument powtórny DUPL z innym MsgId: drugie źródło, jeden nagłówek z wartościami pierwszego), `test_2c2_same_period_with_other_content_*` (`statement_content_conflict`, pierwszy nagłówek bez zmian, `conflicts()` z obiema pozycjami, oba poza łańcuchem sald) | zielone |
+| 2C-3 | `test_2c3_*`: ukryta tabela źródeł → `unreadable` po zapisie pliku, wiersze wycofane; pozostałość pliku tymczasowego; ponowne wczytanie daje nagłówki równe wczytaniu bez przerwy | zielone |
+| 2C-4 | `test_2c4_headers_are_rebuilt_*` (usunięte nagłówki i zepsute odciski źródeł → przebudowa odtwarza oba co do wartości), `test_2c4_rebuild_without_the_archived_file_*` (`archive_mismatch`, nic nie zmienione), `test_2c4_rebuild_refuses_a_source_*` (`source_unmatched`) | zielone |
+| 2C-5, P12 | `test_2c5_*` (plik wielowalutowy wczytany dla rachunku CHF i rachunku drugiej waluty: przerwa tylko w łańcuchu drugiej), `test_p12_chain_continues_*` (styk ze starą tabelą po przejściu `import → reconcile`: ciągły i z przerwą; identyfikator starej tabeli z IBAN zamaskowany), `test_p12_only_the_direct_predecessor_*` (trzy wyciągi starej tabeli i nakładający się numer: wchodzi tylko bezpośredni poprzednik; mutacje filtra i wyboru wyłapane), `test_reprint_loaded_first_*` (kopia poza łańcuchem, oryginał przejmuje nagłówek, także przy przebudowie), `StatementChecksTest::test_2c5_*` (J) | zielone |
+| 2C-5, UZG-63 | `test_uzg63_*`: fikcyjny IBAN (z poprawną sumą kontrolną, inny w każdym przebiegu) w `MsgId` i w identyfikatorach wyciągu i awiza (także ze spacjami); zrzut wszystkich tabel modułu, log debug (przechwycony, zawiera zapytania rejestru) i wyniki bez numeru; `StatementRegisterTest` (maskowanie w trzech zapisach, `Othr/Id`), `RegisterSchemaTest` (brak kolumn na numer rachunku i `msg_id`) | zielone |
+| 2C-6 | `test_2c6_*` (`FinancialSnapshot` i sumy kontrolne tabel `import`/trybu bez zmian po wczytaniach, konflikcie, przebudowie i ciągłości), `WritePathChokePointTest::test_2c_register_writes_only_its_own_tables` (K) | zielone |
+| odmowy | `test_refusals_write_neither_rows_nor_files`: tryb `import`, inny podmiot, inny rachunek, inna waluta, plik nie-camt, za długi identyfikator, nieznany kanał — zero wierszy i plików; odczyty dla rachunku w trybie `import` odmawiane; `test_headers_of_an_older_fingerprint_recipe_*` (`register_rebuild_needed` do przebudowy); `test_a_load_inside_an_open_transaction_*` (`inside_transaction`) | zielone |
+| prywatność archiwum | `test_archive_is_not_served_by_document_php_*` (strona odmowy dostępu, bez treści pliku) | zielone |
+| aktualizacja | `UpgradeTest` przez `upgrade.sh v0.0.18` i `upgrade.sh 7b43f98` (§29.4) | zielone |
+
+### 29.6 Decyzje sesji [do potwierdzenia]
+
+- **D2C-a** Trzy tabele: dowód (fakty o pliku), źródło (który wyciąg którego pliku wczytano dla którego rachunku, w kolejności) i nagłówek (pochodny, jeden na odcisk). Powód: nagłówki dają się przebudować z archiwum po zmianie przepisu odcisku (N-B), a kolejność źródeł czyni przebudowę deterministyczną. Odrzucona alternatywa: §11 (`fk_evidence` w nagłówku wyciągu, źródła na poziomie wpisu) — W-5 i niezależność od kolejności.
+- **D2C-b** Dowód bez `fk_account`, `msg_id` i `storage_path`: rachunek jest w źródłach (plik może dotyczyć kilku rachunków), ścieżka wynika ze skrótu, `MsgId` bywa wolnym tekstem banku z numerem rachunku. Odrzucona alternatywa: kolumny z §11.
+- **D2C-c** Identyfikator wyciągu w nagłówku z numerem rachunku z pliku zamaskowanym (`*` w miejsce IBAN albo `Othr/Id` w zapisie uznawanym przez `AccountMatch`). Numery kolejne (`ElctrncSeqNb`, `LglSeqNb`) nie są maskowane (liczby porządku łańcucha). Odrzucone alternatywy: identyfikator jawny (łamie UZG-63, gdy bank wpisuje IBAN w `Stmt/Id`); brak identyfikatora w bazie (ekran i rekordy ciągłości nie miałyby czym opisać wyciągu).
+- **D2C-d** Plik niebędący komunikatem camt, plik bez wyciągu rachunku i plik z tekstem ponad granicę ISO nie są archiwizowane (odmowa przed zapisem). Powód: archiwum trzyma dowody uzgadnianego rachunku, nie dowolne pliki użytkownika. Odrzucona alternatywa: archiwizować wszystko, co wgrano (paczki EBICS `parse_failed` trzyma archiwum odbiornika, `odbior-ebics.md` §6, §7.3).
+- **D2C-e** Wyciąg innego rachunku albo waluty z pliku wielorachunkowego nie zostawia śladu w rejestrze; ten sam plik wczytany potem dla drugiego rachunku dopisuje źródła drugiego rachunku do istniejącego dowodu.
+- **D2C-f** Awizo camt.054 nie ma klucza okresu (nigdy konflikt przez okres; kilka awiz tego samego dnia jest zwykłe), ale ma nagłówek i źródła (przeliczenie z archiwum potrzebuje listy awiz rachunku).
+- **D2C-g** Konflikt treści nie jest zapisanym stanem, tylko wyliczeniem z nagłówków o tym samym kluczu okresu (symetryczny, niezależny od kolejności wczytania); wyciągi w konflikcie nie są ogniwami łańcucha sald, więc przerwa wokół nich jest widoczna do decyzji człowieka. Wynik `ingest()` podaje klasyfikację w chwili wczytania (`StatementFingerprint::classify()`).
+- **D2C-h** Wartości nagłówka z pierwszego źródła (w kolejności wczytania), chyba że pierwsze było kopią (`CpyDplctInd`), a później przychodzi oryginał: wtedy oryginał (`StatementRegister::prefers()`, ta sama reguła przy przebudowie). Nagłówek, który ma tylko kopię, nie jest ogniwem łańcucha sald (jego numer bywa zastępczy, 999), więc brak oryginału widać jako przerwę. Odrzucona alternatywa: zawsze pierwsze źródło (fałszywa przerwa po DUPL 999, zgłoszenie G2C-2).
+- **D2C-i** Styk z trybem `import` (P12, W-4): na każdą walutę jeden wyciąg starej tabeli — najwyższy numer niższy od pierwszego zarejestrowanego; starsze ogniwa starej tabeli nie są sprawdzane ponownie.
+- **D2C-j** Wiersze rejestru i archiwum w podmiocie bieżącym (`$conf->entity`, katalog dokumentów modułu tego podmiotu). Przy rachunku współdzielonym między podmiotami (multicompany) każdy podmiot ma własny rejestr. Odrzucona alternatywa: podmiot rachunku (katalog innego podmiotu nie jest znany bez multicompany).
+- **D2C-k** Równoczesne pierwsze wczytanie tego samego nowego pliku dla dwóch rachunków: drugie dostaje `unreadable` (unikalny klucz dowodu), ponowienie się udaje. Wczytania i przebudowy jednego rachunku są szeregowane blokadą wiersza rachunku.
+- **D2C-l** Plik zapisany do archiwum, gdy wiersze się wycofały (błąd bazy), zostaje bez wiersza do ponownego wczytania; sprzątania osieroconych plików nie ma (retencja poza v1, §11).
+- **D2C-m** Kanał `ebics` jest już w liście kanałów; powiązanie pliku z kontenerem paczki (dowód podrzędny, `odbior-ebics.md` §7.1) dokłada D6-3.
+- **D2C-n** Harness uruchamia PHP w kontenerze jako użytkownik serwera WWW (znalezisko w §29.3).
+- **D2C-o** Nagłówki liczone innym `StatementFingerprint::RECIPE` blokują wczytanie i listę konfliktów (`register_rebuild_needed`) do przebudowy; przebudowa nie dzieje się sama. Powód: przebudowa przelicza cały rejestr rachunku i może zmienić konflikty, więc ma być osobną, świadomą operacją (punkt wejścia w 2E albo w poleceniu). Odrzucona alternatywa: przebudowa w trakcie wczytania.
+- **D2C-p** Wczytanie i przebudowa wywołane w otwartej transakcji odmawiają (`inside_transaction`): zagnieżdżone `rollback()` Dolibarra nie wycofałoby ich wierszy. Wywołujący (2E, D6-3) wołają poza transakcją.
+- **D2C-q** Maskowanie obejmuje IBAN pełny, bez kodu kraju (np. polski NRB) i sam BBAN oraz `Othr/Id`; bez minimalnej długości `Othr/Id` (krótki numer zniekształca identyfikator, ale go nie ujawnia). Te same reguły maskują identyfikatory ze starej tabeli importu w rekordach ciągłości (numery rachunku Dolibarra).
+- Bez punktu w `ChangeLog.md`: rejestr nie ma jeszcze punktu wejścia (ekran 2E, EBICS D6-3); po aktualizacji jedyną widoczną zmianą jest pusty katalog `bankimport/evidence` w katalogu dokumentów.
+
+### 29.7 Bramki
+
+Bramka 1 (sesja; od repozytorium na zewnątrz): brak podwójnych linii nie dotyczy (rejestr nie pisze do tabel rdzenia; inwentarz i migawki), wczytanie idempotentne i odporne na przerwanie, parser bez zmian (`LIBXML_NONET`, bez encji), zgodność rachunku, waluty i podmiotu przez `DolibarrLedger::open()` i `AccountMatch`, brak HTTP (uprawnienia i CSRF w 2E), `document.php` odmawia, SQL tylko z rzutowanymi liczbami i `escape()`, brak IBAN w tabelach i logu debug (test). Poprawione w bramce 1: osobny kod `source_unmatched` zamiast mylącego `archive_mismatch` przy przebudowie (z testem).
+
+Bramka 2 (jeden recenzent Opus, tylko odczyt, `git diff 7b43f98` z drzewem roboczym): 0 wysokich, 4 średnie.
+
+| Nr | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2C-1 | średnia | maskowanie nie łapało numeru bez kodu kraju (NRB) ani samego BBAN | poprawione z Red (dwa nowe przypadki w `StatementRegisterTest`): `mask()` z trzema formami IBAN |
+| G2C-2 | średnia | kopia DUPL z numerem 999 wczytana przed oryginałem wchodziła do łańcucha | poprawione z Red: oryginał zastępuje wartości kopii (`prefers()`, także w przebudowie), kopie poza łańcuchem (D2C-h) |
+| G2C-3 | średnia | wczytanie ignorowało `fingerprint_recipe`: po zmianie przepisu powtórzenia wyglądałyby na nowe | poprawione z Red: `register_rebuild_needed` (D2C-o) |
+| G2C-4 | średnia | wybór poprzednika ze starej tabeli nieprzetestowany (mutacje przeżywały) | poprawione: test z trzema wyciągami i nakładającym się numerem; trzy mutacje wyłapane |
+| G2C-5 | niska | wywołanie w otwartej transakcji zostawiłoby wiersze | poprawione z Red: `inside_transaction` (D2C-p) |
+| G2C-6 | niska | deskryptor ładował cały stos klas uzgadniania dla jednej stałej | poprawione: katalog wpisany literalnie, `RegisterSchemaTest` porównuje ze stałą i pilnuje braku `EvidenceRegistry` w deskryptorze |
+| G2C-7 | niska | odczyt `llx_bankimport_statement` powielony, nazwa tabeli w trzecim miejscu, własny porządek numerów | poprawione: `StoredStatements` (jeden czytnik i stała, używane przez import i rejestr), `StatementContinuity::seqOrder()` publiczna |
+| G2C-8 | niska | zapytanie ciągłości bez `ORDER BY` | poprawione |
+| G2C-9 | niska | przebudowa nazywała plik odrzucony przez plan `archive_mismatch`; dwa różne warunki „plik czytelny” | poprawione: kod planu; jeden warunek (`document !== null`, kontrakt `CamtParseResult`) |
+| G2C-10 | niska | identyfikator starej tabeli w rekordzie ciągłości niezamaskowany | poprawione z Red: `mask()` numerami rachunku Dolibarra (D2C-q) |
+| G2C-11 | niska | test 2C-1 mógł nie ćwiczyć zapisu na harnessie użytym ponownie | poprawione: treść unikalna dla przebiegu |
+| G2C-12 | niska | test „nagłówek bez numeru” nic nie dowodził | poprawione: identyfikator z IBAN; plus test `mask()` |
+| G2C-13 | niska | nieaktualne zdania w §11 i §29.3 | poprawione |
+| G2C-14 | niska | krótki `Othr/Id` zniekształca identyfikator | zostawione świadomie (D2C-q) |
+| G2C-15 | info | pozostałości `.tmp-*` po przerwanym zapisie nie są sprzątane; `LOCK_EX` zbędny | `LOCK_EX` usunięty; sprzątanie poza v1 (D2C-l) |
+| G2C-16 | info | leniwe ładowanie `DolibarrLedger` bez komentarza | poprawione: komentarz w `open()` |
+| G2C-17 | info | kilka wyciągów camt.053 z tym samym okresem (np. kilka przebiegów księgowania dziennie) staje się konfliktem | zapisane jako pytanie do N1/N-B: projekt odcisku z D6-1 (`odbior-ebics.md` §7.4); bezpieczne (nic nie nadpisane), ale głośne |
+| G2C-18 | info | literał nazwy tabeli trybu w zasiewie | poprawione: `AccountModeStore::TABLE` |
+
+Dowód Red poprawek (przed kodem): `vendor/bin/phpunit --filter 'StatementRegisterTest|RegisterSchemaTest'` Tests: 21, Errors: 1, Failures: 3 (`StatementRegister::mask()` nie istnieje; przypadki „no country” i „bban”; deskryptor); `tests/harness/run-integration.sh --filter EvidenceRegistryTest` Tests: 18, Errors: 2, Failures: 2 (`Undefined constant …REFUSED_REBUILD_NEEDED`, `…REFUSED_INSIDE_TRANSACTION`; niezamaskowany identyfikator starej tabeli; kopia w łańcuchu). Test poprzednika (G2C-4) zielony od początku, sprawdzony mutacjami. Mutacje po poprawkach: brak filtra „poniżej pierwszego”, wybór najniższego, `<=` zamiast `<`, niezamaskowany identyfikator starej tabeli — każda wyłapana, cofnięte.
+
+### 29.8 Kontrole
+
+`vendor/bin/phpunit` (PHP 8.3) 622 zielone, 9 pomijanych (schematy ISO, §26.4); `tests/harness/run-integration.sh` na świeżym harnessie (Dolibarr 24.0.4, MariaDB 11.4, PHP 8.5) 69 zielonych, deprecacje tylko znane (§23.5, §27.8); `tests/harness/upgrade.sh v0.0.18` i `upgrade.sh 7b43f98` zielone; `php -l` całego repozytorium (bez `vendor`) na `php:8.0-cli` czysto; `bash -n` skryptów harnessu czysto. Nieuruchomione: zestaw `ebics/` (bez zmian w `ebics/`; biegnie w CI), formater i analiza statyczna (brak w `composer.json`), shellcheck (niedostępny). Bez punktu w `ChangeLog.md` (rejestr bez punktu wejścia). Wersja 0.0.18 bez zmian.
+
+### 29.9 Następny krok
+
+2D (rejestr decyzji, §25.4) w nowej sesji: decyzja niesie współrzędne źródła z `llx_bankimport_stmt_source` (dowód, pozycja wyciągu, numer wpisu i szczegółu) i wersję przepisu tożsamości. D6-3 może ruszyć na `EvidenceRegistry::ingest()` z kanałem `ebics` (powiązanie z kontenerem po jego stronie, D2C-m). Punkt wejścia przebudowy (D2C-o) i ekran rejestru: 2E. Do decyzji właściciela: D2C-a…q; pytanie G2C-17 do N1.

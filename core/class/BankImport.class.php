@@ -23,6 +23,7 @@ require_once DOL_DOCUMENT_ROOT.'/compta/bank/class/account.class.php';
 require_once __DIR__ . '/ImportKey.php';
 require_once __DIR__ . '/StatementSummary.php';
 require_once __DIR__ . '/StatementContinuity.php';
+require_once __DIR__ . '/StoredStatements.php';
 require_once __DIR__ . '/FeeSplitter.php';
 require_once __DIR__ . '/EntryPlan.php';
 require_once __DIR__ . '/IbanPseudonymizer.php';
@@ -33,6 +34,7 @@ use BankImport\Reconcile\AccountModePolicy;
 use BankImport\ImportKey;
 use BankImport\StatementSummary;
 use BankImport\StatementContinuity;
+use BankImport\StoredStatements;
 use BankImport\FeeSplitter;
 use BankImport\EntryPlan;
 use BankImport\IbanPseudonymizer;
@@ -711,7 +713,7 @@ class BankImport extends CommonObject
             return;
         }
 
-        $table = MAIN_DB_PREFIX . 'bankimport_statement';
+        $table = MAIN_DB_PREFIX . StoredStatements::TABLE;
         $accountId = (int) $this->accountid;
 
         // Wrap the delete-then-insert in a transaction so the refresh is atomic:
@@ -753,34 +755,15 @@ class BankImport extends CommonObject
     }
 
     /**
-     * Read every persisted statement for the configured account, projected into
-     * the shape StatementContinuity::check() consumes. The pure checker does the
-     * per-currency grouping and sequence ordering itself, so this stays a plain
-     * unordered SELECT.
+     * Read every persisted statement for the configured account (StoredStatements),
+     * projected into the shape StatementContinuity::check() consumes; a failed read
+     * is logged there and gives no rows, as before.
      *
      * @return list<array{seq: string, currency: string, opbd: float, clbd: float, id: string}>
      */
     private function readStoredStatements()
     {
-        $rows = array();
-        $sql = "SELECT electronic_seq_nb, num_releve, currency, opbd, clbd FROM "
-            . MAIN_DB_PREFIX . "bankimport_statement"
-            . " WHERE fk_account = " . ((int) $this->accountid);
-        $resql = $this->db->query($sql);
-        if (!$resql) {
-            dol_syslog(__CLASS__ . '::readStoredStatements ' . $this->db->lasterror(), LOG_ERR);
-            return $rows;
-        }
-        while ($obj = $this->db->fetch_object($resql)) {
-            $rows[] = array(
-                'seq'      => (string) $obj->electronic_seq_nb,
-                'currency' => (string) $obj->currency,
-                'opbd'     => (float) $obj->opbd,
-                'clbd'     => (float) $obj->clbd,
-                'id'       => (string) $obj->num_releve,
-            );
-        }
-        return $rows;
+        return StoredStatements::read($this->db, (int) $this->accountid) ?? array();
     }
 
     /**

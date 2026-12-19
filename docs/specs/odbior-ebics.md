@@ -112,7 +112,7 @@ Fakt sprawdzony w źródłach biblioteki (§14 E-P1, `ebics-api/ebics-client-php
 
 ### 7.1 Rejestracja
 
-Paczka z `incoming/` staje się dowodem w rejestrze (`tryb-uzgadniaj.md` §11, `llx_bankimport_evidence`) z kanałem `ebics` i SHA-256 kontenera. Każdy plik z kontenera jest osobnym dowodem podrzędnym (komunikat camt.053) ze swoim SHA-256. Ten sam SHA-256 już zarejestrowany: brak nowych wierszy (jak `tryb-uzgadniaj.md` §5).
+Paczka z `incoming/` staje się dowodem w rejestrze (`tryb-uzgadniaj.md` §11, §29, `llx_bankimport_evidence`, `EvidenceRegistry::ingest()` z kanałem `ebics`) z SHA-256 kontenera. Każdy plik z kontenera jest osobnym dowodem podrzędnym (komunikat camt.053) ze swoim SHA-256 (2C zapisuje dowody plików camt; powiązanie z kontenerem dokłada D6-3). Ten sam SHA-256 już zarejestrowany: brak nowych wierszy (jak `tryb-uzgadniaj.md` §5).
 
 ### 7.2 Kontrola kompletności paczki
 
@@ -138,7 +138,7 @@ Paczka `parse_failed` zostaje w archiwum i w `incoming/`. Po poprawce modułu ad
 Bank może wysłać ten sam wyciąg ponownie jako dokument powtórny (oznaczenie kopii/duplikatu w komunikacie, numer wyciągu 999). Ten sam wyciąg może też przyjść raz z pliku, raz przez EBICS i raz z rekonstrukcji, za każdym razem z innymi bajtami. Dlatego tożsamość nie opiera się na SHA-256 ani na numerze wyciągu.
 
 - **Treść ekonomiczna wyciągu:** (rachunek Dolibarra, waluta, `dateFrom`, `dateTo`, saldo otwarcia, saldo zamknięcia, wielozbiór wpisów: `AcctSvcrRef`, `NtryRef`, kwota ze znakiem, uznanie/obciążenie, waluta, status, storno, data księgowania i data waluty). Skrót tej listy to odcisk wyciągu (`StatementFingerprint`, §17). Wielozbiór atrybutów zamiast `EntryIdentity`, bo tożsamość złożona zawiera numer kolejny w pliku. Wyciąg bez okresu (`FrToDt`) nie jest w konflikcie z innym przez sam okres.
-- Wyciąg o odcisku już znanym: nowy dowód jest dopinany jako dodatkowe źródło tego samego wyciągu (`llx_bankimport_entry_source`), bez nowych wpisów; oznaczenie DUPL i numer 999 są tylko zapisywane.
+- Wyciąg o odcisku już znanym: nowy dowód jest dopinany jako dodatkowe źródło tego samego wyciągu (`llx_bankimport_stmt_source`, źródło na poziomie wyciągu według W-5, `tryb-uzgadniaj.md` §25.7, §29), bez nowego nagłówka wyciągu; tabel wpisów nie ma (pozycje wylicza się z archiwum). Oznaczenie DUPL i numer 999 zostają w pliku w archiwum; nagłówek ma wartości pierwszego źródła.
 - Wyciąg o tym samym rachunku i okresie, ale innym odcisku: konflikt `statement_content_conflict`, oba dowody widoczne, nic nie jest nadpisywane, sprawa otwarta do decyzji człowieka.
 - **Ta sama pozycja z trzech kanałów:** tożsamość wpisu to istniejące `EntryIdentity::of()` (`tryb-uzgadniaj.md` §12.4), niezależne od kanału i od pliku. Test EB-14 wczytuje tę samą pozycję z pliku, z paczki EBICS i z rekonstrukcji i wymaga jednej tożsamości.
 - **Ograniczenie znane:** tożsamość wpisu bez `AcctSvcrRef` jest stabilna tylko w obrębie tego samego wyciągu (`tryb-uzgadniaj.md` §12.4, P3). Dla takich wpisów powtórzenie rozpoznaje odcisk wyciągu, a nie pojedyncza pozycja; nakładające się wyciągi o różnych okresach z wpisami bez referencji dają konflikt do decyzji, nie cichy duplikat.
@@ -282,6 +282,7 @@ Właściciel przyjął wszystkie rekomendacje z §14 oraz dwie decyzje projektow
 
 ## 16. Stan
 
+- 2026-12-19: D3 część 2 przyrost 2C zrobiony (`tryb-uzgadniaj.md` §29): rejestr dowodów `EvidenceRegistry::ingest()` z kanałem `ebics`, źródła na poziomie wyciągu (W-5; §7.4 poprawiony). D6-3 odblokowany w zakresie rejestru dowodów; powiązanie pliku z kontenerem paczki dokłada D6-3.
 - 2026-12-19: **D6-2b zaimplementowany** (tryb max, wykonawca): adapter biblioteki, strażnik odpowiedzi (podpis, jeden segment, tylko pobranie), weryfikacja kluczy banku, lista zleceń, konfiguracja JSON z kontrolami startu, profil pierwszego banku (start odrzucony do W-1), polecenie `ebics/bin/receive`; zestaw `ebics/phpunit.xml` 57 testów na PHP 8.5; bramka 1 (§20.5); bramka 2 do uruchomienia. Dalej: D6-3 po D3 cz. 2; D6-4 po W-1…W-3.
 - 2026-12-19: **D6-1 zaimplementowany** (tryb max): §17.
 - 2026-12-19: **D6-0 (próba S-1) zrobiona**: założenie §5 potwierdzone, trzy warunki dla adaptera (§19). **D6-2a (rdzeń odbiornika) zaimplementowany**, obie bramki (§18). Dalej D6-2b (adapter biblioteki, konfiguracja, CLI, klucze banku).

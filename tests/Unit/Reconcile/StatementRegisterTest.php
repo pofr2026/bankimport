@@ -107,6 +107,9 @@ final class StatementRegisterTest extends TestCase
             'compact'    => [$iban . '-2026-01'],
             'lower case' => ['S-' . strtolower($iban)],
             'spaced'     => ['S ' . trim(chunk_split($iban, 4, ' ')) . ' 01'],
+            // National forms: without the country code (e.g. a Polish NRB) and the BBAN alone.
+            'no country' => [substr($iban, 2) . '/2026/01'],
+            'bban'       => ['S-' . substr($iban, 4)],
         ];
     }
 
@@ -119,7 +122,7 @@ final class StatementRegisterTest extends TestCase
         $this->assertStringContainsString(StatementRegister::MASK, $stored);
         $this->assertLessThanOrEqual(strlen($id), strlen($stored));
         $compact = static fn(string $text): string => strtoupper(str_replace(' ', '', $text));
-        $this->assertStringNotContainsString(CamtFixtureBuilder::IBAN, $compact(json_encode($plan[0]['header'])));
+        $this->assertStringNotContainsString(substr(CamtFixtureBuilder::IBAN, 4), $compact(json_encode($plan[0]['header'])));
     }
 
     public function test_other_id_inside_the_statement_id_is_masked(): void
@@ -180,10 +183,19 @@ final class StatementRegisterTest extends TestCase
         StatementRegister::plan(self::document([self::january(['id' => str_repeat('A', StatementRegister::FIELD_LIMITS['statement_id'] + 1)])]), self::account(), []);
     }
 
-    public function test_the_header_never_carries_the_account_number(): void
+    public function test_the_plan_never_carries_the_account_number(): void
     {
-        $plan = StatementRegister::plan(self::document([self::january()]), self::account(), []);
-        $this->assertStringNotContainsString(CamtFixtureBuilder::IBAN, json_encode($plan));
-        $this->assertStringNotContainsString(CamtFixtureBuilder::IBAN, print_r($plan, true));
+        $plan = StatementRegister::plan(self::document([self::january(['id' => CamtFixtureBuilder::IBAN])]), self::account(), []);
+        $bban = substr(CamtFixtureBuilder::IBAN, 4);
+        $this->assertStringNotContainsString($bban, json_encode($plan));
+        $this->assertStringNotContainsString($bban, print_r($plan, true));
+    }
+
+    public function test_mask_hides_a_known_account_number_in_any_text(): void
+    {
+        // Used for texts written before reconcile mode (import table ids), with Dolibarr's numbers.
+        $this->assertSame('X-' . StatementRegister::MASK, StatementRegister::mask('X-' . CamtFixtureBuilder::IBAN, CamtFixtureBuilder::IBAN, null));
+        $this->assertSame(StatementRegister::MASK . '/1', StatementRegister::mask(CamtFixtureBuilder::OTHER_ID . '/1', null, CamtFixtureBuilder::OTHER_ID));
+        $this->assertSame('PLAIN', StatementRegister::mask('PLAIN', null, null));
     }
 }

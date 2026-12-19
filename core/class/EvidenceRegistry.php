@@ -13,6 +13,8 @@ require_once __DIR__ . '/Reconcile/CamtParser.php';
 require_once __DIR__ . '/Reconcile/StatementChecks.php';
 require_once __DIR__ . '/Reconcile/StatementFingerprint.php';
 require_once __DIR__ . '/Reconcile/StatementRegister.php';
+require_once __DIR__ . '/StatementContinuity.php';
+require_once __DIR__ . '/StoredStatements.php';
 
 /**
  * Archive of bank files and register of reconcile-mode statements (docs/specs/tryb-uzgadniaj.md
@@ -55,6 +57,21 @@ final class EvidenceRegistry
     public const REFUSED_NO_STATEMENT_OF_ACCOUNT = 'no_statement_of_account';
     /** ingest() and rebuild(): the archived file is missing, unreadable or does not hash to its name. */
     public const REFUSED_ARCHIVE_MISMATCH = 'archive_mismatch';
+    /**
+     * rebuild(): an archived file no longer yields a registered statement for the account (e.g. the
+     * account's IBAN in Dolibarr changed since the file was loaded).
+     */
+    public const REFUSED_SOURCE_UNMATCHED = 'source_unmatched';
+    /**
+     * ingest() and conflicts(): headers of the account were computed with another
+     * StatementFingerprint::RECIPE; rebuild() first, or repeated statements would look new.
+     */
+    public const REFUSED_REBUILD_NEEDED = 'register_rebuild_needed';
+    /**
+     * ingest() and rebuild() called inside an open transaction: Dolibarr's nested rollback would
+     * not undo their rows, so they refuse instead.
+     */
+    public const REFUSED_INSIDE_TRANSACTION = 'inside_transaction';
     /** The archive directory cannot be determined or written. */
     public const REFUSED_ARCHIVE_UNWRITABLE = 'archive_unwritable';
 
@@ -90,11 +107,13 @@ final class EvidenceRegistry
         if (!in_array($channel, self::CHANNELS, true)) {
             return self::refused(self::REFUSED_UNKNOWN_CHANNEL);
         }
-        $parsed = CamtParser::parse($content);
-        if ($parsed->document === null || $parsed->errors !== array()) {
+        if (!empty($this->db->transaction_opened)) {
+            return self::refused(self::REFUSED_INSIDE_TRANSACTION);
+        }
+        $document = CamtParser::parse($content)->document;
+        if ($document === null) {
             return self::refused(self::REFUSED_FILE_UNREADABLE);
         }
-        $document = $parsed->document;
         $account = $this->open($accountId);
         if (is_string($account)) {
             return self::refused($account);
@@ -106,12 +125,18 @@ final class EvidenceRegistry
 
         $this->db->begin();
         // One load per account at a time: classification depends on the headers already there.
-        $known = $this->lock($accountId) ? $this->knownFingerprints($accountId) : null;
+        $known = $this->lock($accountId) ? $this->knownHeaders($accountId) : null;
         if ($known === null) {
             return $this->rollback(AccountModeStore::UNREADABLE);
         }
+        if ($this->recipeOutdated($known)) {
+            return $this->rollback(self::REFUSED_REBUILD_NEEDED);
+        }
         try {
-            $plan = StatementRegister::plan($document, $account, $known);
+            $plan = StatementRegister::plan($document, $account, array_map(
+                static fn(array $header): StatementFingerprint => StatementFingerprint::restore($header['period_key'], $header['fingerprint']),
+                array_values($known)
+            ));
         } catch (\InvalidArgumentException $e) {
             if ($e->getMessage() !== StatementRegister::REFUSED_FIELD_TOO_LONG) {
                 throw $e;
@@ -145,8 +170,7 @@ final class EvidenceRegistry
         $statements = array();
         foreach ($plan as $item) {
             $new = !in_array($item['index'], $registered, true);
-            if ($new && (!$this->insertSource($accountId, $evidence, $item['index'], $item['header']['fingerprint'], $user)
-                || ($item['classification'] !== StatementFingerprint::DUPLICATE && !$this->insertHeader($accountId, $item['header'])))) {
+            if ($new && !$this->register($accountId, $evidence, $item, $known, $user)) {
                 return $this->rollback(AccountModeStore::UNREADABLE);
             }
             $statements[] = array(
@@ -174,6 +198,9 @@ final class EvidenceRegistry
      */
     public function rebuild(int $accountId): ?string
     {
+        if (!empty($this->db->transaction_opened)) {
+            return self::REFUSED_INSIDE_TRANSACTION;
+        }
         $account = $this->open($accountId);
         if (is_string($account)) {
             return $account;
@@ -194,7 +221,7 @@ final class EvidenceRegistry
         }
 
         $plans = array();
-        $inserted = array();
+        $headers = array();
         foreach ($sources as $source) {
             $evidence = (int) $source->evidence;
             if (!isset($plans[$evidence])) {
@@ -205,8 +232,7 @@ final class EvidenceRegistry
             }
             $header = $plans[$evidence][(int) $source->statement_index] ?? null;
             if ($header === null) {
-                // The archived file no longer yields this statement for the account.
-                return $this->rollback(self::REFUSED_ARCHIVE_MISMATCH)['refusal'];
+                return $this->rollback(self::REFUSED_SOURCE_UNMATCHED)['refusal'];
             }
             $fingerprint = $header['fingerprint'];
             if ($fingerprint !== (string) $source->fingerprint && !$this->db->query(
@@ -216,11 +242,14 @@ final class EvidenceRegistry
                 $this->logError('rebuild source');
                 return $this->rollback(AccountModeStore::UNREADABLE)['refusal'];
             }
-            if (!isset($inserted[$fingerprint])) {
-                if (!$this->insertHeader($accountId, $header)) {
-                    return $this->rollback(AccountModeStore::UNREADABLE)['refusal'];
-                }
-                $inserted[$fingerprint] = true;
+            $written = !isset($headers[$fingerprint])
+                ? $this->insertHeader($accountId, $header)
+                : (!StatementRegister::prefers($header, $headers[$fingerprint]) || $this->updateHeader($accountId, $header));
+            if (!$written) {
+                return $this->rollback(AccountModeStore::UNREADABLE)['refusal'];
+            }
+            if (!isset($headers[$fingerprint]) || StatementRegister::prefers($header, $headers[$fingerprint])) {
+                $headers[$fingerprint] = $header;
             }
         }
         if (!$this->db->commit()) {
@@ -244,11 +273,13 @@ final class EvidenceRegistry
         if (is_string($account)) {
             return $account;
         }
+        // A copy (CpyDplctInd) may carry a stand-in sequence number (999): only originals are links.
         $headers = $this->select(
             'SELECT statement_id, electronic_seq_nb, currency, opening_balance, closing_balance, period_key FROM '
             . MAIN_DB_PREFIX . self::HEADER_TABLE . ' WHERE fk_account = ' . $accountId
             . " AND message_type = '" . $this->db->escape(CanonicalDocument::TYPE_STATEMENT) . "'"
             . ' AND electronic_seq_nb IS NOT NULL AND opening_balance IS NOT NULL AND closing_balance IS NOT NULL'
+            . ' AND copy_duplicate IS NULL ORDER BY rowid'
         );
         $conflicting = $this->conflictingPeriods($accountId);
         if ($headers === null || $conflicting === null) {
@@ -267,10 +298,10 @@ final class EvidenceRegistry
                 'closing'  => (int) $row->closing_balance,
                 'id'       => (string) $row->statement_id,
             );
-            $seq = (int) $row->electronic_seq_nb;
+            $seq = StatementContinuity::seqOrder((string) $row->electronic_seq_nb);
             $first[(string) $row->currency] = min($first[(string) $row->currency] ?? $seq, $seq);
         }
-        $predecessors = $this->importPredecessors($accountId, $first);
+        $predecessors = $this->importPredecessors($account, $first);
         if ($predecessors === null) {
             return AccountModeStore::UNREADABLE;
         }
@@ -288,6 +319,13 @@ final class EvidenceRegistry
         $account = $this->open($accountId);
         if (is_string($account)) {
             return $account;
+        }
+        $known = $this->knownHeaders($accountId);
+        if ($known === null) {
+            return AccountModeStore::UNREADABLE;
+        }
+        if ($this->recipeOutdated($known)) {
+            return self::REFUSED_REBUILD_NEEDED;
         }
         $rows = $this->select(
             'SELECT rowid, period_key, currency, date_from, date_to FROM ' . MAIN_DB_PREFIX . self::HEADER_TABLE
@@ -312,6 +350,9 @@ final class EvidenceRegistry
      */
     private function open(int $accountId)
     {
+        // Loaded here, not at the top: DolibarrLedger needs Dolibarr's Account class, and the
+        // register's constants are read where Dolibarr is not loaded (unit tests). Every public
+        // operation starts here, so DolibarrLedger is available to the methods after it.
         require_once __DIR__ . '/DolibarrLedger.php';
         $ledger = DolibarrLedger::open($this->db, $accountId);
         return is_string($ledger) ? $ledger : $ledger->account();
@@ -323,17 +364,65 @@ final class EvidenceRegistry
         return $this->select('SELECT rowid FROM ' . MAIN_DB_PREFIX . 'bank_account WHERE rowid = ' . $accountId . ' FOR UPDATE') !== null;
     }
 
-    /** @return list<StatementFingerprint>|null fingerprints registered for the account; null on error */
-    private function knownFingerprints(int $accountId): ?array
+    /**
+     * Headers of the account, keyed by fingerprint, with what loading needs: the period key (for
+     * classification), the copy indicator (StatementRegister::prefers()) and the recipe.
+     *
+     * @return array<string, array{fingerprint: string, period_key: ?string, copy_duplicate: ?string, fingerprint_recipe: string}>|null
+     */
+    private function knownHeaders(int $accountId): ?array
     {
-        $rows = $this->select('SELECT fingerprint, period_key FROM ' . MAIN_DB_PREFIX . self::HEADER_TABLE . ' WHERE fk_account = ' . $accountId);
+        $rows = $this->select('SELECT fingerprint, period_key, copy_duplicate, fingerprint_recipe FROM ' . MAIN_DB_PREFIX . self::HEADER_TABLE
+            . ' WHERE fk_account = ' . $accountId . ' ORDER BY rowid');
         if ($rows === null) {
             return null;
         }
-        return array_map(
-            static fn($row): StatementFingerprint => StatementFingerprint::restore($row->period_key === null ? null : (string) $row->period_key, (string) $row->fingerprint),
-            $rows
-        );
+        $headers = array();
+        foreach ($rows as $row) {
+            $headers[(string) $row->fingerprint] = array(
+                'fingerprint'        => (string) $row->fingerprint,
+                'period_key'         => $row->period_key === null ? null : (string) $row->period_key,
+                'copy_duplicate'     => $row->copy_duplicate === null ? null : (string) $row->copy_duplicate,
+                'fingerprint_recipe' => (string) $row->fingerprint_recipe,
+            );
+        }
+        return $headers;
+    }
+
+    /** @param array<string, array{fingerprint_recipe: string}> $headers */
+    private function recipeOutdated(array $headers): bool
+    {
+        foreach ($headers as $header) {
+            if ($header['fingerprint_recipe'] !== StatementFingerprint::RECIPE) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Writes a statement of the file not yet registered for the account: its source, and its header
+     * when the fingerprint is new, or new values when this source is an original replacing a copy.
+     *
+     * @param array{index: int, classification: string, header: array<string, mixed>} $item
+     * @param array<string, array<string, mixed>> $known headers by fingerprint, kept up to date
+     */
+    private function register(int $accountId, int $evidence, array $item, array &$known, \User $user): bool
+    {
+        $header = $item['header'];
+        $fingerprint = $header['fingerprint'];
+        if (!$this->insertSource($accountId, $evidence, $item['index'], $fingerprint, $user)) {
+            return false;
+        }
+        if (!isset($known[$fingerprint])) {
+            $written = $this->insertHeader($accountId, $header);
+        } elseif (StatementRegister::prefers($header, $known[$fingerprint])) {
+            $written = $this->updateHeader($accountId, $header);
+        } else {
+            return true;
+        }
+        $known[$fingerprint] = $header;
+        return $written;
     }
 
     /** @return int|null|false the evidence id, null when there is none, false on error */
@@ -366,7 +455,7 @@ final class EvidenceRegistry
         }
         // Written beside the target and renamed: a reader never sees half a file.
         $temporary = $path . '.tmp-' . bin2hex(random_bytes(6));
-        if (file_put_contents($temporary, $content, LOCK_EX) !== strlen($content) || !rename($temporary, $path)) {
+        if (file_put_contents($temporary, $content) !== strlen($content) || !rename($temporary, $path)) {
             @unlink($temporary);
             return $this->archiveProblem('cannot write ' . $sha, self::REFUSED_ARCHIVE_UNWRITABLE);
         }
@@ -386,43 +475,46 @@ final class EvidenceRegistry
         if ($content === false || hash('sha256', $content) !== $sha) {
             return $this->archiveProblem('archived file missing or changed: ' . $sha);
         }
-        $parsed = CamtParser::parse($content);
-        if ($parsed->document === null) {
+        $document = CamtParser::parse($content)->document;
+        if ($document === null) {
             return $this->archiveProblem('archived file unreadable: ' . $sha);
         }
         $headers = array();
         try {
-            foreach (StatementRegister::plan($parsed->document, $account, array()) as $item) {
+            foreach (StatementRegister::plan($document, $account, array()) as $item) {
                 $headers[$item['index']] = $item['header'];
             }
         } catch (\InvalidArgumentException $e) {
-            return $this->archiveProblem('archived file refused: ' . $sha);
+            // An intact file the current plan refuses (e.g. stricter limits): not an archive fault.
+            dol_syslog(__CLASS__ . ' archived file refused by the plan: ' . $sha, LOG_ERR);
+            return $e->getMessage();
         }
         return $headers;
     }
 
     /**
-     * Per currency of the chain, the import-mode statement (llx_bankimport_statement) with the
-     * highest sequence number below the first registered one: the link across import → reconcile.
+     * Per currency of the chain, the import-mode statement (StoredStatements) with the highest
+     * sequence number below the first registered one: the link across import → reconcile. Its id
+     * was stored by import mode as the bank wrote it, so the account number is masked here too.
      *
      * @param array<string, int> $first lowest registered sequence number per currency
      * @return list<array{seq: string, currency: string, opening: int, closing: int, id: string}>|null
      */
-    private function importPredecessors(int $accountId, array $first): ?array
+    private function importPredecessors(LedgerAccount $account, array $first): ?array
     {
         if ($first === array()) {
             return array();
         }
-        $rows = $this->select('SELECT electronic_seq_nb, num_releve, currency, opbd, clbd FROM ' . MAIN_DB_PREFIX
-            . 'bankimport_statement WHERE fk_account = ' . $accountId);
+        $rows = StoredStatements::read($this->db, $account->accountId);
         if ($rows === null) {
             return null;
         }
         $best = array();
         foreach ($rows as $row) {
-            $currency = (string) $row->currency;
-            $seq = (int) $row->electronic_seq_nb;
-            if (isset($first[$currency]) && $seq < $first[$currency] && (!isset($best[$currency]) || $seq > (int) $best[$currency]->electronic_seq_nb)) {
+            $currency = $row['currency'];
+            $seq = StatementContinuity::seqOrder($row['seq']);
+            if (isset($first[$currency]) && $seq < $first[$currency]
+                && (!isset($best[$currency]) || $seq > StatementContinuity::seqOrder($best[$currency]['seq']))) {
                 $best[$currency] = $row;
             }
         }
@@ -430,14 +522,14 @@ final class EvidenceRegistry
         foreach ($best as $currency => $row) {
             try {
                 $links[] = array(
-                    'seq'      => (string) $row->electronic_seq_nb,
+                    'seq'      => $row['seq'],
                     'currency' => $currency,
-                    'opening'  => DolibarrLedger::amountToMinor($row->opbd, $currency),
-                    'closing'  => DolibarrLedger::amountToMinor($row->clbd, $currency),
-                    'id'       => (string) $row->num_releve,
+                    'opening'  => DolibarrLedger::amountToMinor($row['opbd'], $currency),
+                    'closing'  => DolibarrLedger::amountToMinor($row['clbd'], $currency),
+                    'id'       => StatementRegister::mask($row['id'], $account->iban, $account->accountNumber),
                 );
             } catch (\InvalidArgumentException $e) {
-                $this->logError('import statement ' . (string) $row->electronic_seq_nb . ' ' . $e->getMessage());
+                $this->logError('import statement ' . $row['seq'] . ' ' . $e->getMessage());
                 return null;
             }
         }
@@ -501,11 +593,7 @@ final class EvidenceRegistry
     /** @param array<string, mixed> $header StatementRegister plan header, keyed by column */
     private function insertHeader(int $accountId, array $header): bool
     {
-        $values = array();
-        foreach (StatementRegister::HEADER_COLUMNS as $column) {
-            $value = $header[$column];
-            $values[] = $value === null ? 'NULL' : (is_int($value) ? (string) $value : $this->quote((string) $value));
-        }
+        $values = array_map(fn(string $column): string => $this->value($header[$column]), StatementRegister::HEADER_COLUMNS);
         $sql = 'INSERT INTO ' . MAIN_DB_PREFIX . self::HEADER_TABLE
             . ' (entity, fk_account, ' . implode(', ', StatementRegister::HEADER_COLUMNS) . ') VALUES ('
             . $this->entity() . ', ' . $accountId . ', ' . implode(', ', $values) . ')';
@@ -514,6 +602,28 @@ final class EvidenceRegistry
             return false;
         }
         return true;
+    }
+
+    /** @param array<string, mixed> $header new values of the account's header with the same fingerprint */
+    private function updateHeader(int $accountId, array $header): bool
+    {
+        $assignments = array();
+        foreach (StatementRegister::HEADER_COLUMNS as $column) {
+            $assignments[] = $column . ' = ' . $this->value($header[$column]);
+        }
+        $sql = 'UPDATE ' . MAIN_DB_PREFIX . self::HEADER_TABLE . ' SET ' . implode(', ', $assignments)
+            . ' WHERE fk_account = ' . $accountId . ' AND fingerprint = ' . $this->quote((string) $header['fingerprint']);
+        if (!$this->db->query($sql)) {
+            $this->logError('header update');
+            return false;
+        }
+        return true;
+    }
+
+    /** @param mixed $value a header value: null, int or text */
+    private function value($value): string
+    {
+        return $value === null ? 'NULL' : (is_int($value) ? (string) $value : $this->quote((string) $value));
     }
 
     /** @return list<object>|null */
