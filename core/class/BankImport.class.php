@@ -28,8 +28,10 @@ require_once __DIR__ . '/FeeSplitter.php';
 require_once __DIR__ . '/EntryPlan.php';
 require_once __DIR__ . '/IbanPseudonymizer.php';
 require_once __DIR__ . '/AccountModeStore.php';
+require_once __DIR__ . '/CsvRow.php';
 
 use BankImport\AccountModeStore;
+use BankImport\CsvRow;
 use BankImport\Reconcile\AccountModePolicy;
 use BankImport\ImportKey;
 use BankImport\StatementSummary;
@@ -325,7 +327,7 @@ class BankImport extends CommonObject
         }
 
         $row = 0;
-        while (($data = fgetcsv($handle, 0, ";")) !== FALSE) {
+        while (($data = CsvRow::read($handle)) !== FALSE) {
             $row++;
             if ($row == 1) continue; // Skip header
 
@@ -410,7 +412,7 @@ class BankImport extends CommonObject
                 return $preview;
             }
             $row = 0;
-            while (($data = fgetcsv($handle, 0, ";")) !== FALSE) {
+            while (($data = CsvRow::read($handle)) !== FALSE) {
                 $row++;
                 if ($row == 1) continue; // header
                 $data = $this->convertEncoding($data);

@@ -2,6 +2,7 @@
 
 namespace BankImport\Tests\Unit;
 
+use BankImport\CsvRow;
 use BankImport\EntryPlan;
 use BankImport\Tests\Support\LiveCamt;
 use PHPUnit\Framework\TestCase;
@@ -21,9 +22,6 @@ class EntryPlanNoteWithoutIbanTest extends TestCase
     private const XML_SOURCES = ['note-iban/camt053_note.xml', 'remittance/camt053_refs.xml'];
     private const CSV_SOURCE = 'note-iban/statement.csv';
     private const GOLDEN = self::FIXTURES . 'note-iban/golden-plan-before-21.json';
-
-    /** Separator CSV jak w `BankImport::processFileCsv()`. */
-    private const CSV_DELIMITER = ';';
 
     /** Mapowanie kolumn jak `BankImport::$fieldMapping` (profil CSV modułu). */
     private const CSV_FIELD_MAPPING = [
@@ -74,8 +72,8 @@ class EntryPlanNoteWithoutIbanTest extends TestCase
 
         $handle = fopen(self::FIXTURES . self::CSV_SOURCE, 'r');
         self::assertNotFalse($handle);
-        fgetcsv($handle, 0, self::CSV_DELIMITER); // nagłówek, jak w imporcie
-        while (($data = fgetcsv($handle, 0, self::CSV_DELIMITER)) !== false) {
+        CsvRow::read($handle); // nagłówek, jak w imporcie
+        while (($data = CsvRow::read($handle)) !== false) {
             $map = self::CSV_FIELD_MAPPING;
             $amount = (float) str_replace(',', '.', $data[$map['amount']]);
             $dateo = self::utc(self::CSV_DATE_FORMAT, $data[$map['booking_date']]);

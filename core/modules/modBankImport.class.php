@@ -8,6 +8,18 @@ require_once __DIR__ . '/BankImportHelper.php';
 class modBankImport extends DolibarrModules
 {
     /**
+     * Module licence and "special" flag. DolibarrModules does not declare these properties, so
+     * they are declared here: PHP 8.2+ deprecates creating them dynamically. The values are still
+     * set in the constructor, unchanged.
+     *
+     * @var string
+     */
+    public $license;
+
+    /** @var int */
+    public $special;
+
+    /**
      * Constructor
      */
     function __construct($db)

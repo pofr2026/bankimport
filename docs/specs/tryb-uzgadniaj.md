@@ -1166,7 +1166,7 @@ Powód każdej porażki jest oczekiwany: dzisiejszy kod nie zna trybu rachunku i
 
 ### 23.5 Znalezisko poboczne
 
-Na PHP 8.5 (obraz Dolibarra 24.0.4) `fgetcsv()` bez argumentu `$escape` (`core/class/BankImport.class.php:281`) zgłasza deprecację (domyślna wartość się zmieni). Kod produkcyjny, ścieżka importu CSV: poza zakresem, do osobnego przyrostu (zachowanie przy ucieczce znaków nie może się zmienić po cichu).
+**Zamknięte w §34.** Na PHP 8.5 (obraz Dolibarra 24.0.4) `fgetcsv()` bez argumentu `$escape` (ścieżka importu CSV w `core/class/BankImport.class.php`) zgłaszało deprecację (domyślna wartość się zmieni). Kod produkcyjny, ścieżka importu CSV: poza zakresem, do osobnego przyrostu (zachowanie przy ucieczce znaków nie może się zmienić po cichu).
 
 ### 23.6 Kontrole
 
@@ -1597,7 +1597,7 @@ Bramka 1 kroku 4: tylko kod testowy; brak sieci i danych spoza repozytorium; dan
 | 2A-8 | `WritePathChokePointTest`: inwentarz zapytań rośnie wyłącznie o `AccountModeStore::change` (INSERT ×2, UPDATE — tabele trybu) i `new Account` tylko do odczytu w `AccountModeStore::changeRefusal`; `writePlan()` nadal jedynym miejscem `addline`/`updateImportKey`, wołanym tylko z dwóch gałęzi `processFile()`. `ImportBlockTest::test_2a8_*`: po pierwszym odczycie tabela znika, a ten sam obiekt dalej importuje do tego rachunku (brak odczytu na wpis), inny rachunek jest czytany od nowa | zielone |
 | 2A-9 | teksty w `langs/en_US` i `langs/de_DE`; `ChangeLog.md` „Niewydane” (dwa punkty: tryby; po aktualizacji wyłączyć i włączyć moduł i wybrać tryb); `INSTALL.md` krok „Modus je Bankkonto wählen” z akapitem o aktualizacji; wersja 0.0.18 bez zmian | przegląd |
 
-Kontrole końcowe: `vendor/bin/phpunit` (PHP 8.3) 541 zielonych, 9 pomijanych (schematy ISO, §26.4); `tests/harness/run-integration.sh` na świeżym harnessie (Dolibarr 24.0.4, MariaDB 11.4, PHP 8.5) 39 zielonych; `tests/harness/upgrade.sh v0.0.18` i `283c138` zielone; `php -l` całego repozytorium na `php:8.0-cli` czysto; `bash -n` skryptów harnessu czysto (shellcheck niedostępny). Deprecacje w przebiegu integracyjnym: `fgetcsv()` (§23.5) i dwie z deskryptora (niżej).
+Kontrole końcowe: `vendor/bin/phpunit` (PHP 8.3) 541 zielonych, 9 pomijanych (schematy ISO, §26.4); `tests/harness/run-integration.sh` na świeżym harnessie (Dolibarr 24.0.4, MariaDB 11.4, PHP 8.5) 39 zielonych; `tests/harness/upgrade.sh v0.0.18` i `283c138` zielone; `php -l` całego repozytorium na `php:8.0-cli` czysto; `bash -n` skryptów harnessu czysto (shellcheck niedostępny). Deprecacje w przebiegu integracyjnym: `fgetcsv()` (§23.5) i dwie z deskryptora (niżej); wszystkie usunięte w §34.
 
 ### 27.6 Decyzje sesji [do potwierdzenia]
 
@@ -1638,7 +1638,7 @@ Bramka 2 (jeden recenzent Opus, tylko odczyt, diff `283c138`..drzewo robocze): 0
 ### 27.8 Znaleziska poboczne
 
 - `activateModule()` dla modułu już aktywnego nic nie robi; ponowna aktywacja po aktualizacji plików to wyłączenie i włączenie (komunikaty, `INSTALL.md`, `ChangeLog.md`).
-- Deskryptor tworzy dynamiczne właściwości `$license` i `$special` (`modBankImport.class.php:30-31`), deprecacja na PHP 8.2+ widoczna, gdy test tworzy deskryptor; zmiana deskryptora poza zakresem, do osobnego drobnego przyrostu.
+- **Zamknięte w §34.** Deskryptor tworzył dynamiczne właściwości `$license` i `$special` (`modBankImport.class.php`), deprecacja na PHP 8.2+ widoczna, gdy test tworzy deskryptor; zmiana deskryptora poza zakresem, do osobnego drobnego przyrostu.
 - Harness: Docker Hub zwracał 429; obrazy pobrane z `mirror.gcr.io` i oznaczone nazwami z `harness.env`. Composer w tym środowisku instaluje pakiety ze źródeł (`vendor/*/.git`), a obraz Dolibarra blokuje `proc_open`, więc PHPUnit w kontenerze upada; obejście: usunąć katalogi `.git` z `vendor/`.
 
 ### 27.9 Następny krok
@@ -2314,3 +2314,48 @@ Jeden recenzent Opus, tylko odczyt, `git diff c9e43f7 HEAD` gałęzi (testy i §
 ### 33.11 Następny krok
 
 D3 część 2 w zakresie „teraz” zamknięta. Dalej: D6-3 (rejestracja paczek EBICS na `EvidenceRegistry::ingest()`, kanał `ebics`, `odbior-ebics.md` §15) w nowej sesji, poziom `deep`; E13 po potwierdzeniu K1 (odblokowuje R2-B3 (b)–(d) w §33.4); po N1: N-A…N-D. Do decyzji właściciela: D2G-a…f, P10 (definicje R2-B1…R2-B4), podbicie wersji.
+
+## 34. Przyrost porządkowy: deprecacje PHP 8.2–8.5 (2026-12-19, tryb max, `standard`)
+
+Polecenie sesji głównej: usunąć deprecacje znalezione w §23.5 i §27.8 bez zmiany zachowania, bez schematu, bez podbicia wersji i bez nowych zależności.
+
+### 34.1 Zakres i kryteria
+
+| Kryterium | Weryfikacja |
+| --- | --- |
+| DEP-1: wiersze CSV (import i podgląd) czytane z jawnym `$escape`, parsowanie identyczne jak dawne `fgetcsv($handle, 0, ';')` | `tests/Unit/CsvRowTest.php` na fikcyjnej `tests/fixtures/csv/escape.csv` (cudzysłowy podwojone, `\"` w polu, `\";` w polu, ukośnik bez cudzysłowu, pole wielowierszowe); złoty plan importu D0a (`EntryPlanNoteWithoutIbanTest`, klucz importu bajt w bajt) |
+| DEP-2: brak deprecacji `fgetcsv()` na PHP 8.4+ | `CsvRowTest` w kontenerze harnessu (PHP 8.5); porównanie dawnego i nowego wywołania na PHP 8.3, 8.4 i 8.5 |
+| DEP-3: deskryptor bez dynamicznych właściwości, wartości `license` = `'MIT'`, `special` = `0` bez zmian | `tests/Integration/DescriptorTest.php` (harness, PHP 8.5) |
+| DEP-4: inne deprecacje PHP 8.2–8.5 w kodzie modułu | pełny przebieg integracyjny z `--display-deprecations`; `php -l` z `error_reporting=-1` na PHP 8.5 każdego pliku PHP repozytorium (bez `vendor`), co ujawnia deprecacje czasu kompilacji (np. niejawne nullable z 8.4, niekanoniczne rzutowania z 8.5) |
+
+Poza zakresem: zmiana znaku ucieczki na pusty (przyszła domyślna wartość PHP) — zmieniłaby pola wierszy z `\"` i klucz importu, więc tylko decyzją właściciela.
+
+### 34.2 Zmiany i dowody
+
+- `core/class/CsvRow.php`: jedno miejsce czytania wiersza CSV wyciągu (`;`, `"`, `\\` — dawna wartość domyślna), użyte w `BankImport::processFileCsv()`, `BankImport::buildPreview()` i w teście złotego planu (usunięty powielony separator).
+- `core/modules/modBankImport.class.php`: zadeklarowane `public $license; public $special;` (bez typu; `DolibarrModules` 24.0.4 ich nie deklaruje ani nie czyta). Ryzyko: gdyby przyszły Dolibarr zadeklarował je w klasie bazowej z typem, redeklaracja bez typu byłaby błędem krytycznym — do sprawdzenia przy zmianie wersji Dolibarra.
+- `tests/Support/Deprecations.php`: pomocnik zbierający deprecacje wywołania (oba testy).
+- Oczekiwane wiersze `CsvRowTest` zapisano z dawnego wywołania na PHP 8.3. Porównanie dawnego i nowego wywołania na fiksturze: PHP 8.3.6 bez deprecacji, wynik identyczny; PHP 8.4.29 i 8.5.14: dawne zgłasza `fgetcsv(): the $escape parameter must be provided as its default value will change`, nowe nic, wynik identyczny.
+- Red: `CsvRowTest` przed implementacją — `Class "BankImport\CsvRow" not found`; `DescriptorTest` na deskryptorze z `HEAD` — `Creation of dynamic property modBankImport::$license is deprecated` i `…$special…`. Mutacje `CsvRow` na PHP 8.5: bez `$escape` — test czerwony (deprecacja); `$escape = ''` — test czerwony (wiersz 3 ma 4 pola zamiast 3).
+- Stan wyjściowy: pełny przebieg integracyjny z kodem produkcyjnym `HEAD` daje dokładnie 3 deprecacje (2× deskryptor, 1× `fgetcsv`); po zmianie 0. Skan `php -l` na PHP 8.5: 0 zgłoszeń, więc DEP-4 nie wymagał dalszych zmian (`setAccessible()` jest tylko w `docs/spikes/`, poza modułem).
+- `tests/Integration/UpgradeTest.php`: usunięta bezwarunkowa asercja, że starsze drzewo nie ma prawa `ebics_fetch` — fałszywa przy aktualizacji z drzewa po D6-3 (`upgrade.sh 644bd5d` był czerwony z tego powodu, nie z powodu zmiany). Pokrycie zostaje: prawa przed ponowną aktywacją równe prawom starszego drzewa, po niej z `ebics_fetch`.
+
+### 34.3 Kontrole
+
+`vendor/bin/phpunit` (PHP 8.3) 749 zielonych, 9 pomijanych; `tests/harness/run-integration.sh` na świeżym harnessie (Dolibarr 24.0.4, MariaDB 11.4, PHP 8.5) 124 zielone (123 + 1), **0 deprecacji**; `upgrade.sh` z `v0.0.18` (52 asercje), `431b9c1` i `644bd5d` (po 46) zielone; `php -l` na `php:8.0-cli` czysto (bez `ebics/`, jak CI). Nieuruchomione: zestaw `ebics/` lokalnie (bez zmian; CI), PostgreSQL, formater i analiza statyczna (brak). Bez punktu w `ChangeLog.md` (nic widocznego dla użytkownika), wersja 0.0.18 bez zmian.
+
+### 34.4 Bramki
+
+Bramka 1 (w sesji): parsowanie i klucz importu bez zmian (DEP-1, złoty plan), ścieżka zapisu, schemat i uprawnienia nietknięte. Bramka 2 (jeden recenzent Opus, tylko odczyt): 0 wysokich, 2 średnie, 3 niskie, 4 informacyjne.
+
+| Id | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2DEP-1 | średnie | testy odsyłały do nieistniejącego §34 | ta sekcja |
+| G2DEP-2 | średnie | §23.5, §27.5, §27.8 i dokument stanu opisywały znaleziska jako otwarte, ze złymi numerami wierszy | oznaczone jako zamknięte z odsyłaczem do §34 |
+| G2DEP-3 | niskie | `set_error_handler` przed `fopen` poza `try/finally` | poprawione (pomocnik `Deprecations::during()`) |
+| G2DEP-4 | niskie | powielony handler deprecacji w dwóch testach | pomocnik `tests/Support/Deprecations.php` |
+| G2DEP-5 | niskie | asercja „bez deprecacji” nic nie dowodzi na PHP < 8.4 (CI) | opisane w teście i w §34.1 (DEP-2 dowodzi harness) |
+| G2DEP-6 | info | ryzyko typowanej deklaracji w przyszłej klasie bazowej | opisane w §34.2 |
+| G2DEP-7 | info | wartości w asercjach `DescriptorTest` powtarzają deskryptor | zamierzone (oczekiwanie testu) |
+| G2DEP-8 | info | stałe `CsvRow` publiczne bez użycia zewnętrznego | zmienione na prywatne |
+| G2DEP-9 | info | komentarz `UpgradeTest` nadal prawdziwy | bez zmian |
