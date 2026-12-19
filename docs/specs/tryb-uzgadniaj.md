@@ -2359,3 +2359,50 @@ Bramka 1 (w sesji): parsowanie i klucz importu bez zmian (DEP-1, złoty plan), �
 | G2DEP-7 | info | wartości w asercjach `DescriptorTest` powtarzają deskryptor | zamierzone (oczekiwanie testu) |
 | G2DEP-8 | info | stałe `CsvRow` publiczne bez użycia zewnętrznego | zmienione na prywatne |
 | G2DEP-9 | info | komentarz `UpgradeTest` nadal prawdziwy | bez zmian |
+
+## 35. Przyrost H2-W1: rachunek kontrahenta i kod operacji w pamięci, fasada odczytu (2026-12-19, tryb max, `deep`)
+
+**Status: w toku.** Polecenie sesji głównej; podstawa: decyzja właściciela 2026-12-19 (zatwierdzenie specyfikacji EntryReview H2, decyzja **W1** z doprecyzowaniem **W2**, zapisana w `AGENTS.md` „Decyzje właściciela”, `e43302b`): „osobny przyrost BankImport: parser czyta `RltdPties/{Dbtr|Cdtr}Acct/Id` (IBAN i `Othr/Id`) oraz `BkTxCd` (W2: `Domn/Cd`, `Fmly/Cd`, `SubFmlyCd` oraz `Prtry`) do modelu **tylko w pamięci** — poza `toArray()`, tożsamościami, odciskami, skrótami treści, tabelami i logami (jak W-7) — a moduł udostępnia fasadę tylko do odczytu z numerem wersji kontraktu (np. `BankImport\Api\ReconcileReadApi`) z kontrolą prawa `reconcile`; K1 §4a dostaje te pola w kolumnie B → P”. Specyfikacja EntryReview H2 (§4.1) nie była dostępna w tej sesji (dołączenie repozytorium odrzucone); projekt wynika z treści decyzji. Bez schematu, bez podbicia wersji (0.0.18), bez nowych zależności. Gałąź `claude/h2-w1`.
+
+Przypadek użycia: moduł przeglądu zapisów (EntryReview, „podpowiedzi bankowe”), a ogólnie każdy inny moduł z tej samej instancji, czyta dla rachunku w trybie `reconcile` pozycje banku z wyciągów z archiwum (kwota, data, kontrahent, rachunek kontrahenta, tytuł, kod operacji) razem z liniami Dolibarra, z którymi tworzą parę, żeby podpowiedzieć człowiekowi kontrahenta albo konto. BankImport nic przy tym nie zapisuje i niczego nie utrwala.
+
+### 35.1 Projekt
+
+- **Model (czysty, tylko w pamięci).** Nowe obiekty wartości w `core/class/Reconcile/`:
+  - `CounterpartyAccount` (`iban` albo `otherId`): `fromFile(?iban, ?otherId)` zwraca `null`, gdy nic nie zostaje. IBAN w postaci kanonicznej (`IbanPseudonymizer::canonicalize()`: wielkie litery, bez spacji) i tylko gdy pasuje do wzorca ISO `IBAN2007Identifier` (`[A-Z]{2}[0-9]{2}[A-Z0-9]{1,30}`); `Othr/Id` przycięty i tylko do 34 znaków (`Max34Text`). Niepoprawna wartość jest pomijana, nie jest błędem pliku (pole opisowe). Zrzut obiektu (`__debugInfo`) bez numeru; `json_encode` obiektu daje `{}`.
+  - `BankTransactionCode` (`domain`, `family`, `subFamily`, `proprietary`, `proprietaryIssuer`): `fromFile()` zwraca `null`, gdy wszystkie pola puste. Pola rodzinne do 4 znaków (`Max4Text`), `Prtry/Cd` i `Prtry/Issr` do 35 (`Max35Text`); dłuższe pole jest pomijane. Bez kontroli struktury (np. `Fmly` bez `Domn` zostaje).
+  - `CanonicalDetail::$counterpartyAccount` (z `RltdPties/DbtrAcct` dla uznania, `CdtrAcct` dla obciążenia; kierunek z `CdtDbtInd` szczegółu, inaczej wpisu, jak nazwa kontrahenta) i `CanonicalDetail::$bankTransactionCode` (`TxDtls/BkTxCd`); `CanonicalEntry::$bankTransactionCode` (`Ntry/BkTxCd`). Wszystkie poza `toArray()` i `__debugInfo()`, więc tożsamości (`EntryIdentity`), odcisk wyciągu (`StatementFingerprint`), skrót treści szczegółu (`BankPositions::detailHash()`), skrót wyciągu w silniku (`CanonicalHash`), dopinanie camt.054 i wynik `ReconcileOutcome::toArray()` się nie zmieniają.
+  - Odczyt rachunku kontrahenta: jedyna implementacja to `EntryText::ofDetail()` (zwraca dodatkowo `otherId`; import czyta z niej tylko dotychczasowe pola, więc plan importu bez zmian). Odczyt `BkTxCd`: tylko `CamtParser` (ścieżka importu go nie czyta).
+- **Pozycje banku.** `BankPositions` trzyma dla każdej pozycji fakty tylko w pamięci (`facts()`): nazwa i tytuł (dotychczasowy `description()`), rachunek kontrahenta i kod operacji. Wpis: rachunek wspólny wszystkich szczegółów, które go podają (`CounterpartyAccount::common()`: dokładnie jeden różny; różne rachunki w paczce albo brak = `null`), kod wpisu. Szczegół paczki: własny rachunek, własny kod, a gdy go brak — kod wpisu.
+- **Kontrakt (czysty).** `Reconcile\ReadContract::VERSION = 1` i `ReadContract::of(ReconcileOutcome)`: `{contractVersion, refusal, positions}`; pozycja: `bankIdentity`, `level` (`entry`|`detail`), `amountMinor`, `currency`, `bookingDate`, `counterpartyName`, `remittanceText`, `counterpartyAccount` (`{iban, otherId}` albo `null`), `bankTransactionCode` (`{domain, family, subFamily, proprietary, proprietaryIssuer}` albo `null`), `ledgerLineIds` (linie pary), `pairState` (`proposed`|`confirmed` albo `null`). Kolejność pozycji jak w przeliczeniu (plik, wyciąg, wpis, szczegół). Zgodne zmiany (nowe pole) nie podnoszą wersji; usunięcie lub zmiana znaczenia pola podnosi.
+- **Fasada (klej).** `BankImport\Api\ReconcileReadApi` (`core/class/Api/ReconcileReadApi.php`): `CONTRACT_VERSION = ReadContract::VERSION`; `__construct($db, User $user)`; `positions(int $accountId, ?array $evidenceIds = null): array`. Kolejno: prawo `bankimport`/`reconcile` użytkownika (brak = odmowa `no_right`, nic nie czytane), rachunek bieżącego podmiotu w trybie `reconcile` i zakres przez istniejący klej (`EvidenceRegistry::loaded()` dla domyślnego zakresu „wszystkie dowody rachunku”, jak D2E-c; `DecisionRegister::result()` z obowiązującymi decyzjami), wynik przez `ReadContract::of()`. Odmowy kleju (`account_unavailable`, `not_reconcile_mode`, `unknown_evidence`, `register_rebuild_needed`, odmowy przeliczenia) przechodzą jako `refusal` bez pozycji. Bez zapisu, bez SQL w fasadzie, bez logowania treści.
+- **Ekran i logi bez zmian:** `reconcile.php` nie pokazuje rachunku kontrahenta ani kodu operacji (2E-8 obowiązuje).
+
+### 35.2 Kryteria akceptacji
+
+| Id | Kryterium | Weryfikacja |
+| --- | --- | --- |
+| H2W1-1 | Rachunek kontrahenta według kierunku: uznanie `DbtrAcct`, obciążenie `CdtrAcct`, kierunek szczegółu ma pierwszeństwo przed kierunkiem wpisu; `Othr/Id` zamiast IBAN; IBAN ze spacjami i małymi literami w postaci kanonicznej; niepoprawny IBAN, `Othr/Id` ponad 34 znaki, brak `RltdPties`, `RltdPties` bez rachunku: `null` bez błędu pliku | J |
+| H2W1-2 | `BkTxCd` wpisu i szczegółu: `Domn/Cd`, `Fmly/Cd`, `SubFmlyCd`, `Prtry/Cd`, `Prtry/Issr`; tylko `Domn`, tylko `Prtry`, oba; brak bloku: `null`; pole ponad długość ISO pominięte; te same wartości w wersji .04 i .08 | J |
+| H2W1-3 | Prywatność modelu: nowe pola poza `toArray()`, `json_encode` (także samych obiektów wartości), `print_r`/`var_dump` wpisu, szczegółu, wyciągu, dokumentu i `CamtParseResult` | J |
+| H2W1-4 | Tożsamości, odcisk wyciągu, skróty szczegółów, `CanonicalHash` wyciągu i `ReconcileOutcome::toArray()` identyczne dla plików różniących się tylko rachunkiem kontrahenta i `BkTxCd` | J |
+| H2W1-5 | Pozycje: wpis z jednym szczegółem niesie jego rachunek; paczka z różnymi rachunkami — wpis `null`, szczegóły własne; paczka z jednym rachunkiem — wpis ten rachunek; kod szczegółu z wpisu, gdy szczegół go nie ma; szczegóły dopięte z camt.054 niosą rachunek i kod z awiza | J |
+| H2W1-6 | Kontrakt: `contractVersion` = 1; pola pozycji jak w §35.1; linie i stan pary z wyniku silnika; odmowa przeliczenia = `refusal` i pusta lista | J |
+| H2W1-7 | Plan importu bez zmian na wszystkich fiksturach XML (`EntryTextImportInvarianceTest`, wzorzec z `9f80c3f`) | J |
+| H2W1-8 | Fasada na harnessie: użytkownik bez prawa `reconcile` — `no_right`, bez pozycji; rachunek nie w trybie `reconcile` — odmowa; z prawem — pozycje z rachunkiem kontrahenta, kodem operacji i linią pary (także pary potwierdzonej decyzją); `FinancialSnapshot` i tabele modułu bez zmian po wywołaniu | I |
+| H2W1-9 | Tabele i logi: po wczytaniu pliku, widoku ekranu, decyzji i wywołaniu fasady żadna tabela modułu, notatka linii, log debug żądań WWW ani log debug procesu z fasadą nie zawiera rachunku kontrahenta (IBAN, `Othr/Id`) ani kodu `Prtry` z pliku | I, E |
+| H2W1-10 | Fasada bez zapisu i bez SQL: `WritePathChokePointTest` obejmuje nowy plik | K |
+
+Przypadki brzegowe objęte kryteriami: brak pól (H2W1-1, -2), `Othr/Id` (H2W1-1), paczki ze szczegółami i dopięcie camt.054 (H2W1-5), wiele `RltdPties` w paczce (H2W1-5) i oba rachunki w jednym `RltdPties` (H2W1-1: wybór według kierunku).
+
+Poza zakresem: wyświetlanie nowych pól na ekranie, utrwalanie ich, REST API Dolibarra (fasada jest klasą PHP dla modułów tej samej instancji), mapowanie kodów operacji na konta (należy do konsumenta).
+
+### 35.3 Decyzje sesji [do potwierdzenia]
+
+- **DH2-a** Fasada zwraca też nazwę kontrahenta i tytuł płatności (już w modelu od W-7), bo podpowiedź bez nich jest nieczytelna dla człowieka. Odrzucona alternatywa: tylko pola W1/W2 (konsument musiałby czytać plik sam).
+- **DH2-b** Rachunek wpisu z kilkoma szczegółami tylko wtedy, gdy wszystkie podające rachunek szczegóły mają ten sam; inaczej `null`. Odrzucona alternatywa: pierwszy niepusty jak nazwa w `EntryText::combine()` (podpowiedź z rachunku jednego płatnika dla całej paczki byłaby błędna).
+- **DH2-c** Kod operacji szczegółu bez własnego `BkTxCd` dziedziczy kod wpisu (ISO: kod szczegółu podaje się, gdy różni się od wpisu). Odrzucona alternatywa: `null`.
+- **DH2-d** Wartości niezgodne z typem ISO (wzorzec IBAN, długości `Max34Text`, `Max4Text`, `Max35Text`) są pomijane bez błędu pliku. Odrzucona alternatywa: błąd parsera (odrzuciłby cały wyciąg z powodu pola opisowego).
+- **DH2-e** Domyślny zakres fasady to wszystkie dowody rachunku (jak D2E-c); konsument może go zawęzić listą identyfikatorów dowodów. Odrzucona alternatywa: osobna metoda „dla linii” (konsument filtruje po `ledgerLineIds`).
+- **DH2-f** Fasada zwraca pozycje także bez pary (`ledgerLineIds` puste), np. braki w Dolibarrze, bo podpowiedź przy tworzeniu brakującej linii ma tę samą wartość. Odrzucona alternatywa: tylko pozycje w parach.
+- **DH2-g** `Prtry/Issr` czytany razem z `Prtry/Cd` (kod własny bez wystawcy bywa niejednoznaczny); W2 wymienia `Prtry` jako całość.
