@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fikcyjny camt.053 do testu wydzielenia odczytu tekstu wpisu (W-7, §31): warianty nazwy,
+     tytułu, IBAN i BIC kontrahenta, które czyta EntryPlan::planXmlEntry(). IBAN-y fikcyjne
+     (numer rozliczeniowy 99999), nazwy i kwoty zmyślone. Nie jest to fikstura sald. -->
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08">
+  <BkToCstmrStmt>
+    <GrpHdr><MsgId>MSG-FIKCYJNY-TEXT</MsgId><CreDtTm>2026-05-01T06:00:00</CreDtTm></GrpHdr>
+    <Stmt>
+      <Id>STMT-TEXT-2026-04</Id>
+      <Acct><Id><IBAN>CH4299999000000000001</IBAN></Id><Ccy>CHF</Ccy></Acct>
+      <Ntry>
+        <Amt Ccy="CHF">300.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-04-01</Dt></BookgDt><ValDt><Dt>2026-04-01</Dt></ValDt>
+        <AcctSvcrRef>TEXT-0001</AcctSvcrRef>
+        <NtryDtls>
+          <TxDtls>
+            <Amt Ccy="CHF">100.00</Amt><CdtDbtInd>CRDT</CdtDbtInd>
+            <RltdPties><InitgPty><Pty><Nm>Fikcja Auftraggeber AG</Nm></Pty></InitgPty></RltdPties>
+            <RltdAgts><DbtrAgt><FinInstnId><BIC>FIKCCHZZ</BIC></FinInstnId></DbtrAgt></RltdAgts>
+            <AddtlTxInf>Sammelauftrag Teil 1</AddtlTxInf>
+          </TxDtls>
+          <TxDtls>
+            <Amt Ccy="CHF">200.00</Amt><CdtDbtInd>CRDT</CdtDbtInd>
+            <RltdPties><Dbtr><Nm>Fikcja Zweiter GmbH</Nm></Dbtr><DbtrAcct><Id><IBAN>CH1599999000000000002</IBAN></Id></DbtrAcct></RltdPties>
+            <RltdAgts><DbtrAgt><FinInstnId><BICFI>FIKDCHZZXXX</BICFI></FinInstnId></DbtrAgt></RltdAgts>
+            <RmtInf><Ustrd>Rechnung FA-0201</Ustrd></RmtInf>
+          </TxDtls>
+        </NtryDtls>
+        <NtryDtls>
+          <TxDtls>
+            <Amt Ccy="CHF">0.00</Amt><CdtDbtInd>CRDT</CdtDbtInd>
+            <RltdPties><Dbtr><Nm>Fikcja Zweiter Block</Nm></Dbtr></RltdPties>
+            <RmtInf><Ustrd>Nur im zweiten Block</Ustrd></RmtInf>
+          </TxDtls>
+        </NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="CHF">12.40</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-04-02</Dt></BookgDt><ValDt><Dt>2026-04-02</Dt></ValDt>
+        <AcctSvcrRef>TEXT-0002</AcctSvcrRef>
+        <AddtlNtryInf>Kontoführungsgebühr April</AddtlNtryInf>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="CHF">75.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-04-03</Dt></BookgDt><ValDt><Dt>2026-04-03</Dt></ValDt>
+        <AcctSvcrRef>TEXT-0003</AcctSvcrRef>
+        <AddtlNtryInf>Lastschrift ohne Verwendungszweck</AddtlNtryInf>
+        <NtryDtls><TxDtls>
+          <Amt Ccy="CHF">75.00</Amt><CdtDbtInd>DBIT</CdtDbtInd>
+          <RltdPties>
+            <Dbtr><Nm>Fikcja Eigene Firma</Nm></Dbtr><DbtrAcct><Id><IBAN>CH4299999000000000001</IBAN></Id></DbtrAcct>
+            <Cdtr><Nm>Fikcja Versicherung AG</Nm></Cdtr><CdtrAcct><Id><IBAN>CH8399999000000000003</IBAN></Id></CdtrAcct>
+          </RltdPties>
+          <RltdAgts><CdtrAgt><FinInstnId><BICFI>FIKECHZZXXX</BICFI></FinInstnId></CdtrAgt></RltdAgts>
+        </TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="CHF">5.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-04-04</Dt></BookgDt><ValDt><Dt>2026-04-04</Dt></ValDt>
+        <AcctSvcrRef>TEXT-0004</AcctSvcrRef>
+        <NtryDtls><TxDtls>
+          <Amt Ccy="CHF">5.00</Amt><CdtDbtInd>CRDT</CdtDbtInd>
+          <RltdPties><Dbtr><Nm>  Fikcja Leerzeichen  </Nm></Dbtr></RltdPties>
+          <RmtInf><Ustrd>Ein sehr langer Verwendungszweck, der die Grenze von zweihundertfünfundfünfzig Zeichen überschreitet, damit die Kürzung des Plans geprüft wird; Ein sehr langer Verwendungszweck, der die Grenze von zweihundertfünfundfünfzig Zeichen überschreitet, damit die Kürzung geprüft wird.</Ustrd></RmtInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+    </Stmt>
+  </BkToCstmrStmt>
+</Document>

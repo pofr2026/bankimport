@@ -16,8 +16,8 @@ class ReconcilePurityContractTest extends TestCase
 {
     private const DIRECTORY = __DIR__ . '/../../../core/class/Reconcile';
 
-    /** Pliki spoza katalogu, które tryb wykonuje (§12.5: odczyt referencji strukturalnej). */
-    private const DEPENDENCIES = [__DIR__ . '/../../../core/class/RemittanceRef.php'];
+    /** Pliki spoza katalogu, które tryb wykonuje (§12.5: odczyt referencji strukturalnej; W-7: tekst wpisu). */
+    private const DEPENDENCIES = [__DIR__ . '/../../../core/class/RemittanceRef.php', __DIR__ . '/../../../core/class/EntryText.php'];
 
     /** Nazwa reguły → wzorzec zakazany w kodzie (bez komentarzy). */
     private const FORBIDDEN = [

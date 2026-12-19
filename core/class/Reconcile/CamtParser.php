@@ -2,8 +2,10 @@
 
 namespace BankImport\Reconcile;
 
+use BankImport\EntryText;
 use BankImport\RemittanceRef;
 
+require_once __DIR__ . '/../EntryText.php';
 require_once __DIR__ . '/../RemittanceRef.php';
 require_once __DIR__ . '/Money.php';
 require_once __DIR__ . '/CalendarDate.php';
@@ -373,7 +375,9 @@ final class CamtParser
             $bookingDate,
             $valueDate,
             $batchCount,
-            $details
+            $details,
+            // Tylko w pamięci, do opisu pozycji (W-7); poza toArray().
+            (string) $this->text($entry, 'AddtlNtryInf')
         );
     }
 
@@ -415,6 +419,9 @@ final class CamtParser
 
         // Referencja strukturalna i znacznik Swico: jedyna implementacja to RemittanceRef (§12.5).
         $keys = RemittanceRef::parseTxDtls($simpleDetail);
+        // Nazwa i tytuł kontrahenta: jedyna implementacja to EntryText (W-7); IBAN i BIC kontrahenta
+        // nie wchodzą do modelu, nazwa i tytuł tylko w pamięci (poza toArray()).
+        $text = EntryText::ofDetail($simpleDetail, (string) $creditDebit);
 
         return new CanonicalDetail(
             $index,
@@ -426,7 +433,9 @@ final class CamtParser
             $this->text($detail, 'Refs', 'UETR'),
             $keys['structured_ref'],
             $keys['structured_ref_type'],
-            $keys['invoice_ref_token']
+            $keys['invoice_ref_token'],
+            $text['name'],
+            $text['text']
         );
     }
 

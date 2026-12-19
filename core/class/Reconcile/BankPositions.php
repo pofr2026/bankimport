@@ -2,6 +2,9 @@
 
 namespace BankImport\Reconcile;
 
+use BankImport\EntryText;
+
+require_once __DIR__ . '/../EntryText.php';
 require_once __DIR__ . '/CanonicalHash.php';
 require_once __DIR__ . '/CanonicalStatement.php';
 require_once __DIR__ . '/EntryIdentity.php';
@@ -31,6 +34,8 @@ final class BankPositions
     private array $byIdentity = [];
     /** @var array<string, string> klucz współrzędnych → tożsamość */
     private array $byCoordinates = [];
+    /** @var array<string, array{name: string, text: string}> tożsamość → opis (tylko w pamięci, W-7) */
+    private array $descriptions = [];
 
     private function __construct()
     {
@@ -77,6 +82,18 @@ final class BankPositions
     public function find(string $identity): ?array
     {
         return $this->byIdentity[$identity] ?? null;
+    }
+
+    /**
+     * Opis pozycji do ekranu wyniku (W-7, §31): nazwa kontrahenta i tytuł płatności z pliku, tylko
+     * w pamięci. Wpis: sklejenie jego szczegółów (EntryText::combine(), jak etykieta importu; bez
+     * tytułu szczegółów `AddtlNtryInf`); szczegół: własny. Null dla tożsamości spoza przeliczenia.
+     *
+     * @return array{name: string, text: string}|null
+     */
+    public function description(string $identity): ?array
+    {
+        return $this->descriptions[$identity] ?? null;
     }
 
     /** Pozycja pod współrzędnymi; null, gdy plik albo pozycja nie należy do przeliczenia. */
@@ -138,6 +155,15 @@ final class BankPositions
         $this->byCoordinates[self::key($source['file'], $source['statementIndex'], $entry->entryIndex, $detailIndex)] = $identity;
         if (isset($this->byIdentity[$identity])) {
             return;
+        }
+        if ($detail === null) {
+            $text = EntryText::combine(array_map(
+                static fn(CanonicalDetail $d): array => ['text' => $d->remittanceText, 'name' => $d->counterpartyName],
+                $entry->details
+            ), $entry->additionalInfo);
+            $this->descriptions[$identity] = ['name' => $text['owner'], 'text' => $text['label']];
+        } else {
+            $this->descriptions[$identity] = ['name' => $detail->counterpartyName, 'text' => $detail->remittanceText];
         }
         $this->byIdentity[$identity] = [
             'identity'       => $identity,

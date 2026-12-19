@@ -3,6 +3,7 @@
 namespace BankImport;
 
 require_once __DIR__ . '/FeeSplitter.php';
+require_once __DIR__ . '/EntryText.php';
 require_once __DIR__ . '/ImportKey.php';
 require_once __DIR__ . '/RemittanceRef.php';
 
@@ -67,57 +68,19 @@ class EntryPlan
 
         $transactionId = trim((string) $ntry->AcctSvcrRef);
 
-        $label = '';
-        $owner_other = '';
-        $iban_other = '';
-        $bank_other = '';
-
+        // Counterparty name, remittance text, IBAN and BIC: one reader shared with the reconcile
+        // parser (EntryText, W-7). Only the first NtryDtls block, as before.
+        $details = array();
         if (isset($ntry->NtryDtls->TxDtls)) {
-            // CRDT (incoming) -> the counterparty is the debtor; DBIT (outgoing) -> the creditor.
-            if ($cdtDbt === 'CRDT') {
-                $partyTag = 'Dbtr';
-                $acctTag  = 'DbtrAcct';
-                $agtTag   = 'DbtrAgt';
-            } else {
-                $partyTag = 'Cdtr';
-                $acctTag  = 'CdtrAcct';
-                $agtTag   = 'CdtrAgt';
-            }
-
             foreach ($ntry->NtryDtls->TxDtls as $tx) {
-                $piece = self::xmlText($tx, ['RmtInf', 'Ustrd']);
-                if ($piece === '') {
-                    $piece = self::xmlText($tx, ['AddtlTxInf']);
-                }
-                if ($piece !== '') {
-                    $label = ($label === '') ? $piece : ($label . ' | ' . $piece);
-                }
-
-                $candName = self::xmlText($tx, ['RltdPties', $partyTag, 'Nm']);
-                if ($candName === '') {
-                    $candName = self::xmlText($tx, ['RltdPties', 'InitgPty', 'Pty', 'Nm']);
-                }
-                if ($candName !== '' && $owner_other === '') {
-                    $owner_other = $candName;
-                }
-
-                $candIban = self::xmlText($tx, ['RltdPties', $acctTag, 'Id', 'IBAN']);
-                if ($candIban !== '' && $iban_other === '') {
-                    $iban_other = $candIban;
-                }
-
-                $candBic = self::xmlText($tx, ['RltdAgts', $agtTag, 'FinInstnId', 'BICFI']);
-                if ($candBic === '') {
-                    $candBic = self::xmlText($tx, ['RltdAgts', $agtTag, 'FinInstnId', 'BIC']);
-                }
-                if ($candBic !== '' && $bank_other === '') {
-                    $bank_other = $candBic;
-                }
+                $details[] = EntryText::ofDetail($tx, $cdtDbt);
             }
         }
-        if ($label === '') {
-            $label = trim((string) $ntry->AddtlNtryInf);
-        }
+        $text = EntryText::combine($details, (string) $ntry->AddtlNtryInf);
+        $label = $text['label'];
+        $owner_other = $text['owner'];
+        $iban_other = $text['iban'];
+        $bank_other = $text['bic'];
 
         $label = self::limitString($label);
         $owner_other = self::limitString($owner_other);
@@ -288,25 +251,6 @@ class EntryPlan
         }
 
         return $note;
-    }
-
-    /**
-     * Safely walk a SimpleXML path, returning the trimmed text or '' if any step is missing.
-     * Moved verbatim from BankImport::xmlText() (it was already pure). Use only for OPTIONAL
-     * CAMT.053 branches; mandatory ones are read directly so a missing one surfaces as an error.
-     *
-     * @param \SimpleXMLElement|null $node
-     * @param string[]               $path
-     */
-    private static function xmlText($node, array $path): string
-    {
-        foreach ($path as $key) {
-            if (!($node instanceof \SimpleXMLElement) || !isset($node->{$key})) {
-                return '';
-            }
-            $node = $node->{$key};
-        }
-        return trim((string) $node);
     }
 
     /**

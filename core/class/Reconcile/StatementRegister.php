@@ -8,8 +8,10 @@ require_once __DIR__ . '/LedgerAccount.php';
 require_once __DIR__ . '/StatementChecks.php';
 require_once __DIR__ . '/StatementFingerprint.php';
 require_once __DIR__ . '/StrongIds.php';
+require_once __DIR__ . '/../EntryText.php';
 require_once __DIR__ . '/../IbanPseudonymizer.php';
 
+use BankImport\EntryText;
 use BankImport\IbanPseudonymizer;
 
 /**
@@ -35,7 +37,7 @@ use BankImport\IbanPseudonymizer;
 final class StatementRegister
 {
     /** Zastępuje numer rachunku w identyfikatorze wyciągu; jeden znak, więc tekst się nie wydłuża. */
-    public const MASK = '*';
+    public const MASK = EntryText::MASK;
 
     /** IBAN (ISO 13616): dwie litery kraju, potem dwie cyfry kontrolne, potem BBAN. */
     private const IBAN_COUNTRY_LENGTH = 2;

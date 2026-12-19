@@ -1,0 +1,3610 @@
+[
+    {
+        "source": "entry-text/camt053_texts.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "TEXT-0001",
+            "owner_other": "Fikcja Auftraggeber AG",
+            "bank_other": "FIKCCHZZ",
+            "note": "AcctSvcrRef=TEXT-0001",
+            "label": "Sammelauftrag Teil 1 | Rechnung FA-0201",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 300.0,
+                    "label": "Sammelauftrag Teil 1 | Rechnung FA-0201",
+                    "import_key": "7df6eb4621e475",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": "CH1599999000000000002"
+            }
+        }
+    },
+    {
+        "source": "entry-text/camt053_texts.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "TEXT-0001",
+            "owner_other": "Fikcja Auftraggeber AG",
+            "bank_other": "FIKCCHZZ",
+            "note": "AcctSvcrRef=TEXT-0001",
+            "label": "Sammelauftrag Teil 1 | Rechnung FA-0201",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 300.0,
+                    "label": "Sammelauftrag Teil 1 | Rechnung FA-0201",
+                    "import_key": "7df6eb4621e475",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": "CH1599999000000000002"
+            }
+        }
+    },
+    {
+        "source": "entry-text/camt053_texts.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "TEXT-0002",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=TEXT-0002",
+            "label": "Kontoführungsgebühr April",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -12.4,
+                    "label": "Kontoführungsgebühr April",
+                    "import_key": "eadf14e48f4e15",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "entry-text/camt053_texts.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "TEXT-0002",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=TEXT-0002",
+            "label": "Kontoführungsgebühr April",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -12.4,
+                    "label": "Kontoführungsgebühr April",
+                    "import_key": "eadf14e48f4e15",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "entry-text/camt053_texts.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "TEXT-0003",
+            "owner_other": "Fikcja Versicherung AG",
+            "bank_other": "FIKECHZZXXX",
+            "note": "AcctSvcrRef=TEXT-0003",
+            "label": "Lastschrift ohne Verwendungszweck",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -75.0,
+                    "label": "Lastschrift ohne Verwendungszweck",
+                    "import_key": "f35d0a8bb9462a",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": "CH8399999000000000003"
+            }
+        }
+    },
+    {
+        "source": "entry-text/camt053_texts.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "TEXT-0003",
+            "owner_other": "Fikcja Versicherung AG",
+            "bank_other": "FIKECHZZXXX",
+            "note": "AcctSvcrRef=TEXT-0003",
+            "label": "Lastschrift ohne Verwendungszweck",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -75.0,
+                    "label": "Lastschrift ohne Verwendungszweck",
+                    "import_key": "f35d0a8bb9462a",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": "CH8399999000000000003"
+            }
+        }
+    },
+    {
+        "source": "entry-text/camt053_texts.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "TEXT-0004",
+            "owner_other": "Fikcja Leerzeichen",
+            "bank_other": "",
+            "note": "AcctSvcrRef=TEXT-0004",
+            "label": "Ein sehr langer Verwendungszweck, der die Grenze von zweihundertfünfundfünfzig Zeichen überschreitet, damit die Kürzung des Plans geprüft wird; Ein sehr langer Verwendungszweck, der die Grenze von zweihundertfünfundfünfzig Zeichen überschreitet, d",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 5.0,
+                    "label": "Ein sehr langer Verwendungszweck, der die Grenze von zweihundertfünfundfünfzig Zeichen überschreitet, damit die Kürzung des Plans geprüft wird; Ein sehr langer Verwendungszweck, der die Grenze von zweihundertfünfundfünfzig Zeichen überschreitet, d",
+                    "import_key": "db5f1aba94bbb4",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "entry-text/camt053_texts.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "TEXT-0004",
+            "owner_other": "Fikcja Leerzeichen",
+            "bank_other": "",
+            "note": "AcctSvcrRef=TEXT-0004",
+            "label": "Ein sehr langer Verwendungszweck, der die Grenze von zweihundertfünfundfünfzig Zeichen überschreitet, damit die Kürzung des Plans geprüft wird; Ein sehr langer Verwendungszweck, der die Grenze von zweihundertfünfundfünfzig Zeichen überschreitet, d",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 5.0,
+                    "label": "Ein sehr langer Verwendungszweck, der die Grenze von zweihundertfünfundfünfzig Zeichen überschreitet, damit die Kürzung des Plans geprüft wird; Ein sehr langer Verwendungszweck, der die Grenze von zweihundertfünfundfünfzig Zeichen überschreitet, d",
+                    "import_key": "db5f1aba94bbb4",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "note-iban/camt053_note.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "NOTE-0001",
+            "owner_other": "Fikcja Klient AG",
+            "bank_other": "FIKCCHZZXXX",
+            "note": "AcctSvcrRef=NOTE-0001",
+            "label": "Rechnung FA-0101",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 250.0,
+                    "label": "Rechnung FA-0101",
+                    "import_key": "4110545c3719ce",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": "CH1599999000000000002"
+            }
+        }
+    },
+    {
+        "source": "note-iban/camt053_note.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "NOTE-0001",
+            "owner_other": "Fikcja Klient AG",
+            "bank_other": "FIKCCHZZXXX",
+            "note": "AcctSvcrRef=NOTE-0001",
+            "label": "Rechnung FA-0101",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 250.0,
+                    "label": "Rechnung FA-0101",
+                    "import_key": "4110545c3719ce",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": "CH1599999000000000002"
+            }
+        }
+    },
+    {
+        "source": "note-iban/camt053_note.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "NOTE-0002",
+            "owner_other": "Fikcja Lieferant GmbH",
+            "bank_other": "",
+            "note": "AcctSvcrRef=NOTE-0002",
+            "label": "Lieferung 2026-03",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -80.5,
+                    "label": "Lieferung 2026-03",
+                    "import_key": "835ad53cf88409",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": "CH8399999000000000003"
+            }
+        }
+    },
+    {
+        "source": "note-iban/camt053_note.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "NOTE-0002",
+            "owner_other": "Fikcja Lieferant GmbH",
+            "bank_other": "",
+            "note": "AcctSvcrRef=NOTE-0002",
+            "label": "Lieferung 2026-03",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -80.5,
+                    "label": "Lieferung 2026-03",
+                    "import_key": "835ad53cf88409",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": "CH8399999000000000003"
+            }
+        }
+    },
+    {
+        "source": "note-iban/camt053_note.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "NOTE-0003",
+            "owner_other": "Fikcja Ausland SA",
+            "bank_other": "",
+            "note": "AcctSvcrRef=NOTE-0003",
+            "label": "Facture 44",
+            "is_split": true,
+            "lines": [
+                {
+                    "amount": -100.0,
+                    "label": "Facture 44",
+                    "import_key": "1110db59eff914",
+                    "is_fee": false
+                },
+                {
+                    "amount": -2.0,
+                    "label": "Fee: Facture 44",
+                    "import_key": "60b928b0e2d9d0",
+                    "is_fee": true
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": "FR7699999000000000000000004"
+            }
+        }
+    },
+    {
+        "source": "note-iban/camt053_note.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "NOTE-0003",
+            "owner_other": "Fikcja Ausland SA",
+            "bank_other": "",
+            "note": "AcctSvcrRef=NOTE-0003",
+            "label": "Facture 44",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -102.0,
+                    "label": "Facture 44",
+                    "import_key": "1110db59eff914",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": "FR7699999000000000000000004"
+            }
+        }
+    },
+    {
+        "source": "note-iban/camt053_note.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "",
+            "owner_other": "Fikcja Privat",
+            "bank_other": "",
+            "note": "",
+            "label": "Ohne Referenz",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 40.0,
+                    "label": "Ohne Referenz",
+                    "import_key": "c54f3e84c1ce38",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": "CH5699999000000000005"
+            }
+        }
+    },
+    {
+        "source": "note-iban/camt053_note.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "",
+            "owner_other": "Fikcja Privat",
+            "bank_other": "",
+            "note": "",
+            "label": "Ohne Referenz",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 40.0,
+                    "label": "Ohne Referenz",
+                    "import_key": "c54f3e84c1ce38",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": "CH5699999000000000005"
+            }
+        }
+    },
+    {
+        "source": "note-iban/camt053_note.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "NOTE-0005",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=NOTE-0005",
+            "label": "Kontofuehrung",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -12.0,
+                    "label": "Kontofuehrung",
+                    "import_key": "b43270b139de4b",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "note-iban/camt053_note.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "NOTE-0005",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=NOTE-0005",
+            "label": "Kontofuehrung",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -12.0,
+                    "label": "Kontofuehrung",
+                    "import_key": "b43270b139de4b",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "remittance/camt053_refs.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "REF-0001",
+            "owner_other": "Fikcja Weinhandel GmbH",
+            "bank_other": "",
+            "note": "AcctSvcrRef=REF-0001",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 100.0,
+                    "label": "",
+                    "import_key": "d3654c9fe5be58",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": "RF18539007547034",
+                "structured_ref_type": "SCOR",
+                "invoice_ref_token": null,
+                "counterparty_iban": "CH1599999000000000002"
+            }
+        }
+    },
+    {
+        "source": "remittance/camt053_refs.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "REF-0001",
+            "owner_other": "Fikcja Weinhandel GmbH",
+            "bank_other": "",
+            "note": "AcctSvcrRef=REF-0001",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 100.0,
+                    "label": "",
+                    "import_key": "d3654c9fe5be58",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": "RF18539007547034",
+                "structured_ref_type": "SCOR",
+                "invoice_ref_token": null,
+                "counterparty_iban": "CH1599999000000000002"
+            }
+        }
+    },
+    {
+        "source": "remittance/camt053_refs.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "REF-0002",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=REF-0002",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 505.0,
+                    "label": "",
+                    "import_key": "b24595346045aa",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": "210000000003139471430009017",
+                "structured_ref_type": "QRR",
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "remittance/camt053_refs.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "REF-0002",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=REF-0002",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 505.0,
+                    "label": "",
+                    "import_key": "b24595346045aa",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": "210000000003139471430009017",
+                "structured_ref_type": "QRR",
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "remittance/camt053_refs.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "REF-0003",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=REF-0003",
+            "label": "Kontoführungsgebühr",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -12.5,
+                    "label": "Kontoführungsgebühr",
+                    "import_key": "99979c76799341",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "remittance/camt053_refs.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "REF-0003",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=REF-0003",
+            "label": "Kontoführungsgebühr",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -12.5,
+                    "label": "Kontoführungsgebühr",
+                    "import_key": "99979c76799341",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "remittance/camt053_refs.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "REF-0004",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=REF-0004",
+            "label": "//S1/11/260301/10/FA-0003",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 50.0,
+                    "label": "//S1/11/260301/10/FA-0003",
+                    "import_key": "021147540cda4b",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": "RF7420260003",
+                "structured_ref_type": "SCOR",
+                "invoice_ref_token": "FA-0003",
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "remittance/camt053_refs.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "REF-0004",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=REF-0004",
+            "label": "//S1/11/260301/10/FA-0003",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 50.0,
+                    "label": "//S1/11/260301/10/FA-0003",
+                    "import_key": "021147540cda4b",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": "RF7420260003",
+                "structured_ref_type": "SCOR",
+                "invoice_ref_token": "FA-0003",
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "remittance/camt053_refs.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "REF-0005",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=REF-0005",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 20.0,
+                    "label": "",
+                    "import_key": "96ed2799e222a2",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "remittance/camt053_refs.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "REF-0005",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=REF-0005",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 20.0,
+                    "label": "",
+                    "import_key": "96ed2799e222a2",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "remittance/camt053_refs.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "REF-0006",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=REF-0006",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 30.0,
+                    "label": "",
+                    "import_key": "6afa8057d11127",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "remittance/camt053_refs.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "REF-0006",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=REF-0006",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 30.0,
+                    "label": "",
+                    "import_key": "6afa8057d11127",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v04_january.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0001",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0001",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 120.0,
+                    "label": "",
+                    "import_key": "0b4912fe5805b5",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v04_january.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0001",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0001",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 120.0,
+                    "label": "",
+                    "import_key": "0b4912fe5805b5",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v04_january.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0002",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0002",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -5.0,
+                    "label": "",
+                    "import_key": "62115ad00f51b2",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v04_january.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0002",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0002",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -5.0,
+                    "label": "",
+                    "import_key": "62115ad00f51b2",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v04_january.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0003",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0003",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -250.0,
+                    "label": "",
+                    "import_key": "590ba42e13d3f5",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v04_january.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0003",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0003",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -250.0,
+                    "label": "",
+                    "import_key": "590ba42e13d3f5",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v04_january.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0004",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0004",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -300.0,
+                    "label": "",
+                    "import_key": "585f27c774bd98",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v04_january.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0004",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0004",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -300.0,
+                    "label": "",
+                    "import_key": "585f27c774bd98",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v04_january.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0005",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0005",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 40.0,
+                    "label": "",
+                    "import_key": "b9c20dc9bc456f",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v04_january.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0005",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0005",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 40.0,
+                    "label": "",
+                    "import_key": "b9c20dc9bc456f",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v04_january.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0006",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0006",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 75.0,
+                    "label": "",
+                    "import_key": "92ca49a565aff4",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v04_january.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0006",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0006",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 75.0,
+                    "label": "",
+                    "import_key": "92ca49a565aff4",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v04_january.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0007",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0007",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 75.0,
+                    "label": "",
+                    "import_key": "30005488814e16",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v04_january.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0007",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0007",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 75.0,
+                    "label": "",
+                    "import_key": "30005488814e16",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v04_january.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0008",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0008",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 600.0,
+                    "label": "",
+                    "import_key": "19e354239ed6db",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v04_january.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0008",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0008",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 600.0,
+                    "label": "",
+                    "import_key": "19e354239ed6db",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v08_january.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0001",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0001",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 120.0,
+                    "label": "",
+                    "import_key": "0b4912fe5805b5",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v08_january.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0001",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0001",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 120.0,
+                    "label": "",
+                    "import_key": "0b4912fe5805b5",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v08_january.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0002",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0002",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -5.0,
+                    "label": "",
+                    "import_key": "62115ad00f51b2",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v08_january.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0002",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0002",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -5.0,
+                    "label": "",
+                    "import_key": "62115ad00f51b2",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v08_january.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0003",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0003",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -250.0,
+                    "label": "",
+                    "import_key": "590ba42e13d3f5",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v08_january.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0003",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0003",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -250.0,
+                    "label": "",
+                    "import_key": "590ba42e13d3f5",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v08_january.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0004",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0004",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -300.0,
+                    "label": "",
+                    "import_key": "585f27c774bd98",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v08_january.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0004",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0004",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -300.0,
+                    "label": "",
+                    "import_key": "585f27c774bd98",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v08_january.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0005",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0005",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 40.0,
+                    "label": "",
+                    "import_key": "b9c20dc9bc456f",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v08_january.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0005",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0005",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 40.0,
+                    "label": "",
+                    "import_key": "b9c20dc9bc456f",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v08_january.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0006",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0006",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 75.0,
+                    "label": "",
+                    "import_key": "92ca49a565aff4",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v08_january.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0006",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0006",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 75.0,
+                    "label": "",
+                    "import_key": "92ca49a565aff4",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v08_january.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0007",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0007",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 75.0,
+                    "label": "",
+                    "import_key": "30005488814e16",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v08_january.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0007",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0007",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 75.0,
+                    "label": "",
+                    "import_key": "30005488814e16",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v08_january.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0008",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0008",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 600.0,
+                    "label": "",
+                    "import_key": "19e354239ed6db",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v08_january.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "B-0008",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=B-0008",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 600.0,
+                    "label": "",
+                    "import_key": "19e354239ed6db",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v08_multicurrency.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "E-0001",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=E-0001",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 30.0,
+                    "label": "",
+                    "import_key": "78c966186cd04c",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v08_multicurrency.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "E-0001",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=E-0001",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 30.0,
+                    "label": "",
+                    "import_key": "78c966186cd04c",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v08_multicurrency.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "E-0002",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=E-0002",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -10.5,
+                    "label": "",
+                    "import_key": "7b531c0cc3cc18",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "reconcile/camt053_v08_multicurrency.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "E-0002",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=E-0002",
+            "label": "",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -10.5,
+                    "label": "",
+                    "import_key": "7b531c0cc3cc18",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_fees_2025.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "6916be670692a86b96ec2180b1c84a58",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=6916be670692a86b96ec2180b1c84a58",
+            "label": "Reward",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 250.0,
+                    "label": "Reward",
+                    "import_key": "ac357b8800a298",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_fees_2025.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "6916be670692a86b96ec2180b1c84a58",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=6916be670692a86b96ec2180b1c84a58",
+            "label": "Reward",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 250.0,
+                    "label": "Reward",
+                    "import_key": "ac357b8800a298",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_fees_2025.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "6822efa8c099a49ea31cce7efd2d4f7e",
+            "owner_other": "Test User One",
+            "bank_other": "",
+            "note": "AcctSvcrRef=6822efa8c099a49ea31cce7efd2d4f7e",
+            "label": "Internal transfer EUR to CHF",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -200.0,
+                    "label": "Internal transfer EUR to CHF",
+                    "import_key": "f6addb0c62d932",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_fees_2025.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "6822efa8c099a49ea31cce7efd2d4f7e",
+            "owner_other": "Test User One",
+            "bank_other": "",
+            "note": "AcctSvcrRef=6822efa8c099a49ea31cce7efd2d4f7e",
+            "label": "Internal transfer EUR to CHF",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -200.0,
+                    "label": "Internal transfer EUR to CHF",
+                    "import_key": "f6addb0c62d932",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_fees_2025.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "67c3499d7cf5a691ab4455c3bcd2c618",
+            "owner_other": "Test User One",
+            "bank_other": "",
+            "note": "AcctSvcrRef=67c3499d7cf5a691ab4455c3bcd2c618",
+            "label": "Online advertising service",
+            "is_split": true,
+            "lines": [
+                {
+                    "amount": -66.66,
+                    "label": "Online advertising service",
+                    "import_key": "10271c894b3378",
+                    "is_fee": false
+                },
+                {
+                    "amount": -0.67,
+                    "label": "Fee: Online advertising service",
+                    "import_key": "843e2db9cd8df0",
+                    "is_fee": true
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_fees_2025.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "67c3499d7cf5a691ab4455c3bcd2c618",
+            "owner_other": "Test User One",
+            "bank_other": "",
+            "note": "AcctSvcrRef=67c3499d7cf5a691ab4455c3bcd2c618",
+            "label": "Online advertising service",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -67.33,
+                    "label": "Online advertising service",
+                    "import_key": "10271c894b3378",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_fees_2025.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "679e4513bfaca9b7807d446a40ad862c",
+            "owner_other": "Test User One",
+            "bank_other": "",
+            "note": "AcctSvcrRef=679e4513bfaca9b7807d446a40ad862c",
+            "label": "Online advertising service",
+            "is_split": true,
+            "lines": [
+                {
+                    "amount": -76.28999999999999,
+                    "label": "Online advertising service",
+                    "import_key": "e650ccbad8e25b",
+                    "is_fee": false
+                },
+                {
+                    "amount": -0.76,
+                    "label": "Fee: Online advertising service",
+                    "import_key": "8620e9da1c0cdd",
+                    "is_fee": true
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_fees_2025.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "679e4513bfaca9b7807d446a40ad862c",
+            "owner_other": "Test User One",
+            "bank_other": "",
+            "note": "AcctSvcrRef=679e4513bfaca9b7807d446a40ad862c",
+            "label": "Online advertising service",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -77.05,
+                    "label": "Online advertising service",
+                    "import_key": "e650ccbad8e25b",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "6a1855d863bca070b7de3818301064a5",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=6a1855d863bca070b7de3818301064a5",
+            "label": "Gebühr für Revolut Business • Gebühr für das Basic-Abo",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -10.0,
+                    "label": "Gebühr für Revolut Business • Gebühr für das Basic-Abo",
+                    "import_key": "cbdfbafb23d734",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "6a1855d863bca070b7de3818301064a5",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=6a1855d863bca070b7de3818301064a5",
+            "label": "Gebühr für Revolut Business • Gebühr für das Basic-Abo",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -10.0,
+                    "label": "Gebühr für Revolut Business • Gebühr für das Basic-Abo",
+                    "import_key": "cbdfbafb23d734",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "6a1828a2624fad3c99d46271c44c4712",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=6a1828a2624fad3c99d46271c44c4712",
+            "label": "Gebühr für Revolut Business • Ausgaben App-Gebühren",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -9.0,
+                    "label": "Gebühr für Revolut Business • Ausgaben App-Gebühren",
+                    "import_key": "7bda3f3db36263",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "6a1828a2624fad3c99d46271c44c4712",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=6a1828a2624fad3c99d46271c44c4712",
+            "label": "Gebühr für Revolut Business • Ausgaben App-Gebühren",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -9.0,
+                    "label": "Gebühr für Revolut Business • Ausgaben App-Gebühren",
+                    "import_key": "7bda3f3db36263",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "6a0ebb660f43a88c87757168c53312c2",
+            "owner_other": "Test User One",
+            "bank_other": "",
+            "note": "AcctSvcrRef=6a0ebb660f43a88c87757168c53312c2",
+            "label": "Internal transfer",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -300.0,
+                    "label": "Internal transfer",
+                    "import_key": "81e1f606d564d7",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": "CH0000000000000000001"
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "6a0ebb660f43a88c87757168c53312c2",
+            "owner_other": "Test User One",
+            "bank_other": "",
+            "note": "AcctSvcrRef=6a0ebb660f43a88c87757168c53312c2",
+            "label": "Internal transfer",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -300.0,
+                    "label": "Internal transfer",
+                    "import_key": "81e1f606d564d7",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": "CH0000000000000000001"
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "6a06f96c3185ae85aba66870b0189f45",
+            "owner_other": "Test User Two",
+            "bank_other": "",
+            "note": "AcctSvcrRef=6a06f96c3185ae85aba66870b0189f45",
+            "label": "Post Billingonline",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -10.0,
+                    "label": "Post Billingonline",
+                    "import_key": "01c0f74627f3f7",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "6a06f96c3185ae85aba66870b0189f45",
+            "owner_other": "Test User Two",
+            "bank_other": "",
+            "note": "AcctSvcrRef=6a06f96c3185ae85aba66870b0189f45",
+            "label": "Post Billingonline",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -10.0,
+                    "label": "Post Billingonline",
+                    "import_key": "01c0f74627f3f7",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69f0dc53a583a3bfbaad230440cc4474",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69f0dc53a583a3bfbaad230440cc4474",
+            "label": "Gebühr für Revolut Business • Gebühr für das Basic-Abo",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -10.0,
+                    "label": "Gebühr für Revolut Business • Gebühr für das Basic-Abo",
+                    "import_key": "f9b7205050b794",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69f0dc53a583a3bfbaad230440cc4474",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69f0dc53a583a3bfbaad230440cc4474",
+            "label": "Gebühr für Revolut Business • Gebühr für das Basic-Abo",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -10.0,
+                    "label": "Gebühr für Revolut Business • Gebühr für das Basic-Abo",
+                    "import_key": "f9b7205050b794",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69f09b8cc7d4ab589ff162f96d751298",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69f09b8cc7d4ab589ff162f96d751298",
+            "label": "Gebühr für Revolut Business • Ausgaben App-Gebühren",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -9.0,
+                    "label": "Gebühr für Revolut Business • Ausgaben App-Gebühren",
+                    "import_key": "cb9305077cdde9",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69f09b8cc7d4ab589ff162f96d751298",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69f09b8cc7d4ab589ff162f96d751298",
+            "label": "Gebühr für Revolut Business • Ausgaben App-Gebühren",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -9.0,
+                    "label": "Gebühr für Revolut Business • Ausgaben App-Gebühren",
+                    "import_key": "cb9305077cdde9",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69edb9fd4467af20a103766b88989b6b",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69edb9fd4467af20a103766b88989b6b",
+            "label": "Reward",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 250.0,
+                    "label": "Reward",
+                    "import_key": "e25ffca790fa11",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69edb9fd4467af20a103766b88989b6b",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69edb9fd4467af20a103766b88989b6b",
+            "label": "Reward",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 250.0,
+                    "label": "Reward",
+                    "import_key": "e25ffca790fa11",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69eb6c391b1ba96da3ccd75f88ab53de",
+            "owner_other": "Test User One",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69eb6c391b1ba96da3ccd75f88ab53de",
+            "label": "Main · CHF -> Main · EUR",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -407.93,
+                    "label": "Main · CHF -> Main · EUR",
+                    "import_key": "dfcbe2cd314984",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69eb6c391b1ba96da3ccd75f88ab53de",
+            "owner_other": "Test User One",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69eb6c391b1ba96da3ccd75f88ab53de",
+            "label": "Main · CHF -> Main · EUR",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -407.93,
+                    "label": "Main · CHF -> Main · EUR",
+                    "import_key": "dfcbe2cd314984",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69eb558f77bda156b637b17829029074",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69eb558f77bda156b637b17829029074",
+            "label": "Reward",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 250.0,
+                    "label": "Reward",
+                    "import_key": "a6597a8cc4b6be",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69eb558f77bda156b637b17829029074",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69eb558f77bda156b637b17829029074",
+            "label": "Reward",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 250.0,
+                    "label": "Reward",
+                    "import_key": "a6597a8cc4b6be",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69e9d782fb3aa8f19fa48ab265f0c781",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69e9d782fb3aa8f19fa48ab265f0c781",
+            "label": "Reward",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 250.0,
+                    "label": "Reward",
+                    "import_key": "4d710b8265dec7",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69e9d782fb3aa8f19fa48ab265f0c781",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69e9d782fb3aa8f19fa48ab265f0c781",
+            "label": "Reward",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 250.0,
+                    "label": "Reward",
+                    "import_key": "4d710b8265dec7",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69e0c3256a03a0dea39157e815fccb8b",
+            "owner_other": "Test User One",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69e0c3256a03a0dea39157e815fccb8b",
+            "label": "Main · CHF -> Main · EUR",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -332.47,
+                    "label": "Main · CHF -> Main · EUR",
+                    "import_key": "465cf2d7fd0dd3",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69e0c3256a03a0dea39157e815fccb8b",
+            "owner_other": "Test User One",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69e0c3256a03a0dea39157e815fccb8b",
+            "label": "Main · CHF -> Main · EUR",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -332.47,
+                    "label": "Main · CHF -> Main · EUR",
+                    "import_key": "465cf2d7fd0dd3",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69e0a1e69634af249522672eeb5bca47",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69e0a1e69634af249522672eeb5bca47",
+            "label": "Reward",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 250.0,
+                    "label": "Reward",
+                    "import_key": "0b58c218968970",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69e0a1e69634af249522672eeb5bca47",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69e0a1e69634af249522672eeb5bca47",
+            "label": "Reward",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 250.0,
+                    "label": "Reward",
+                    "import_key": "0b58c218968970",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69de4b5ae065af77ab559f5406764a40",
+            "owner_other": "Test User One",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69de4b5ae065af77ab559f5406764a40",
+            "label": "Main · CHF -> Main · EUR",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -340.0,
+                    "label": "Main · CHF -> Main · EUR",
+                    "import_key": "c9866ff2a341c6",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69de4b5ae065af77ab559f5406764a40",
+            "owner_other": "Test User One",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69de4b5ae065af77ab559f5406764a40",
+            "label": "Main · CHF -> Main · EUR",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -340.0,
+                    "label": "Main · CHF -> Main · EUR",
+                    "import_key": "c9866ff2a341c6",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69de0e7f0889a571961f5a7dc3d20c7c",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69de0e7f0889a571961f5a7dc3d20c7c",
+            "label": "Reward",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 250.0,
+                    "label": "Reward",
+                    "import_key": "d03eb468bb0140",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69de0e7f0889a571961f5a7dc3d20c7c",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69de0e7f0889a571961f5a7dc3d20c7c",
+            "label": "Reward",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 250.0,
+                    "label": "Reward",
+                    "import_key": "d03eb468bb0140",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69de0e7ff1f8aab287d9a21584672099",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69de0e7ff1f8aab287d9a21584672099",
+            "label": "Reward",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 250.0,
+                    "label": "Reward",
+                    "import_key": "68e8afb29d605c",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69de0e7ff1f8aab287d9a21584672099",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69de0e7ff1f8aab287d9a21584672099",
+            "label": "Reward",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 250.0,
+                    "label": "Reward",
+                    "import_key": "68e8afb29d605c",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69cff2d75e53a5d9b0788555150efee3",
+            "owner_other": "Test User One",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69cff2d75e53a5d9b0788555150efee3",
+            "label": "Main · CHF -> Main · EUR",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -170.0,
+                    "label": "Main · CHF -> Main · EUR",
+                    "import_key": "64f5e0c8f3c9cf",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69cff2d75e53a5d9b0788555150efee3",
+            "owner_other": "Test User One",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69cff2d75e53a5d9b0788555150efee3",
+            "label": "Main · CHF -> Main · EUR",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -170.0,
+                    "label": "Main · CHF -> Main · EUR",
+                    "import_key": "64f5e0c8f3c9cf",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69cf39a39011a16dbb276edf8b5b1ad4",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69cf39a39011a16dbb276edf8b5b1ad4",
+            "label": "Reward",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 250.0,
+                    "label": "Reward",
+                    "import_key": "3a2af2bb7384c3",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69cf39a39011a16dbb276edf8b5b1ad4",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69cf39a39011a16dbb276edf8b5b1ad4",
+            "label": "Reward",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 250.0,
+                    "label": "Reward",
+                    "import_key": "3a2af2bb7384c3",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69c7f8757664a1b88dd3f1c57d52bfdb",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69c7f8757664a1b88dd3f1c57d52bfdb",
+            "label": "Gebühr für Revolut Business • Gebühr für das Basic-Abo",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -10.0,
+                    "label": "Gebühr für Revolut Business • Gebühr für das Basic-Abo",
+                    "import_key": "0ce268ea3fb34b",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69c7f8757664a1b88dd3f1c57d52bfdb",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69c7f8757664a1b88dd3f1c57d52bfdb",
+            "label": "Gebühr für Revolut Business • Gebühr für das Basic-Abo",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -10.0,
+                    "label": "Gebühr für Revolut Business • Gebühr für das Basic-Abo",
+                    "import_key": "0ce268ea3fb34b",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69c7bd0460b8a037be992e7cb532333c",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69c7bd0460b8a037be992e7cb532333c",
+            "label": "Gebühr für Revolut Business • Ausgaben App-Gebühren",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -6.0,
+                    "label": "Gebühr für Revolut Business • Ausgaben App-Gebühren",
+                    "import_key": "9e23d95d06d8ae",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69c7bd0460b8a037be992e7cb532333c",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69c7bd0460b8a037be992e7cb532333c",
+            "label": "Gebühr für Revolut Business • Ausgaben App-Gebühren",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -6.0,
+                    "label": "Gebühr für Revolut Business • Ausgaben App-Gebühren",
+                    "import_key": "9e23d95d06d8ae",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69c3f2bf7ef8af98a77c6ba85de1eab9",
+            "owner_other": "Test User One",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69c3f2bf7ef8af98a77c6ba85de1eab9",
+            "label": "Vehicle purchase",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -1300.0,
+                    "label": "Vehicle purchase",
+                    "import_key": "514da741ec3e63",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": "CH0000000000000000001"
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69c3f2bf7ef8af98a77c6ba85de1eab9",
+            "owner_other": "Test User One",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69c3f2bf7ef8af98a77c6ba85de1eab9",
+            "label": "Vehicle purchase",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -1300.0,
+                    "label": "Vehicle purchase",
+                    "import_key": "514da741ec3e63",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": "CH0000000000000000001"
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69c3f27bc99ea57298c66630d7daaeab",
+            "owner_other": "Test User Two",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69c3f27bc99ea57298c66630d7daaeab",
+            "label": "Main · EUR -> Main · CHF",
+            "is_split": true,
+            "lines": [
+                {
+                    "amount": 2441.63,
+                    "label": "Main · EUR -> Main · CHF",
+                    "import_key": "5f784ce2072846",
+                    "is_fee": false
+                },
+                {
+                    "amount": -7.15,
+                    "label": "Fee: Main · EUR -> Main · CHF",
+                    "import_key": "eff2b797132509",
+                    "is_fee": true
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69c3f27bc99ea57298c66630d7daaeab",
+            "owner_other": "Test User Two",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69c3f27bc99ea57298c66630d7daaeab",
+            "label": "Main · EUR -> Main · CHF",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": 2434.48,
+                    "label": "Main · EUR -> Main · CHF",
+                    "import_key": "5f784ce2072846",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69b0467d3b99a66f80c9ba58426ed75d",
+            "owner_other": "Test User Two",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69b0467d3b99a66f80c9ba58426ed75d",
+            "label": "Post Billingonline",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -10.0,
+                    "label": "Post Billingonline",
+                    "import_key": "c3d5310bf4b919",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69b0467d3b99a66f80c9ba58426ed75d",
+            "owner_other": "Test User Two",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69b0467d3b99a66f80c9ba58426ed75d",
+            "label": "Post Billingonline",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -10.0,
+                    "label": "Post Billingonline",
+                    "import_key": "c3d5310bf4b919",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69a9b27c2a08a1f982eadaef861c5fcf",
+            "owner_other": "Test User Two",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69a9b27c2a08a1f982eadaef861c5fcf",
+            "label": "Post Billingonline",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -10.0,
+                    "label": "Post Billingonline",
+                    "import_key": "58367ce0710792",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69a9b27c2a08a1f982eadaef861c5fcf",
+            "owner_other": "Test User Two",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69a9b27c2a08a1f982eadaef861c5fcf",
+            "label": "Post Billingonline",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -10.0,
+                    "label": "Post Billingonline",
+                    "import_key": "58367ce0710792",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69a2f27cb69dad3882adc80fa8218aca",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69a2f27cb69dad3882adc80fa8218aca",
+            "label": "Gebühr für Revolut Business • Gebühr für das Basic-Abo",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -10.0,
+                    "label": "Gebühr für Revolut Business • Gebühr für das Basic-Abo",
+                    "import_key": "08e2b957f99346",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69a2f27cb69dad3882adc80fa8218aca",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69a2f27cb69dad3882adc80fa8218aca",
+            "label": "Gebühr für Revolut Business • Gebühr für das Basic-Abo",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -10.0,
+                    "label": "Gebühr für Revolut Business • Gebühr für das Basic-Abo",
+                    "import_key": "08e2b957f99346",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69a2d31230d7a3a88c7161952eefb6c3",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69a2d31230d7a3a88c7161952eefb6c3",
+            "label": "Gebühr für Revolut Business • Ausgaben App-Gebühren",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -6.0,
+                    "label": "Gebühr für Revolut Business • Ausgaben App-Gebühren",
+                    "import_key": "57a6707f8ed395",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "69a2d31230d7a3a88c7161952eefb6c3",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=69a2d31230d7a3a88c7161952eefb6c3",
+            "label": "Gebühr für Revolut Business • Ausgaben App-Gebühren",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -6.0,
+                    "label": "Gebühr für Revolut Business • Ausgaben App-Gebühren",
+                    "import_key": "57a6707f8ed395",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "6979f50c4b6bad7889b5900b5678a304",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=6979f50c4b6bad7889b5900b5678a304",
+            "label": "Gebühr für Revolut Business • Gebühr für das Basic-Abo",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -10.0,
+                    "label": "Gebühr für Revolut Business • Gebühr für das Basic-Abo",
+                    "import_key": "b5fc670772b9d5",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "6979f50c4b6bad7889b5900b5678a304",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=6979f50c4b6bad7889b5900b5678a304",
+            "label": "Gebühr für Revolut Business • Gebühr für das Basic-Abo",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -10.0,
+                    "label": "Gebühr für Revolut Business • Gebühr für das Basic-Abo",
+                    "import_key": "b5fc670772b9d5",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": true,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "6979f485d78ca0d986b880048005f61a",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=6979f485d78ca0d986b880048005f61a",
+            "label": "Gebühr für Revolut Business • Ausgaben App-Gebühren",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -6.0,
+                    "label": "Gebühr für Revolut Business • Ausgaben App-Gebühren",
+                    "import_key": "9e0a01b3a7d2d9",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    },
+    {
+        "source": "revolut_jan_may_2026.xml",
+        "split": false,
+        "plan": {
+            "dateo": 1775001600,
+            "datev": 1775088000,
+            "num_chq": "6979f485d78ca0d986b880048005f61a",
+            "owner_other": "",
+            "bank_other": "",
+            "note": "AcctSvcrRef=6979f485d78ca0d986b880048005f61a",
+            "label": "Gebühr für Revolut Business • Ausgaben App-Gebühren",
+            "is_split": false,
+            "lines": [
+                {
+                    "amount": -6.0,
+                    "label": "Gebühr für Revolut Business • Ausgaben App-Gebühren",
+                    "import_key": "9e0a01b3a7d2d9",
+                    "is_fee": false
+                }
+            ],
+            "line_ref": {
+                "structured_ref": null,
+                "structured_ref_type": null,
+                "invoice_ref_token": null,
+                "counterparty_iban": null
+            }
+        }
+    }
+]

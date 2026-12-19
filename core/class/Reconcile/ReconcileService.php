@@ -15,6 +15,7 @@ require_once __DIR__ . '/ReconcileEngine.php';
 require_once __DIR__ . '/ReconcileOutcome.php';
 require_once __DIR__ . '/RecordedDecision.php';
 require_once __DIR__ . '/StatementChecks.php';
+require_once __DIR__ . '/StatementRegister.php';
 
 /**
  * Jedno przeliczenie uzgodnienia z podanych treści plików (docs/specs/tryb-uzgadniaj.md §25.3
@@ -37,6 +38,14 @@ require_once __DIR__ . '/StatementChecks.php';
  */
 final class ReconcileService
 {
+    /**
+     * Pola wyniku z identyfikatorem wyciągu albo awiza z pliku, który bywa numerem rachunku
+     * (np. IBAN w `Stmt/Id`): maskowane jak w rejestrze (StatementRegister::mask(), UZG-63).
+     * Rekordy ciągłości niosą identyfikator poprzednika także w `detail`.
+     */
+    private const ID_FIELDS = ['statementId', 'stmt', 'notificationId'];
+    private const CONTINUITY_ID_FIELDS = ['stmt', 'detail'];
+
     /** Żaden wyciąg camt.053 nie przeszedł odczytu i kontroli blokujących. */
     public const REFUSED_NO_USABLE_STATEMENT = 'no_usable_statement';
 
@@ -54,11 +63,14 @@ final class ReconcileService
         $usable = [CanonicalDocument::TYPE_STATEMENT => [], CanonicalDocument::TYPE_NOTIFICATION => []];
         $ofAccount = [];
         $sources = [];
+        // Numery rachunku do maskowania: rachunek Dolibarra i rachunek każdego wyciągu z plików.
+        $numbers = [[$account->iban, $account->accountNumber]];
         foreach ($contents as $file => $content) {
             $parsed = CamtParser::parse($content);
             $document = $parsed->document;
             $files[] = ['file' => $file, 'messageType' => $document === null ? null : $document->messageType, 'errors' => $parsed->errors];
             foreach ($document === null ? [] : $document->statements as $statementIndex => $statement) {
+                $numbers[] = [$statement->accountIban, $statement->accountOtherId];
                 $records = StatementChecks::run($statement);
                 $accountMatch = AccountMatch::check($statement, $account->currency, $account->iban, $account->accountNumber);
                 $records[] = $accountMatch;
@@ -82,7 +94,8 @@ final class ReconcileService
                 }
             }
         }
-        $continuity = StatementChecks::continuity($ofAccount);
+        $continuity = self::withoutNumbers(StatementChecks::continuity($ofAccount), self::CONTINUITY_ID_FIELDS, $numbers);
+        $checked = self::withoutNumbers($checked, self::ID_FIELDS, $numbers);
         $refused = static fn(string $code, ?array $link = null, ?MatchRules $rules = null, ?BankPositions $positions = null, array $assignments = [], array $unplaced = []): ReconcileOutcome
             => new ReconcileOutcome($code, $files, $checked, $continuity, $link, $rules, null, $positions, $assignments, $unplaced);
 
@@ -91,7 +104,7 @@ final class ReconcileService
         }
         $linked = CamtDetailLinker::link($usable[CanonicalDocument::TYPE_STATEMENT], $usable[CanonicalDocument::TYPE_NOTIFICATION]);
         // Wyciągi po dopięciu idą do silnika; w wyniku zostaje tylko raport dopięcia.
-        $link = array_diff_key($linked->toArray(), ['statements' => true]);
+        $link = self::withoutNumbers(array_diff_key($linked->toArray(), ['statements' => true]), self::ID_FIELDS, $numbers);
         // Dopięcie zachowuje kolejność wyciągów, więc współrzędne idą za nimi pozycja w pozycję.
         foreach ($linked->statements as $position => $statement) {
             $sources[$position]['statement'] = $statement;
@@ -138,6 +151,29 @@ final class ReconcileService
             return $refused($e->getMessage(), $link, $rules, $positions, $assignments, $unplaced);
         }
         return new ReconcileOutcome(null, $files, $checked, $continuity, $link, $rules, ReconcileEngine::match($input), $positions, $assignments, $unplaced);
+    }
+
+    /**
+     * $records z polami $fields (na każdym poziomie) bez numerów rachunku z $numbers.
+     *
+     * @param array<mixed>                       $records
+     * @param list<string>                       $fields
+     * @param list<array{0: ?string, 1: ?string}> $numbers IBAN i `Othr/Id`
+     * @return array<mixed>
+     */
+    private static function withoutNumbers(array $records, array $fields, array $numbers): array
+    {
+        foreach ($records as $key => $value) {
+            if (is_array($value)) {
+                $records[$key] = self::withoutNumbers($value, $fields, $numbers);
+            } elseif (is_string($value) && in_array($key, $fields, true)) {
+                foreach ($numbers as [$iban, $otherId]) {
+                    $value = StatementRegister::mask($value, $iban, $otherId);
+                }
+                $records[$key] = $value;
+            }
+        }
+        return $records;
     }
 
     /**

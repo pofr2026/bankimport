@@ -22,6 +22,8 @@ require_once __DIR__ . '/Money.php';
  * @property-read ?string $valueDate
  * @property-read ?int    $batchCount  `NtryDtls/Btch/NbOfTxs`
  * @property-read list<CanonicalDetail> $details
+ * @property-read string  $additionalInfo `AddtlNtryInf`; tylko w pamięci, do opisu pozycji na ekranie
+ *                                        (W-7, §31), poza toArray() i zrzutem obiektu
  */
 final class CanonicalEntry
 {
@@ -46,6 +48,7 @@ final class CanonicalEntry
     private ?int $batchCount;
     /** @var list<CanonicalDetail> */
     private array $details;
+    private string $additionalInfo;
 
     /**
      * @param list<CanonicalDetail> $details
@@ -63,7 +66,8 @@ final class CanonicalEntry
         string $bookingDate,
         ?string $valueDate = null,
         ?int $batchCount = null,
-        array $details = []
+        array $details = [],
+        string $additionalInfo = ''
     ) {
         Money::assertInRange($amountMinor);
         $this->entryIndex = $entryIndex;
@@ -78,6 +82,7 @@ final class CanonicalEntry
         $this->valueDate = $valueDate;
         $this->batchCount = $batchCount;
         $this->details = array_values($details);
+        $this->additionalInfo = $additionalInfo;
     }
 
     public function isBooked(): bool
@@ -95,6 +100,16 @@ final class CanonicalEntry
         $copy = clone $this;
         $copy->details = array_values($details);
         return $copy;
+    }
+
+    /**
+     * Zrzut obiektu (`print_r`, `var_dump`) pokazuje to samo co toArray(), bez tekstów kontrahenta.
+     *
+     * @return array<string, mixed>
+     */
+    public function __debugInfo(): array
+    {
+        return $this->toArray();
     }
 
     /** @return array<string, mixed> */

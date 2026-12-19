@@ -115,6 +115,21 @@ final class Money
         return $negative ? -$minor : $minor;
     }
 
+    /**
+     * Jednostki minimalne → zapis dziesiętny z kropką i dokładnie tyloma miejscami, ile ma waluta
+     * (do wyświetlenia, §31); odwrotność toMinorSigned(). Bez typu float.
+     *
+     * @throws \InvalidArgumentException gdy kwota jest poza zakresem MAX_MINOR albo waluta nieznana
+     */
+    public static function toDecimal(int $minor, string $currency): string
+    {
+        self::assertInRange($minor);
+        $exponent = self::exponent($currency);
+        $digits = str_pad((string) abs($minor), $exponent + 1, '0', STR_PAD_LEFT);
+        $text = $exponent === 0 ? $digits : substr($digits, 0, -$exponent) . '.' . substr($digits, -$exponent);
+        return ($minor < 0 ? '-' : '') . $text;
+    }
+
     /** Czy kwota w jednostkach minimalnych mieści się w zakresie, w którym sumy są dokładne. */
     public static function isInRange(int $minor): bool
     {

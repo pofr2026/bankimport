@@ -175,4 +175,35 @@ class MoneyTest extends TestCase
         }
         return $code;
     }
+
+    /** @return array<string, array{int, string, string}> */
+    public static function decimals(): array
+    {
+        return [
+            'dwa miejsca'          => [12345, 'CHF', '123.45'],
+            'grosze'               => [5, 'CHF', '0.05'],
+            'ujemna poniżej jedności' => [-5, 'CHF', '-0.05'],
+            'zero'                 => [0, 'EUR', '0.00'],
+            'ujemna'               => [-1234567, 'CHF', '-12345.67'],
+            'waluta bez groszy'    => [1500, 'JPY', '1500'],
+            'ujemna bez groszy'    => [-1500, 'JPY', '-1500'],
+            'trzy miejsca'         => [1005, 'BHD', '1.005'],
+            'największa kwota'     => [999999999999, 'CHF', '9999999999.99'],
+            'najmniejsza kwota'    => [-999999999999, 'CHF', '-9999999999.99'],
+        ];
+    }
+
+    /** 2E: jednostki minimalne → zapis dziesiętny do wyświetlenia, odwrotność toMinorSigned(). */
+    #[DataProvider('decimals')]
+    public function test_2e5_to_decimal_writes_minor_units_with_the_currency_exponent(int $minor, string $currency, string $expected): void
+    {
+        $this->assertSame($expected, Money::toDecimal($minor, $currency));
+        $this->assertSame($minor, Money::toMinorSigned($expected, $currency));
+    }
+
+    public function test_2e5_to_decimal_refuses_an_amount_out_of_range(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        Money::toDecimal(Money::MAX_MINOR + 1, 'CHF');
+    }
 }

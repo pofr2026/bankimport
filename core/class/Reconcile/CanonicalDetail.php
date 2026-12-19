@@ -19,6 +19,9 @@ require_once __DIR__ . '/Money.php';
  * @property-read ?string $structuredRef     z `RemittanceRef::parseTxDtls()` (§12.5)
  * @property-read ?string $structuredRefType z `RemittanceRef::parseTxDtls()` (§12.5)
  * @property-read ?string $invoiceRefToken   z `RemittanceRef::parseTxDtls()` (§12.5)
+ * @property-read string  $counterpartyName  z `EntryText::ofDetail()`; tylko w pamięci, do opisu pozycji
+ *                                           na ekranie (W-7, §31), poza toArray() i zrzutem obiektu
+ * @property-read string  $remittanceText    jak wyżej: tytuł płatności (`Ustrd`, inaczej `AddtlTxInf`)
  */
 final class CanonicalDetail
 {
@@ -34,6 +37,8 @@ final class CanonicalDetail
     private ?string $structuredRef;
     private ?string $structuredRefType;
     private ?string $invoiceRefToken;
+    private string $counterpartyName;
+    private string $remittanceText;
 
     /** @throws \InvalidArgumentException gdy kwota jest poza zakresem Money::MAX_MINOR */
     public function __construct(
@@ -46,7 +51,9 @@ final class CanonicalDetail
         ?string $uetr = null,
         ?string $structuredRef = null,
         ?string $structuredRefType = null,
-        ?string $invoiceRefToken = null
+        ?string $invoiceRefToken = null,
+        string $counterpartyName = '',
+        string $remittanceText = ''
     ) {
         Money::assertInRange($amountMinor);
         $this->detailIndex = $detailIndex;
@@ -59,6 +66,18 @@ final class CanonicalDetail
         $this->structuredRef = $structuredRef;
         $this->structuredRefType = $structuredRefType;
         $this->invoiceRefToken = $invoiceRefToken;
+        $this->counterpartyName = $counterpartyName;
+        $this->remittanceText = $remittanceText;
+    }
+
+    /**
+     * Zrzut obiektu (`print_r`, `var_dump`) pokazuje to samo co toArray(), bez tekstów kontrahenta.
+     *
+     * @return array<string, mixed>
+     */
+    public function __debugInfo(): array
+    {
+        return $this->toArray();
     }
 
     /** @return array<string, mixed> */
