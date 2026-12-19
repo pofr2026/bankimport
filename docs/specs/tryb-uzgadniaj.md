@@ -1390,6 +1390,8 @@ Testy integracyjne nadal nie są w CI (§23.6); po 2A grupa blokady staje się s
 
 ### 25.7 Decyzje wymagające właściciela
 
+**Przyjęte przez właściciela 2026-12-19: W-0…W-10 według rekomendacji** (zapis sesji głównej; `AGENTS.md` „Decyzje właściciela”). Skutek W-5: sformułowanie w `odbior-ebics.md` §7.4 do poprawienia w przyroście 2C lub 2D.
+
 | Nr | Decyzja | Rekomendacja | Odrzucona alternatywa |
 | --- | --- | --- | --- |
 | W-0 | Zatwierdzenie tej specyfikacji w zakresie potrzebnym przyrostom „teraz” (plan przewiduje D2 po N1) | zatwierdzić §3–§4 dla 2A od razu; §5–§11 w brzmieniu tej sekcji przed 2B–2D | czekać z całością na N1 |
