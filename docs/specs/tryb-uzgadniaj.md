@@ -1463,3 +1463,49 @@ Bramka 2 (jeden recenzent Opus, tylko odczyt, niezatwierdzony diff kroku 1):
 | G2P-9 | informacja | Zrzut `print_r`/`var_dump` wyciągu pokazuje `accountIban` i `accountOtherId` (istniejące, B1-10) | poprawione z Red: `CanonicalStatement::__debugInfo()` zwraca `toArray()`; test `test_2p2_debug_dump_of_a_statement_shows_no_account_identifier` (Red: zrzut zawierał numer). `var_export` nadal pokazuje pola prywatne; zakaz zrzucania modelu do logu z B1-10 obowiązuje dalej |
 
 Kontrole kroku 1: `vendor/bin/phpunit` (PHP 8.3) OK, 494 testy; `php -l` zmienionych plików na 8.3 czysto (lint na 8.0 robi CI po pushu); formatera i analizy statycznej repozytorium nie ma w `composer.json` (dokument stanu), więc nie zostały uruchomione.
+
+### 26.2 Krok 2: 2P-4, macierz wariantów standardu
+
+`tests/Unit/Reconcile/StandardVariantMatrixTest.php`: każdy wariant przechodzi cały czysty przebieg w kolejności, którą przyjmie klej w 2B — plik XML z `CamtFixtureBuilder` → `CamtParser` → `AccountMatch::check()` dla wyciągów i awiz (dokumenty innego rachunku albo waluty odpadają przed dopięciem, jak zakłada `CamtDetailLinker`) → `CamtDetailLinker` → `StatementChecks::run()` (do silnika tylko wyciągi bez kontroli blokującej) → `ReconcileEngine::match()`. Kod produkcyjny bez zmian.
+
+| Wariant | Test (`test_2p4_…`) | Wynik |
+| --- | --- | --- |
+| Referencje tylko na wpisie (`Ntry/AcctSvcrRef`, szczegół bez `Refs`) | `references_only_on_the_entry` | para na poziomie wpisu, `strong_id` rodzaju `acct_svcr_ref`; tożsamość pozycji równa tożsamości wpisu z tą samą referencją i innymi atrybutami, czyli liczona z referencji |
+| Referencje tylko na szczególe (`TxDtls/Refs`, wpis bez `AcctSvcrRef`) | `references_only_on_the_detail` | wpis bez referencji, szczegół z `AcctSvcrRef` i `EndToEndId`; para wpisu `strong_id` rodzaju `end_to_end_id` (linia z `EndToEndId`) albo `acct_svcr_ref` (linia z referencją szczegółu: N-2, referencja szczegółu zastępuje referencję wpisu jednoszczegółowego) |
+| Brak referencji | `no_references_at_all_pairs_by_attributes` | pary `attributes` (także obciążenie, data w oknie); `duplicate_reference` `skipped` |
+| Nakładające się eksporty, ta sama referencja (inny `NtryRef` w każdym eksporcie) | `overlapping_exports_with_the_same_reference_are_one_position` | jedna pozycja, jedna para, zero grup, zero konfliktów, mostek 0 |
+| Nakładające się eksporty, różna referencja tej samej operacji (N-1) | `overlapping_exports_with_different_references_of_one_operation_stay_open` | linia bez referencji: dwie pozycje, **grupa niejednoznaczna 2 + 1, zero par, różnica mostka = kwota operacji (12000)**. Linia z referencją `B-1` z pierwszego importu (przypadek typowy): para `strong_id` z pozycją `B-1`, pozycja `B-1-X` w `missingInLedger` z oznaczeniem `strong_id_contradiction`, różnica mostka 12000. W obu przypadkach żadnej błędnej pary; w drugim wynik podsuwa dopisanie linii, której nie ma, a ostrzega przed tym tylko mostek i oznaczenie |
+| Nakładające się eksporty bez żadnych referencji (dopisane: wynika z N-1 i N-2) | `overlapping_exports_without_references_merge_by_attributes_and_ordinal` | tożsamość złożona nie zawiera wyciągu, więc ten sam dzień w dwóch eksportach scala się (atrybuty i numery kolejne bliźniaków zgodne); bliźniaki zostają grupą niejednoznaczną 2 + 2 jak w jednym eksporcie; mostek 0 |
+| Rozłączne eksporty tego samego dnia, w każdym jeden z dwóch identycznych wpisów bez referencji (dopisane po bramce 2) | `disjoint_exports_each_with_one_twin_merge_and_lose_one_operation` | **oba wpisy dostają tę samą tożsamość złożoną i scalają się: jedna operacja znika z wyniku**; grupa niejednoznaczna 1 pozycja + 2 linie, różnica mostka −5000. Błędnej pary nie ma, a mostek ujawnia brak, ale lista pozycji jest niepełna. Utrwalone testem, nie poprawione (niżej) |
+| Brak `TxsSummry` | `missing_transaction_summary_is_skipped_not_blocking` | `entry_count`…`net_entry` `skipped`, brak blokady, para |
+| Księgowanie zbiorcze, awizo dopięte po `AcctSvcrRef` | `collective_booking_takes_its_details_from_the_notification` (zestaw „po AcctSvcrRef”; `NtryRef` awiza celowo inny) | dopięcie, dwie pary na poziomie szczegółów `strong_id`, `batch_complete` |
+| …po `NtryRef` (wyciąg bez `AcctSvcrRef`) | ten sam test, zestaw „po NtryRef” | jak wyżej |
+| …bez trafienia | `collective_booking_without_a_notification_hit_stays_whole` | awizo `no_match`; wpis 600,00 w `missingInLedger`, linie szczegółów w `missingInStatement`, zero par (paczka nie jest dzielona bez szczegółów) |
+| `BookgDt/DtTm` zamiast `Dt` | `booking_date_given_as_date_time_uses_its_date_part` | data z części daty, bez przeliczania strefy (`2026-01-15T23:30:00-11:00` → 15 stycznia, choć w UTC to 16); para |
+| Status w trzech postaciach (tekst .04, `Cd` .08, `Prtry` .08) | `entry_status_in_all_three_forms_gives_the_same_model` | ten sam model `toArray()` i ta sama para |
+| Okres złożony z wyciągów dziennych | `period_made_of_daily_statements` | trzy wyciągi jednego pliku, `continuity` `ok`, trzy pary, mostek 0 |
+| Wyciąg wielowalutowy (dwa `Stmt` jednego IBAN: CHF i EUR) | `multi_currency_statement_only_the_account_currency_reaches_the_engine` | `AccountMatch` dla rachunku CHF: CHF `ok`, EUR `currency_mismatch` (blokuje); do silnika trafia tylko CHF (wynik bez wykluczeń). Druga zapora: bez `AccountMatch` silnik wyklucza wpis EUR (`currency_mismatch`, R1) i wynik jest ten sam |
+
+Dowód Red: **brak — testy charakteryzujące**, zielone przy pierwszym uruchomieniu (14 testów, 85 asercji; po bramce 2: 15 testów, 104 asercje, także zielone od razu), bo opisują zachowanie części 1, które okazało się zgodne z oczekiwaniem z §25.2 dla każdego wariantu. Pierwsze uruchomienie upadło z winy testu (metoda pomocnicza `run()` kolidowała z `TestCase::run()`; nazwa zmieniona). Próba z nakładającymi się eksportami bez referencji dała najpierw różnicę mostka −5000 z błędu fikstury (saldo otwarcia drugiego eksportu); poprawiona fikstura, nie kod. Zamiast Red — kontrola siły testów (mutacje kodu produkcyjnego, każda cofnięta): status bez `Prtry` 1 porażka; data bez `DtTm` 1; tożsamość wpisu zawsze złożona 1 (pierwsza wersja testu „ta sama referencja” tego nie wykrywała, bo oba eksporty miały ten sam `NtryRef` — test wzmocniony innym `NtryRef`, co jest też bliższe praktyce banków); tożsamość złożona zależna od wyciągu 1; linker bez klucza `NtryRef` 1; brak `TxsSummry` liczony jak zero 1.
+
+Wnioski dla N1 i 2B (bez zmian kodu):
+
+- Ryzyko N-1 (zmienna referencja tej samej operacji) nie daje błędnej pary w żadnym sprawdzonym wariancie: wynikiem jest grupa niejednoznaczna albo pozycja z oznaczeniem `strong_id_contradiction`, zawsze z różnicą mostka. Przy linii z referencją z poprzedniego importu wynik podsuwa jednak dopisanie linii, której nie ma — ekran 2E musi pokazać oznaczenie i mostek obok takiej pozycji.
+- **Ryzyko tożsamości złożonej (nowe, do N-B):** numer kolejny liczy tylko wpisy o identycznych atrybutach, więc dwa eksporty dają tyle pozycji, ile jest bliźniaków w eksporcie liczniejszym. Rozłączne eksporty tego samego dnia z jednym bliźniakiem każdy (wyciągi w ciągu dnia) scalają dwie operacje w jedną; ujawnia to tylko mostek i linia bez pozycji. Wyciąg dzienny i miesięczny camt.053 obejmują cały dzień, więc pełne eksporty tego nie wywołują. Kod bez zmian, bo każda poprawka zmienia przepis tożsamości (np. okres wyciągu w tożsamości złożonej rozdziela też uczciwie nakładające się eksporty bez referencji, czyli zamienia utratę na zdublowanie): decyzja należy do N-B razem z P3; do tego czasu zachowanie przypina test.
+
+Bramka 1 kroku 2: przegląd fikstur (fikcyjne, salda i sumy spójne), brak zmian kodu produkcyjnego; znalezisko o eksportach bez referencji (scalanie po atrybutach) zapisane w tabeli.
+
+Bramka 2 kroku 2 (jeden recenzent Opus, tylko odczyt; błędów w kodzie produkcyjnym nie znalazł):
+
+| Nr | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2P-10 | średnia | Wariant wielowalutowy nie dowodził, że EUR nie trafia do silnika (silnik sam go wyklucza) | poprawione: asercja braku wykluczeń na ścieżce z `AccountMatch` |
+| G2P-11 | średnia | Wniosek „ryzyko N-1 zawsze daje grupę niejednoznaczną” nieprawdziwy dla linii z referencją z poprzedniego importu | dopisany przypadek (para `strong_id` + `strong_id_contradiction`), wniosek zawężony |
+| G2P-12 | średnia | Kierunek ryzyka eksportu przeciętego w ciągu dnia odwrotny: rozłączne eksporty scalają bliźniaki i gubią operację | dopisany test utrwalający, wniosek poprawiony, decyzja odłożona do N-B |
+| G2P-13 | niska | `+01:00` nie dowodzi braku przeliczania strefy | `-11:00` (w UTC inny dzień) |
+| G2P-14 | niska | Porównanie tożsamości pary z `B::identity()` tautologiczne | porównanie z wpisem o tej samej referencji i innych atrybutach |
+| G2P-15 | niska | Kolejność przebiegu w teście inna niż zakłada `CamtDetailLinker` (`account_match` przed dopięciem) | poprawione w pomocniku i opisie |
+| G2P-16 | niska | Rodzaj identyfikatora pary nie sprawdzany; ścieżka referencji szczegółu (N-2) niesprawdzona | asercje `strongIdType`, dopisany przypadek linii z referencją szczegółu |
+| G2P-17 | niska | Kwoty awiza powtórzone liczbami | wyliczane z `NOTIFIED_DETAILS` i `COLLECTIVE` |
+| G2P-18 | niska | Liczba asercji w specyfikacji (84 zamiast 85) | poprawione |
+| G2P-19 | informacja | Wersja 04 z pominięciem pomocnika; podwójne `link()`; „Statementy”; `parse()` podobne do `CamtParserTest::parseOk` | pomocnik z wersją, słowo poprawione; podwójne `link()` zostawione (czytelność asercji); wspólny pomocnik dopiero przy trzeciej kopii |
