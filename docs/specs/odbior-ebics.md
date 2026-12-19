@@ -4,7 +4,7 @@ execution_tier: deep
 
 # Odbiór wyciągów przez EBICS (pakiet D6)
 
-- **Status: [do zatwierdzenia przez właściciela]**. Specyfikacja napisana 2026-12-18 w trybie max. **Tylko specyfikacja:** bez kluczy, bez połączenia z bankiem, bez kodu. Implementacja nie zaczyna się przed zatwierdzeniem i przed rozstrzygnięciem pytań z §14.
+- **Status: zatwierdzona przez właściciela 2026-12-19** (wszystkie rekomendacje E-P1…E-P8 i decyzje z §4 i §9 przyjęte, §14a). Napisana 2026-12-18 w trybie max. Implementacja jeszcze nie ruszyła: kolejność według §15, start D6-0 na słowo właściciela; połączenie z bankiem dopiero po W-1…W-3. E-P3 (wersja camt.053) to fakt do potwierdzenia w W-1, nie decyzja.
 - Podstawa: ADR-0003 część G (R4-D4) i karta D6 w `melody-meads-ops`; ADR-0001 pkt 4a (odbiór wyciągów należy do BankImport i nie jest zapisem finansowym); przegląd R4 §6. Przyrost poprzedzający: D3 część 2 (rejestr dowodów, `tryb-uzgadniaj.md` §11, P6).
 - Moduł jest uniwersalny: profil banku (parametry zlecenia, adres serwera, identyfikatory) jest konfiguracją, nie kodem. Pierwszym profilem jest PostFinance (EBICS 3.0, BTD). Wszystkie przykłady są fikcyjne.
 
@@ -68,7 +68,7 @@ Dwie części, rozdzielone katalogiem przekazania:
 3. **Blokada:** przebieg odbiornika bierze wyłączną blokadę pliku; drugi przebieg w tym czasie kończy się bez kontaktu z bankiem i zostawia żądanie w kolejce. Dwa równoległe pobrania tego samego użytkownika EBICS są niemożliwe.
 4. **Moduł** czyta `incoming/` (zadanie Dolibarra albo przy otwarciu ekranu), rejestruje każdą paczkę jako dowód tą samą ścieżką co wgrany plik (`tryb-uzgadniaj.md` §5, §11) i pokazuje stan z dziennika (tylko odczyt).
 
-**[do potwierdzenia]** Powody rozdziału:
+**Przyjęte przez właściciela 2026-12-19.** Powody rozdziału:
 
 - ADR-0003 G4 wymaga kluczy poza kontem procesu PHP; proces serwera WWW, który ma klucze, nie spełnia tego z definicji;
 - sprawdzona biblioteka (§14 E-P1) wymaga nowszego PHP (8.5) niż minimum modułu (8.0); osobny proces ma własne środowisko i nie wnosi zależności do Dolibarra;
@@ -177,7 +177,7 @@ Dane wyciągów zawierają IBAN i nazwy kontrahentów. Nie trafiają do logów, 
 
 ## 9. Rachunki w trybie `import`
 
-Paczki z EBICS są tylko dowodami. Dla rachunku w trybie `import` moduł nie uruchamia automatycznie `writePlan()`; użytkownik może wybrać paczkę jako plik do zwykłego importu z podglądem, tą samą ścieżką co wgrany plik. **[do potwierdzenia]** Powód: automatyczny zapis z harmonogramu byłby nową ścieżką zapisu do tabel banku bez podglądu człowieka (`AGENTS.md`, „Nigdy bez właściciela”). Odrzucona alternatywa: automatyczny import po pobraniu.
+Paczki z EBICS są tylko dowodami. Dla rachunku w trybie `import` moduł nie uruchamia automatycznie `writePlan()`; użytkownik może wybrać paczkę jako plik do zwykłego importu z podglądem, tą samą ścieżką co wgrany plik. **Przyjęte przez właściciela 2026-12-19 (E-P6).** Powód: automatyczny zapis z harmonogramu byłby nową ścieżką zapisu do tabel banku bez podglądu człowieka (`AGENTS.md`, „Nigdy bez właściciela”). Odrzucona alternatywa: automatyczny import po pobraniu.
 
 ## 10. Konfiguracja (bez wartości na sztywno)
 
@@ -251,6 +251,23 @@ Paczki z EBICS są tylko dowodami. Dla rachunku w trybie `import` moduł nie uru
 | E-P7 | Struktura repozytorium: odbiornik w tym samym repozytorium (`ebics/`) czy osobnym | to samo repozytorium, osobny katalog i `composer.json` |
 | E-P8 | Mechanizm hasła do kluczy | poświadczenie usługi systemu (szyfrowane przez system), kopia hasła offline |
 
+## 14a. Decyzje właściciela (2026-12-19)
+
+Właściciel przyjął wszystkie rekomendacje z §14 oraz dwie decyzje projektowe:
+
+| Pozycja | Decyzja |
+| --- | --- |
+| E-P1 | `ebics-api/ebics-client-php` w odbiorniku, wersja zablokowana; ostateczne potwierdzenie po próbie S-1 (D6-0) |
+| E-P2 | odbiornik na tym samym serwerze co Dolibarr, osobny użytkownik systemu, własne PHP 8.5 CLI, timer systemu |
+| E-P3 | wersja camt.053 (04 czy 08) do potwierdzenia w piśmie banku W-1 (albo w arkuszu 01765); parser obsługuje obie |
+| E-P4 | bez automatycznego usuwania archiwum i dziennika; okres ustalany z biurem rachunkowym według obowiązku przechowywania |
+| E-P5 | raz dziennie rano w dni robocze plus przycisk „Pobierz” |
+| E-P6 | na rachunku w trybie `import` paczka tylko ręcznie, z podglądem (§9) |
+| E-P7 | to samo repozytorium, katalog `ebics/` z własnym `composer.json`, jedno wydanie; odbiornik opcjonalny |
+| E-P8 | hasło do kluczy przez poświadczenie usługi systemu, kopia offline |
+| §4 | rozdział odbiornik (osobny proces, klucze) / moduł (rejestr, kontrole, ekran) |
+| §9 | brak automatycznego `writePlan()` z EBICS |
+
 ## 15. Plan przyrostów (po zatwierdzeniu)
 
 | Przyrost | Zawartość | Zależy od | Poziom |
@@ -263,4 +280,5 @@ Paczki z EBICS są tylko dowodami. Dla rachunku w trybie `import` moduł nie uru
 
 ## 16. Stan
 
+- 2026-12-19: zatwierdzona przez właściciela, wszystkie rekomendacje przyjęte (§14a). Następny krok: D6-0 (próba S-1 biblioteki bez banku) albo D6-1 (czysta logika, może ruszyć przed N1), na słowo właściciela.
 - 2026-12-18: specyfikacja napisana (tryb max), czeka na zatwierdzenie właściciela i odpowiedzi E-P1…E-P8. Decyzje [do potwierdzenia]: rozdział odbiornik/moduł (§4), brak automatycznego zapisu dla trybu `import` (§9). Fakty o bibliotece pochodzą z odczytu jej źródeł i Packagist w tej sesji (podsumowanie, nie pełny audyt kodu); arkusz banku nieodczytany.
