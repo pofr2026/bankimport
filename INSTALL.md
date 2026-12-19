@@ -39,7 +39,18 @@ oder:
 3. Suchen Sie nach "BankImport" in der Liste
 4. Klicken Sie auf **Aktivieren**
 
-### 3. Berechtigungen konfigurieren
+### 3. Modus je Bankkonto wählen
+
+Ein Bankkonto ohne gewählten Modus erlaubt keinen Import. Als Administrator:
+
+1. Öffnen Sie die Einrichtung des Moduls (**Start** → **Setup** → **Module/Applications**, Zahnrad bei BankImport)
+2. Wählen Sie im Abschnitt **Modus je Bankkonto** für jedes Konto, in das importiert werden soll, **Import** und klicken Sie auf **Ändern**
+
+**Abgleichen** ist für Konten, deren Buchungen ein Mensch oder ein anderes Modul erfasst: BankImport schreibt dort nie Bankbuchungen. Ein Konto, das im Modus Abgleichen war, kann nicht zum Import zurück. Jede Änderung wird mit Benutzer und Zeitpunkt protokolliert.
+
+**Aktualisierung von einer früheren Version:** Nach dem Kopieren der neuen Dateien das Modul einmal deaktivieren und wieder aktivieren (legt die neuen Tabellen an, vorhandene Daten bleiben unverändert), dann den Modus jedes genutzten Kontos wählen. Bis dahin lehnt der Import mit einer Meldung ab.
+
+### 4. Berechtigungen konfigurieren
 
 1. Gehen Sie zu **Start** → **Setup** → **Users & Groups** → **Permissions**
 2. Wählen Sie den gewünschten Benutzer oder die gewünschte Benutzergruppe aus

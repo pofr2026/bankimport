@@ -13,6 +13,8 @@ require_once DOL_DOCUMENT_ROOT . '/core/lib/admin.lib.php';
 // (both trees carry the same Composer autoloader class, so only one of them may be loaded).
 require_once DOL_DOCUMENT_ROOT . '/custom/bankimport/core/class/BankImport.class.php';
 require_once DOL_DOCUMENT_ROOT . '/custom/bankimport/vendor/autoload.php';
+// Works by load order: the older trees this script supports have no AccountModeStore and no
+// AccountModePolicy loaded before the staged ones, so the staged require_once never redeclares.
 // Test support always from the staged tree (an older tree may carry an older copy of it), and
 // new production classes the older tree lacks, after its own autoloader.
 $stagedLoader = function (string $prefix, string $dir): callable {

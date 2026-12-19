@@ -56,8 +56,8 @@ final class UpgradeTest extends TestCase
             $refusal = ImportRunner::processFixture($db, (int) $id, $seed['fixture'])['errors'];
             $this->assertSame([ImportPage::refusalText(AccountModePolicy::MODE_UNSET)], $refusal, 'unset refuses until a mode is chosen');
         }
-        $this->assertSame(['n' => '0'], array_intersect_key($tables[AccountModeStore::TABLE], ['n' => 0]));
-        $this->assertSame(['n' => '0'], array_intersect_key($tables[AccountModeStore::LOG_TABLE], ['n' => 0]));
+        $this->assertSame('0', $tables[AccountModeStore::TABLE]['n']);
+        $this->assertSame('0', $tables[AccountModeStore::LOG_TABLE]['n']);
 
         // After choosing import, the same files give only skips: the import keys did not change.
         foreach ($accounts as $id => $seed) {

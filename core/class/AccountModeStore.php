@@ -25,10 +25,17 @@ final class AccountModeStore
     public const TABLE = 'bankimport_account_mode';
     public const LOG_TABLE = 'bankimport_mode_log';
 
-    /** read(): the mode cannot be read (query failed, e.g. the table is missing before reactivation). */
+    /**
+     * read() and change(): the mode cannot be read or saved (a query failed, e.g. the table is
+     * missing because the module was not reactivated after an update).
+     */
     public const UNREADABLE = 'unreadable';
     /** read() and change(): no such account in the current entity. */
     public const ACCOUNT_UNAVAILABLE = 'account_unavailable';
+
+    /** Language key prefixes: refusal of a change (+ change() result) and label of a mode (+ MODE_*). */
+    public const MODE_REFUSED_KEY = 'BANKIMPORT_ModeRefused_';
+    public const MODE_LABEL_KEY = 'BANKIMPORT_Mode_';
 
     /** @var \DoliDB */
     private $db;
@@ -63,7 +70,7 @@ final class AccountModeStore
     {
         $sql = 'SELECT a.rowid, a.ref, a.label, m.mode FROM ' . MAIN_DB_PREFIX . 'bank_account AS a'
             . ' LEFT JOIN ' . MAIN_DB_PREFIX . self::TABLE . ' AS m ON m.fk_account = a.rowid'
-            . ' WHERE a.entity IN (' . getEntity('bank_account') . ')'
+            . ' WHERE ' . $this->inCurrentEntity('a.entity')
             . ' ORDER BY a.ref';
         $resql = $this->db->query($sql);
         if (!$resql) {
@@ -98,7 +105,8 @@ final class AccountModeStore
      * Change the mode of one account and append the history row, atomically.
      *
      * The account row is locked first, so two concurrent changes of the same account run one after
-     * the other and each history row names the mode it really replaced.
+     * the other and each history row names the mode it really replaced. Meant to be called outside
+     * any open transaction: inside one, Dolibarr's nested rollback would not undo the mode row.
      *
      * @return string|null null on success (also when the mode is already $to: nothing is written),
      *                     else ACCOUNT_UNAVAILABLE, UNREADABLE or an AccountModePolicy::REFUSE_* code
@@ -145,7 +153,10 @@ final class AccountModeStore
             $this->db->rollback();
             return self::UNREADABLE;
         }
-        $this->db->commit();
+        if (!$this->db->commit()) {
+            dol_syslog(__METHOD__ . ' commit ' . $this->db->lasterror(), LOG_ERR);
+            return self::UNREADABLE;
+        }
         return null;
     }
 
@@ -160,7 +171,7 @@ final class AccountModeStore
             return self::ACCOUNT_UNAVAILABLE;
         }
         $sql = 'SELECT entity FROM ' . MAIN_DB_PREFIX . 'bank_account'
-            . ' WHERE rowid = ' . $accountId . ' AND entity IN (' . getEntity('bank_account') . ')'
+            . ' WHERE rowid = ' . $accountId . ' AND ' . $this->inCurrentEntity('entity')
             . ($lock ? ' FOR UPDATE' : '');
         $resql = $this->db->query($sql);
         if (!$resql) {
@@ -169,6 +180,12 @@ final class AccountModeStore
         }
         $obj = $this->db->fetch_object($resql);
         return $obj ? (int) $obj->entity : self::ACCOUNT_UNAVAILABLE;
+    }
+
+    /** Accounts visible in the current entity, as the core bank list filters them (§4.2). */
+    private function inCurrentEntity(string $column): string
+    {
+        return $column . ' IN (' . getEntity('bank_account') . ')';
     }
 
     /**
@@ -185,12 +202,17 @@ final class AccountModeStore
         return $obj ? (string) $obj->mode : null;
     }
 
-    /** Whether the account has ever been switched to reconcile (P2); null on error. */
+    /**
+     * Whether the account has ever been in reconcile mode (P2); null on error. Leaving reconcile
+     * counts too (`mode_from`), so a reconcile row written outside change() cannot be laundered
+     * through unset into import.
+     */
     private function everReconcile(int $accountId): ?bool
     {
+        $reconcile = "'" . $this->db->escape(AccountModePolicy::MODE_RECONCILE) . "'";
         $resql = $this->db->query('SELECT COUNT(*) AS n FROM ' . MAIN_DB_PREFIX . self::LOG_TABLE
             . ' WHERE fk_account = ' . $accountId
-            . " AND mode_to = '" . $this->db->escape(AccountModePolicy::MODE_RECONCILE) . "'");
+            . ' AND (mode_to = ' . $reconcile . ' OR mode_from = ' . $reconcile . ')');
         if (!$resql) {
             dol_syslog(__METHOD__ . ' ' . $this->db->lasterror(), LOG_ERR);
             return null;

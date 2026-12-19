@@ -100,4 +100,3 @@ BANKIMPORT_ModeRefused_unknown_mode=Unbekannter Modus.
 BANKIMPORT_ModeRefused_not_conciliable=Dolibarr erlaubt für dieses Bankkonto keinen Abgleich (Abgleich ausgeschaltet, Kasse oder geschlossenes Konto).
 BANKIMPORT_ModeRefused_reconcile_to_import=Ein Konto, das im Modus Abgleichen war, kann nicht auf Import umgestellt werden: Der Import würde die von Hand erfassten Buchungen verdoppeln.
 BANKIMPORT_ModeRefused_unreadable=Der Modus konnte nicht gelesen oder gespeichert werden. Wurden die Moduldateien gerade aktualisiert, das Modul BankImport einmal deaktivieren und wieder aktivieren (Einstellungen - Module).
-BANKIMPORT_ModeRefused_account_unavailable=Das ausgewählte Bankkonto existiert nicht oder gehört nicht zu diesem Unternehmen.

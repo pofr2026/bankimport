@@ -3,6 +3,8 @@
 
 ## Niewydane
 
+- Each bank account now has a mode, chosen by an administrator in the module setup (section "Mode of each bank account"): **Import** (the statement import as before), **Reconcile** (BankImport will only compare statements with the lines already in Dolibarr and never writes bank lines there; the reconciliation screen itself comes later) or *not chosen*. The import refuses, with a message, every account that is not in Import mode — also when the account id in a form is tampered with. Only accounts Dolibarr lets you reconcile can be set to Reconcile, and an account that has been in Reconcile mode cannot go back to Import (the import would duplicate lines entered by hand). Every change is logged with user and time. Other modules can read the mode from the new table `llx_bankimport_account_mode`.
+- **After updating: nothing is imported until an administrator deactivates and activates the module once (this creates the two new tables; existing bank lines, statement balances and matching keys stay untouched) and chooses Import for each account used.** No account is switched to Import automatically.
 - Imported bank lines (CAMT.053 and CSV) no longer write the counterparty's IBAN into the line's private note; the bank reference, collector reference and creditor ID stay. Duplicate detection is unchanged, so re-importing a file already imported creates no duplicate lines. Existing notes are not changed.
 - The module now declares its minimum PHP version correctly: PHP 8.0 (it was 7.4, but the code already could not run on PHP 7.4). The module descriptor, the Composer requirement, the setup page and the installation guides all state PHP 8.0 or higher.
 

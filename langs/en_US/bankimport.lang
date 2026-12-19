@@ -100,4 +100,3 @@ BANKIMPORT_ModeRefused_unknown_mode=Unknown mode.
 BANKIMPORT_ModeRefused_not_conciliable=Dolibarr does not allow this bank account to be reconciled (reconciliation disabled, cash account or closed account).
 BANKIMPORT_ModeRefused_reconcile_to_import=An account that has been in reconcile mode cannot be switched to import: the import would duplicate the lines entered by hand.
 BANKIMPORT_ModeRefused_unreadable=The mode could not be read or saved. If the module files were just updated, deactivate and activate the BankImport module once (Setup - Modules).
-BANKIMPORT_ModeRefused_account_unavailable=The selected bank account does not exist or does not belong to this company.

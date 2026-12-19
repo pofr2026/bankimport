@@ -44,4 +44,39 @@ final class AccountModeFixture
             throw new \RuntimeException('Mode ' . $mode . ' not set on account ' . $accountId . ': ' . $refusal);
         }
     }
+
+    /**
+     * The raw `mode` column of the account, as another module would read it (K1), or null without row.
+     *
+     * @param \DoliDB $db
+     */
+    public static function storedMode($db, int $accountId): ?string
+    {
+        $resql = $db->query('SELECT mode FROM ' . MAIN_DB_PREFIX . AccountModeStore::TABLE . ' WHERE fk_account = ' . $accountId);
+        if (!$resql) {
+            throw new \RuntimeException('Mode not readable: ' . $db->lasterror());
+        }
+        $row = $db->fetch_row($resql);
+        return $row ? (string) $row[0] : null;
+    }
+
+    /**
+     * History rows of the account, oldest first.
+     *
+     * @param \DoliDB $db
+     * @return list<array{string, string, int}> mode_from, mode_to, fk_user
+     */
+    public static function history($db, int $accountId): array
+    {
+        $resql = $db->query('SELECT mode_from, mode_to, fk_user FROM ' . MAIN_DB_PREFIX . AccountModeStore::LOG_TABLE
+            . ' WHERE fk_account = ' . $accountId . ' ORDER BY rowid');
+        if (!$resql) {
+            throw new \RuntimeException('History not readable: ' . $db->lasterror());
+        }
+        $rows = [];
+        while ($obj = $db->fetch_object($resql)) {
+            $rows[] = [$obj->mode_from, $obj->mode_to, (int) $obj->fk_user];
+        }
+        return $rows;
+    }
 }

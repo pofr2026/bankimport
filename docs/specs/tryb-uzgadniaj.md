@@ -6,6 +6,7 @@ execution_tier: deep
 
 - **Status: [do potwierdzenia]**. Specyfikacja napisana 2026-12-16 w trybie bez nadzoru; czeka na zatwierdzenie właściciela. Decyzje właściciela z 2026-12-17 (§12.5, P2, P6, P13, D1–D29, P9, PHP 8.0): §16a. Implementacja nie zaczyna się przed zatwierdzeniem, z wyjątkiem D3 część 1 (czysta logika, §12), jeśli właściciel potwierdzi decyzje oznaczone tam jako wiążące dla interfejsów.
 - **D3 część 1 (czysta logika, §12): zaimplementowana 2026-12-16 w trybie max, zielona, po obu bramkach, zatwierdzona w `9ff6a73`.** Stan, decyzje [do potwierdzenia] podjęte przy implementacji, dowody Red i zgłoszenia obu bramek: §18. Reguła P13 (identyfikatory powtarzalne) zaimplementowana 2026-12-17: §7.4, §20. UZG-19 (§12.5) zrobione w osobnym przyroście 2026-12-17 (§19).
+- **D3 część 2, przyrost 2A (magazyn trybu rachunku, blokada importu w trzech punktach §4.2, wybór trybu w ustawieniach): zrobiony 2026-12-19, obie bramki, §27.** Tabele `llx_bankimport_account_mode` i `llx_bankimport_mode_log` istnieją; reszta §11 nadal propozycją do przyrostów 2C–2D.
 - Pakiety: D2 (ta specyfikacja), D3 (implementacja: część 1 czysta logika, część 2 baza i ekrany), D4 (odbiór na kopii), D0a (prywatność, §14).
 - Podstawa: ustalenia architektury v1 (recenzja R2): dla każdego rachunku jest jeden wykonawca zapisu; BankImport w trybie „uzgadniaj” przechowuje dowód, pary, braki po obu stronach, konflikty i historię decyzji, a nie tworzy płatności, linii bankowych ani dekretów. Dotychczasowy import zostaje jako osobny tryb, wybierany dla rachunku i blokowany po stronie serwera.
 - Wszystkie przykłady w tym dokumencie są fikcyjne.
@@ -327,7 +328,7 @@ Zachowanie modułu:
 
 ## 11. Rejestr dowodów i decyzji: PROPOZYCJA schematu
 
-**To jest propozycja do decyzji właściciela (P6). Tej nocy schemat się nie zmienia.** Każda tabela wymaga osobnego przyrostu `deep` z instalacją na jednorazowym Dolibarrze.
+**To jest propozycja do decyzji właściciela (P6). Tej nocy schemat się nie zmienia.** (Stan 2026-12-19: po W-1 tabele `llx_bankimport_account_mode` i `llx_bankimport_mode_log` zbudowane w przyroście 2A, §27; pozostałe według §25.4.) Każda tabela wymaga osobnego przyrostu `deep` z instalacją na jednorazowym Dolibarrze.
 
 Stan dzisiejszy: `llx_bankimport_statement` (salda OPBD i CLBD na wyciąg, klucz unikalny rachunek + waluta + `electronic_seq_nb`; `sql/llx_bankimport_statement.sql`) i `llx_bankimport_line_ref` (klucze dopasowania 1:1 z linią, `sql/llx_bankimport_line_ref.sql`). Oryginał pliku nie jest archiwizowany; plik tymczasowy leży w `DOL_DATA_ROOT/bankimport/temp` (`import.php:83`).
 
@@ -1134,13 +1135,13 @@ Poza zakresem tego przyrostu (zostają w D4/D3 część 2): R2-B1 pełny przebie
 
 ### 23.2 Szew trybu rachunku
 
-`tests/Support/Integration/AccountModeFixture::set()` to jedyne miejsce, w którym testy ustawiają tryb. Dziś tylko sprawdza nazwę trybu (`AccountModePolicy::isKnown`) i niczego nie zapisuje, bo magazynu trybu nie ma (P6, §11 proponuje `llx_bankimport_account_mode`). D3 część 2 zastępuje jego ciało zapisem do magazynu; testy się nie zmieniają. **[do potwierdzenia]** Powód: testy opisują zachowanie, nie schemat, więc nie przesądzają P6. Odrzucona alternatywa: tymczasowa stała Dolibarra na tryb — wyglądałaby jak decyzja o schemacie i trzeba by ją migrować.
+`tests/Support/Integration/AccountModeFixture::set()` to jedyne miejsce, w którym testy ustawiają tryb. Dziś tylko sprawdza nazwę trybu (`AccountModePolicy::isKnown`) i niczego nie zapisuje, bo magazynu trybu nie ma (P6, §11 proponuje `llx_bankimport_account_mode`). D3 część 2 zastępuje jego ciało zapisem do magazynu; testy się nie zmieniają (zrobione w 2A: zapis przez `AccountModeStore::change()`, §27.2). **[do potwierdzenia]** Powód: testy opisują zachowanie, nie schemat, więc nie przesądzają P6. Odrzucona alternatywa: tymczasowa stała Dolibarra na tryb — wyglądałaby jak decyzja o schemacie i trzeba by ją migrować.
 
 ### 23.3 Harness
 
 - `tests/harness/harness.env`: obrazy (`dolibarr/dolibarr:24.0.4`, `mariadb:11.4`, nadpisywalne zmiennymi `BI_HARNESS_*`), nazwy kontenerów, hasła wyłącznie testowe.
 - `tests/harness/up.sh`: zawsze od pustej bazy; moduł zamontowany tylko do odczytu w `htdocs/custom/bankimport`; `install-module.php` wywołuje `activateModule('modBankImport')` i sprawdza tabele modułu. `down.sh` usuwa wszystko. Start ok. 40 s.
-- `tests/harness/run-integration.sh`: PHPUnit w kontenerze Dolibarra (`phpunit.integration.xml`, katalog `tests/Integration`, `failOnWarning` jak w zestawie jednostkowym). Dolibarr ładowany przez `auto_prepend_file` (`tests/harness/dolibarr.php`), bo PHPUnit wczytuje bootstrap wewnątrz metody, a `master.inc.php` musi działać w zakresie globalnym. Grupa `pending-d3-part2` jest wyłączona zawsze, gdy argumenty nie zawierają `--group`; `--group pending-d3-part2` uruchamia przygotowany Red. Baza jest świeża przy każdym `up.sh` i wspólna dla przebiegów do następnego; każdy test zakłada własny rachunek.
+- `tests/harness/run-integration.sh`: PHPUnit w kontenerze Dolibarra (`phpunit.integration.xml`, katalog `tests/Integration`, `failOnWarning` jak w zestawie jednostkowym). Dolibarr ładowany przez `auto_prepend_file` (`tests/harness/dolibarr.php`), bo PHPUnit wczytuje bootstrap wewnątrz metody, a `master.inc.php` musi działać w zakresie globalnym. Grupa `pending-d3-part2` była wyłączona zawsze, gdy argumenty nie zawierały `--group`; od 2A (§27) jej testy są w przebiegu domyślnym, a domyślnie wyłączona jest tylko grupa `upgrade` (scenariusz `upgrade.sh`). Baza jest świeża przy każdym `up.sh` i wspólna dla przebiegów do następnego; każdy test zakłada własny rachunek.
 - HTTP: `HttpSession` (rozszerzenie curl obecne w obrazie) loguje się jak przeglądarka; `ImportPage` wysyła podgląd i `commit`. Bez nowej zależności Composera.
 - **[do potwierdzenia]** Wzorzec harnessu: według zadania właściciela miał nim być `dolibarr-TPOS-offline/test/harness`, ale dostęp do tego repozytorium w tej sesji został odrzucony; harness zbudowano samodzielnie na tych samych obrazach (`dolibarr/dolibarr:24.0.4`, `mariadb:11.4`). Do ujednolicenia nazw i skryptów z TakePOS Next przy najbliższej okazji. Pytanie P8 (§16) dotyczy narzędzia end-to-end przeglądarki; harness używa wyłącznie Dockera i obrazów już używanych w projekcie.
 
@@ -1550,7 +1551,7 @@ Bramka 1 kroku 4: tylko kod testowy; brak sieci i danych spoza repozytorium; dan
 
 ## 27. Przyrost 2A: magazyn trybu rachunku i blokada serwerowa (2026-12-19, tryb max, `deep`)
 
-**Status: w toku** (sesja zadaniowa linii BankImport, polecenie sesji głównej; decyzje W-0…W-3 przyjęte przez właściciela 2026-12-19, §25.7). Zakres: kryteria 2A-1…2A-9 z §25.4. Wersja modułu bez zmian (0.0.18).
+**Status: zrobiony 2026-12-19, obie bramki** (sesja zadaniowa linii BankImport, polecenie sesji głównej; decyzje W-0…W-3 przyjęte przez właściciela 2026-12-19, §25.7). Zakres: kryteria 2A-1…2A-9 z §25.4. Wersja modułu bez zmian (0.0.18). Kroki 1–4 zatwierdzone kolejno na gałęzi `claude/d3cz2-2a`, na `main` dopiero po obu bramkach.
 
 ### 27.1 Krok 1: reguły zmiany trybu i schemat (J)
 
@@ -1579,3 +1580,65 @@ Bramka 1 kroku 4: tylko kod testowy; brak sieci i danych spoza repozytorium; dan
 - `UpgradeTest` (jeden test, kroki w kolejności na jednej instancji): przed ponowną aktywacją import odmawia komunikatem `unreadable` (2A-4 w prawdziwym scenariuszu) i nic się nie zmienia; wyłączenie i włączenie modułu bez błędów; `FinancialSnapshot` i tabele modułu istniejące przed aktualizacją bez zmian (liczba wierszy i `CHECKSUM TABLE`), nowe tabele są, puste; każdy rachunek `unset` w `accounts()` i w `read()`, import odmawia do wyboru trybu (W-3); po wyborze `import` ponowny import tych samych plików daje same pominięcia (klucze importu bez zmian), migawka bez zmian.
 - Wynik: z `v0.0.18` (wydanie; bez `llx_bankimport_line_ref`, które powstaje przy aktywacji) zielony, 24 asercje; z `283c138` (`main` przed 2A, z `line_ref`) zielony, 25 asercji.
 - Red: test powstał po kodzie, więc sprawdzony mutacją: „brak wiersza = `import`” (odrzucona alternatywa W-3) w `AccountModeStore::read()` — pierwsza wersja testu ją przepuściła (sprawdzała tylko `accounts()`), po dopisaniu asercji `read()` i odmowy importu mutacja upada (`read account 1`); mutacja cofnięta.
+
+### 27.5 Kryteria i dowody
+
+| Id | Dowód | Wynik |
+| --- | --- | --- |
+| 2A-1 | `AccountModeSchemaTest` (J: kolumny publiczne, komentarz K1, `mode` mieści każdą stałą, indeks historii); `AccountModeStoreTest::test_2a1_*` (I: kolumny w bazie, zapisane wartości równe stałym `AccountModePolicy`, `entity` rachunku, wyłączenie i włączenie modułu bez błędów z zachowaniem trybu i historii); `install-module.php` sprawdza obie tabele przy każdym `up.sh` | zielone |
+| 2A-2 | dawna grupa `pending-d3-part2` (10 testów `ReconcileModeNoFinancialWritesTest`, `ImportPageRefusesNonImportAccountTest`): Red 10/10 na początku sesji, zielone po kroku 2; zmienione wyłącznie ciało `AccountModeFixture::set()`, asercja komunikatu odmowy (G2-6) i opisy klas; atrybut grupy usunięty, testy w przebiegu domyślnym; `run-integration.sh` wyłącza teraz domyślnie tylko grupę `upgrade` | zielone |
+| 2A-3 | `ImportModeWritesTest` (3) w trybie `import`: każdy wpis raz, ponowienie same pominięcia, podgląd i `commit` przez HTTP zapisują; UZG-02 przez `test_write_plan_itself_refuses_and_writes_nothing` (bez transakcji) i sfałszowany `commit` | zielone |
+| 2A-4 | `ImportBlockTest::test_2a4_*` (tabela trybu ukryta: `processFile()` i podgląd HTTP odmawiają komunikatem `unreadable`, który każe wyłączyć i włączyć moduł; zero zapisów); `UpgradeTest` w prawdziwym scenariuszu aktualizacji | zielone |
+| 2A-5 | `AccountModeStoreTest::test_uzg04_*` (reguły, historia, `reconcile → import` także przez `unset` i przy trybie wpisanym z pominięciem magazynu, `reconcile` tylko dla `canBeConciliated()`); `SetupPageModeTest` (administrator i token, brak i zły token, użytkownik bez administratora odrzucony przez `accessforbidden()`, nie przez token; odmowa z komunikatem) | zielone |
+| 2A-6 | `AccountModeStoreTest::test_uzg05_*`, `ImportBlockTest::test_2a6_*`, `SetupPageModeTest::test_2a6_*`: rachunek innego podmiotu nie jest na liście, `read()` = `account_unavailable`, zmiana identyfikatorem odmówiona z komunikatem, import odmówiony, zero zapisów | zielone |
+| 2A-7 | `tests/harness/upgrade.sh` z `v0.0.18` i z `283c138`, `UpgradeTest` (§27.4) | zielone |
+| 2A-8 | `WritePathChokePointTest`: inwentarz zapytań rośnie wyłącznie o `AccountModeStore::change` (INSERT ×2, UPDATE — tabele trybu) i `new Account` tylko do odczytu w `AccountModeStore::changeRefusal`; `writePlan()` nadal jedynym miejscem `addline`/`updateImportKey`, wołanym tylko z dwóch gałęzi `processFile()`. `ImportBlockTest::test_2a8_*`: po pierwszym odczycie tabela znika, a ten sam obiekt dalej importuje do tego rachunku (brak odczytu na wpis), inny rachunek jest czytany od nowa | zielone |
+| 2A-9 | teksty w `langs/en_US` i `langs/de_DE`; `ChangeLog.md` „Niewydane” (dwa punkty: tryby; po aktualizacji wyłączyć i włączyć moduł i wybrać tryb); `INSTALL.md` krok „Modus je Bankkonto wählen” z akapitem o aktualizacji; wersja 0.0.18 bez zmian | przegląd |
+
+Kontrole końcowe: `vendor/bin/phpunit` (PHP 8.3) 541 zielonych, 9 pomijanych (schematy ISO, §26.4); `tests/harness/run-integration.sh` na świeżym harnessie (Dolibarr 24.0.4, MariaDB 11.4, PHP 8.5) 39 zielonych; `tests/harness/upgrade.sh v0.0.18` i `283c138` zielone; `php -l` całego repozytorium na `php:8.0-cli` czysto; `bash -n` skryptów harnessu czysto (shellcheck niedostępny). Deprecacje w przebiegu integracyjnym: `fgetcsv()` (§23.5) i dwie z deskryptora (niżej).
+
+### 27.6 Decyzje sesji [do potwierdzenia]
+
+- **D2A-a** `reconcile → unset` dozwolone (K1 §2.2 każe nim oddać rachunek drugiemu modułowi), a `import` zablokowany na zawsze dla rachunku, który był w trybie `reconcile` (historia: `mode_to` albo `mode_from`). Powód: bez tego droga `reconcile → unset → import` obchodzi P2. Odrzucona alternatywa: zakaz wyjścia z `reconcile` (łamie K1).
+- **D2A-b** Wybór `unset` zapisuje jawny wiersz `unset` (nie usuwa wiersza). Powód: jedna postać dla czytelnika K1 i ślad w historii. Odrzucona alternatywa: usunięcie wiersza.
+- **D2A-c** Kolumna `entity` = podmiot rachunku w chwili zmiany. Odrzucona alternatywa: podmiot zalogowanego administratora (przy rachunku współdzielonym różniłby się od rachunku).
+- **D2A-d** Reguły zmiany w magazynie, uprawnienie administratora na stronie; `AccountModeStore::change()` nie sprawdza uprawnień sam. Powód: jedno miejsce wywołania; przyszły punkt wejścia (2E) musi sprawdzić uprawnienie. Odrzucona alternatywa: przekazywanie `User` z wymogiem `admin` do magazynu (fikstury testów musiałyby to obchodzić).
+- **D2A-e** `CSRFCHECK_WITH_TOKEN` na stronie ustawień (token wymagany niezależnie od konfiguracji instancji). Odrzucona alternatywa: poleganie na `MAIN_SECURITY_CSRF_WITH_TOKEN`.
+- **D2A-f** Formularz importu nadal pokazuje wszystkie rachunki; rachunek nie w trybie `import` dostaje odmowę z komunikatem po wysłaniu. Odrzucona alternatywa: filtrowanie listy (cicha znikająca pozycja bez wyjaśnienia).
+- **D2A-g** Wiersze trybu i historii zostają po usunięciu rachunku w Dolibarrze (retencja poza v1, §11). Ryzyko pomijalne: identyfikatory rachunków nie są używane ponownie.
+- **D2A-h** Scenariusz aktualizacji domyślnie z wydania `v0.0.18` (stan użytkowników), dodatkowo uruchomiony z `283c138`.
+
+### 27.7 Bramki
+
+Bramka 1 (sesja; od repozytorium na zewnątrz): blokada zamknięta domyślnie w trzech punktach (każdy stan poza `import`, także błąd odczytu i rachunek poza podmiotem, odmawia), `writePlan()` odmawia przed deduplikacją i transakcją, brak podwójnych linii przy ponownym imporcie i nakładających się wyciągach bez zmian (klucze importu nietknięte, `UpgradeTest`), zgodność rachunku i podmiotu (filtr `getEntity('bank_account')` w jednym pomocniku), uprawnienia i CSRF na stronie ustawień, SQL tylko z rzutowanymi liczbami i `escape()`, brak IBAN w nowych tabelach i logach (logowany jest tylko `lasterror()`), parser bez zmian. Poprawione w bramce 1: filtr podmiotu budowany w dwóch metodach → `inCurrentEntity()`. Bez wysokich i średnich.
+
+Bramka 2 (jeden recenzent Opus, tylko odczyt, diff `283c138`..drzewo robocze): 0 wysokich.
+
+| Nr | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2A-1 | średnia | test użytkownika bez administratora mógł przejść, bo token został odrzucony, a nie uprawnienie | poprawione: asercja strony `accessforbidden()` i braku odmowy CSRF |
+| G2A-2 | niska | P2 opierało się tylko na `mode_to = 'reconcile'`; tryb wpisany z pominięciem magazynu dało się „wyprać” przez `unset` | poprawione z Red (`test_uzg04_reconcile_written_outside_the_store_still_blocks_import`: `null` zamiast `reconcile_to_import`): liczy się też `mode_from` |
+| G2A-3 | niska | test 2A-6 przez HTTP i test tokenu sprawdzały tylko „nic się nie zmieniło” | 2A-6: asercja komunikatu odmowy; test tokenu zostaje strażą (opisane w §27.3) |
+| G2A-4 | niska | przedrostki kluczy językowych trybu wpisane kilka razy | poprawione: `AccountModeStore::MODE_REFUSED_KEY`, `MODE_LABEL_KEY` |
+| G2A-5 | niska | dwa klucze z tym samym tekstem dla rachunku poza podmiotem | poprawione: jeden klucz (`BANKIMPORT_ImportRefused_account_unavailable`) na obu stronach |
+| G2A-6 | niska | `accountExists()` bez filtra podmiotu obok nowej kontroli | odłożone: zachowanie sprzed przyrostu, rachunek obcego podmiotu i tak dostaje odmowę z `importRefusal()`; ujednolicenie przy 2B (czytnik rachunku z podmiotem, E12) |
+| G2A-7 | niska | komunikat „zmieniono” także przy zmianie na ten sam tryb | poprawione: tylko gdy tryb przed zmianą był inny |
+| G2A-8 | niska | niesprawdzone przywrócenie tabeli w `finally` | poprawione: wyjątek |
+| G2A-9 | niska | pomocnicze zapytania testów powielone w dwóch testach | poprawione: `AccountModeFixture::storedMode()`, `history()`, `HarnessFixtures::accountRef()` |
+| G2A-10 | niska | `accounts()` robi N+1 zapytań | zostawione: strona ustawień, kilka rachunków; `canBeConciliated()` z rdzenia zamiast powielania reguły |
+| G2A-11 | niska | okrężna asercja w `UpgradeTest` | poprawione |
+| G2A-12 | info | zbędne drugie `setAccountId()` w `upload` | poprawione |
+| G2A-13 | info | komentarz CSRF nieprecyzyjny; pełna nazwa klasy zamiast `use` | poprawione |
+| G2A-14 | info | opis `UNREADABLE` tylko dla `read()` | poprawione |
+| G2A-15 | info | wynik `commit()` niesprawdzany; zagnieżdżona transakcja | poprawione: błąd `commit()` = `unreadable`; w opisie: wywoływać poza otwartą transakcją |
+| G2A-16 | info | `upgrade-seed.php` działa dzięki kolejności ładowania | dopisany komentarz |
+
+### 27.8 Znaleziska poboczne
+
+- `activateModule()` dla modułu już aktywnego nic nie robi; ponowna aktywacja po aktualizacji plików to wyłączenie i włączenie (komunikaty, `INSTALL.md`, `ChangeLog.md`).
+- Deskryptor tworzy dynamiczne właściwości `$license` i `$special` (`modBankImport.class.php:30-31`), deprecacja na PHP 8.2+ widoczna, gdy test tworzy deskryptor; zmiana deskryptora poza zakresem, do osobnego drobnego przyrostu.
+- Harness: Docker Hub zwracał 429; obrazy pobrane z `mirror.gcr.io` i oznaczone nazwami z `harness.env`. Composer w tym środowisku instaluje pakiety ze źródeł (`vendor/*/.git`), a obraz Dolibarra blokuje `proc_open`, więc PHPUnit w kontenerze upada; obejście: usunąć katalogi `.git` z `vendor/`.
+
+### 27.9 Następny krok
+
+2B (klej tylko do odczytu, §25.4) w nowej sesji. Kontrakt K1: tabela trybu istnieje (publiczne kolumny bez zmian względem K1 §1.5), karta K1 w `melody-meads-ops` mówi jeszcze „tabela jeszcze nie istnieje” — do aktualizacji przez sesję główną.

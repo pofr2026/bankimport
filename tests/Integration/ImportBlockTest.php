@@ -102,7 +102,9 @@ final class ImportBlockTest extends TestCase
         try {
             $body();
         } finally {
-            $db->query('RENAME TABLE ' . $table . self::HIDDEN_SUFFIX . ' TO ' . $table);
+            if (!$db->query('RENAME TABLE ' . $table . self::HIDDEN_SUFFIX . ' TO ' . $table)) {
+                throw new \RuntimeException('Mode table not restored, later tests would fail: ' . $db->lasterror());
+            }
         }
     }
 }

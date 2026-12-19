@@ -36,9 +36,10 @@ final class AccountModeStoreTest extends TestCase
         $accountId = HarnessFixtures::createBankAccount($db, $user);
         foreach ([AccountModePolicy::MODE_IMPORT, AccountModePolicy::MODE_RECONCILE, AccountModePolicy::MODE_UNSET] as $mode) {
             AccountModeFixture::set($db, $accountId, $mode);
-            $this->assertSame($mode, $this->rawMode($accountId));
+            $this->assertSame($mode, AccountModeFixture::storedMode($db, $accountId));
         }
-        $this->assertSame((string) $GLOBALS['conf']->entity, $this->scalar('SELECT entity FROM ' . MAIN_DB_PREFIX . AccountModeStore::TABLE . ' WHERE fk_account = ' . $accountId));
+        $resql = $db->query('SELECT entity FROM ' . MAIN_DB_PREFIX . AccountModeStore::TABLE . ' WHERE fk_account = ' . $accountId);
+        $this->assertSame((string) $GLOBALS['conf']->entity, (string) $db->fetch_row($resql)[0]);
     }
 
     public function test_2a1_reactivation_is_safe_and_keeps_modes(): void
@@ -46,12 +47,12 @@ final class AccountModeStoreTest extends TestCase
         global $db, $user;
         $accountId = HarnessFixtures::createBankAccount($db, $user);
         AccountModeFixture::set($db, $accountId, AccountModePolicy::MODE_IMPORT);
-        $logRows = $this->historyCount($accountId);
+        $logRows = count(AccountModeFixture::history($db, $accountId));
 
         $this->assertSame([], HarnessFixtures::reactivateModule());
         $this->assertTrue(isModEnabled('bankimport'), 'module active again');
         $this->assertSame(AccountModePolicy::MODE_IMPORT, (new AccountModeStore($db))->read($accountId));
-        $this->assertSame($logRows, $this->historyCount($accountId));
+        $this->assertSame($logRows, count(AccountModeFixture::history($db, $accountId)));
     }
 
     public function test_an_account_without_a_row_is_unset(): void
@@ -59,7 +60,7 @@ final class AccountModeStoreTest extends TestCase
         global $db, $user;
         $accountId = HarnessFixtures::createBankAccount($db, $user);
         $this->assertSame(AccountModePolicy::MODE_UNSET, (new AccountModeStore($db))->read($accountId));
-        $this->assertNull($this->rawMode($accountId));
+        $this->assertNull(AccountModeFixture::storedMode($db, $accountId));
     }
 
     public function test_uzg04_every_change_appends_one_history_row_and_a_repeat_none(): void
@@ -75,7 +76,7 @@ final class AccountModeStoreTest extends TestCase
         $this->assertSame([
             [AccountModePolicy::MODE_UNSET, AccountModePolicy::MODE_IMPORT, (int) $user->id],
             [AccountModePolicy::MODE_IMPORT, AccountModePolicy::MODE_RECONCILE, (int) $user->id],
-        ], $this->history($accountId));
+        ], AccountModeFixture::history($db, $accountId));
     }
 
     /** P2 (§16a): reconcile never goes back to import, not even through unset (K1 §2.2 allows unset). */
@@ -90,7 +91,23 @@ final class AccountModeStoreTest extends TestCase
         $this->assertNull($store->change($accountId, AccountModePolicy::MODE_UNSET, $user));
         $this->assertSame(AccountModePolicy::REFUSE_RECONCILE_TO_IMPORT, $store->change($accountId, AccountModePolicy::MODE_IMPORT, $user));
         $this->assertSame(AccountModePolicy::MODE_UNSET, $store->read($accountId));
-        $this->assertCount(2, $this->history($accountId), 'refusals leave no history row');
+        $this->assertCount(2, AccountModeFixture::history($db, $accountId), 'refusals leave no history row');
+    }
+
+    /**
+     * P2 fail-closed (gate 2, G2A-2): a reconcile mode that reached the table without a history row
+     * (manual SQL, another module) still counts once it is left through change().
+     */
+    public function test_uzg04_reconcile_written_outside_the_store_still_blocks_import(): void
+    {
+        global $db, $user;
+        $accountId = HarnessFixtures::createBankAccount($db, $user);
+        $this->assertNotFalse($db->query('INSERT INTO ' . MAIN_DB_PREFIX . AccountModeStore::TABLE
+            . " (fk_account, entity, mode) VALUES (" . $accountId . ", " . (int) $GLOBALS['conf']->entity . ", '" . AccountModePolicy::MODE_RECONCILE . "')"));
+        $store = new AccountModeStore($db);
+
+        $this->assertNull($store->change($accountId, AccountModePolicy::MODE_UNSET, $user));
+        $this->assertSame(AccountModePolicy::REFUSE_RECONCILE_TO_IMPORT, $store->change($accountId, AccountModePolicy::MODE_IMPORT, $user));
     }
 
     public function test_uzg04_reconcile_only_for_an_account_dolibarr_lets_reconcile(): void
@@ -109,7 +126,7 @@ final class AccountModeStoreTest extends TestCase
         global $db, $user;
         $accountId = HarnessFixtures::createBankAccount($db, $user);
         $this->assertSame(AccountModePolicy::REFUSE_UNKNOWN_MODE, (new AccountModeStore($db))->change($accountId, 'IMPORT', $user));
-        $this->assertNull($this->rawMode($accountId));
+        $this->assertNull(AccountModeFixture::storedMode($db, $accountId));
     }
 
     /** UZG-05: an account of another entity is neither listed, nor readable, nor changeable by id. */
@@ -122,8 +139,8 @@ final class AccountModeStoreTest extends TestCase
 
         $this->assertSame(AccountModeStore::ACCOUNT_UNAVAILABLE, $store->read($foreign));
         $this->assertSame(AccountModeStore::ACCOUNT_UNAVAILABLE, $store->change($foreign, AccountModePolicy::MODE_IMPORT, $user));
-        $this->assertNull($this->rawMode($foreign));
-        $this->assertSame([], $this->history($foreign));
+        $this->assertNull(AccountModeFixture::storedMode($db, $foreign));
+        $this->assertSame([], AccountModeFixture::history($db, $foreign));
 
         $listed = array_column($store->accounts(), 'id');
         $this->assertContains($own, $listed);
@@ -145,37 +162,5 @@ final class AccountModeStoreTest extends TestCase
         $this->assertSame([AccountModePolicy::MODE_IMPORT, AccountModePolicy::MODE_RECONCILE], $byId[$fresh]['targets']);
         $this->assertSame([AccountModePolicy::MODE_UNSET], $byId[$reconciled]['targets']);
         $this->assertSame([AccountModePolicy::MODE_IMPORT], $byId[$cash]['targets']);
-    }
-
-    private function rawMode(int $accountId): ?string
-    {
-        return $this->scalar('SELECT mode FROM ' . MAIN_DB_PREFIX . AccountModeStore::TABLE . ' WHERE fk_account = ' . $accountId);
-    }
-
-    private function historyCount(int $accountId): int
-    {
-        return count($this->history($accountId));
-    }
-
-    /** @return list<array{string, string, int}> */
-    private function history(int $accountId): array
-    {
-        global $db;
-        $resql = $db->query('SELECT mode_from, mode_to, fk_user FROM ' . MAIN_DB_PREFIX . AccountModeStore::LOG_TABLE
-            . ' WHERE fk_account = ' . $accountId . ' ORDER BY rowid');
-        $rows = [];
-        while ($obj = $db->fetch_object($resql)) {
-            $rows[] = [$obj->mode_from, $obj->mode_to, (int) $obj->fk_user];
-        }
-        return $rows;
-    }
-
-    private function scalar(string $sql): ?string
-    {
-        global $db;
-        $resql = $db->query($sql);
-        $this->assertNotFalse($resql, $sql);
-        $row = $db->fetch_row($resql);
-        return $row ? (string) $row[0] : null;
     }
 }

@@ -132,7 +132,6 @@ if ($action == 'upload') {
             setEventMessages($error, null, 'errors');
         }
     } else {
-        $bankImport->setAccountId($accountid);
         $bankImport->setEncoding($encoding);
 
         if (!$bankImport->validateFile($_FILES['statement'])) {

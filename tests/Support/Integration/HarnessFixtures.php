@@ -119,6 +119,17 @@ final class HarnessFixtures
         return [(int) $id, $login, $password];
     }
 
+    /** @param \DoliDB $db */
+    public static function accountRef($db, int $accountId): string
+    {
+        $resql = $db->query('SELECT ref FROM ' . MAIN_DB_PREFIX . 'bank_account WHERE rowid = ' . $accountId);
+        $row = $resql ? $db->fetch_row($resql) : null;
+        if (!$row) {
+            throw new \RuntimeException('No bank account ' . $accountId);
+        }
+        return (string) $row[0];
+    }
+
     public static function fixturePath(string $relative): string
     {
         return dirname(__DIR__, 2) . '/fixtures/' . $relative;

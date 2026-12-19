@@ -23,11 +23,11 @@ final class SetupPageModeTest extends TestCase
         $accountId = HarnessFixtures::createBankAccount($db, $user);
         $http = HttpSession::loginAsHarnessAdmin();
 
-        $this->assertStringContainsString(dol_escape_htmltag($this->refOf($accountId)), $http->get(SetupPage::PATH), 'account listed');
+        $this->assertStringContainsString(dol_escape_htmltag(HarnessFixtures::accountRef($db, $accountId)), $http->get(SetupPage::PATH), 'account listed');
         SetupPage::changeMode($http, $accountId, AccountModePolicy::MODE_IMPORT);
 
         $this->assertSame(AccountModePolicy::MODE_IMPORT, (new AccountModeStore($db))->read($accountId));
-        $this->assertSame(1, $this->historyCount($accountId));
+        $this->assertSame(1, count(AccountModeFixture::history($db, $accountId)));
     }
 
     public function test_2a5_a_request_without_token_changes_nothing(): void
@@ -40,7 +40,7 @@ final class SetupPageModeTest extends TestCase
         SetupPage::changeMode($http, $accountId, AccountModePolicy::MODE_IMPORT, 'not-the-session-token');
 
         $this->assertSame(AccountModePolicy::MODE_UNSET, (new AccountModeStore($db))->read($accountId));
-        $this->assertSame(0, $this->historyCount($accountId));
+        $this->assertSame(0, count(AccountModeFixture::history($db, $accountId)));
     }
 
     public function test_2a5_a_user_who_is_not_administrator_changes_nothing(): void
@@ -52,11 +52,14 @@ final class SetupPageModeTest extends TestCase
         $admin = HttpSession::loginAsHarnessAdmin();
 
         // The token of a page the non-administrator can open, so only the right is missing.
-        SetupPage::changeMode($http, $accountId, AccountModePolicy::MODE_IMPORT, HttpSession::metaToken($http->get('/index.php')));
+        $page = SetupPage::changeMode($http, $accountId, AccountModePolicy::MODE_IMPORT, HttpSession::metaToken($http->get('/index.php')));
+
+        $this->assertTrue(SetupPage::isAccessForbidden($page), 'refused by the administrator check');
+        $this->assertFalse(SetupPage::isCsrfRefusal($page), 'not by the token check');
 
         $this->assertSame(AccountModePolicy::MODE_UNSET, (new AccountModeStore($db))->read($accountId));
-        $this->assertSame(0, $this->historyCount($accountId));
-        $this->assertStringContainsString(dol_escape_htmltag($this->refOf($accountId)), $admin->get(SetupPage::PATH), 'control: the page works for the administrator');
+        $this->assertSame(0, count(AccountModeFixture::history($db, $accountId)));
+        $this->assertStringContainsString(dol_escape_htmltag(HarnessFixtures::accountRef($db, $accountId)), $admin->get(SetupPage::PATH), 'control: the page works for the administrator');
     }
 
     /** P2 over HTTP: the refusal is shown and nothing changes. */
@@ -70,9 +73,9 @@ final class SetupPageModeTest extends TestCase
         $page = SetupPage::changeMode($http, $accountId, AccountModePolicy::MODE_IMPORT);
 
         $langs->load('bankimport@bankimport');
-        $this->assertTrue(ImportPage::showsMessage($page, $langs->trans('BANKIMPORT_ModeRefused_' . AccountModePolicy::REFUSE_RECONCILE_TO_IMPORT)));
+        $this->assertTrue(ImportPage::showsMessage($page, $langs->trans(AccountModeStore::MODE_REFUSED_KEY . AccountModePolicy::REFUSE_RECONCILE_TO_IMPORT)));
         $this->assertSame(AccountModePolicy::MODE_RECONCILE, (new AccountModeStore($db))->read($accountId));
-        $this->assertSame(1, $this->historyCount($accountId));
+        $this->assertSame(1, count(AccountModeFixture::history($db, $accountId)));
     }
 
     /** 2A-6 / UZG-05 over HTTP: not listed, and its id named directly changes nothing. */
@@ -82,25 +85,11 @@ final class SetupPageModeTest extends TestCase
         $foreign = HarnessFixtures::createForeignBankAccount($db, $user);
         $http = HttpSession::loginAsHarnessAdmin();
 
-        $this->assertStringNotContainsString(dol_escape_htmltag($this->refOf($foreign)), $http->get(SetupPage::PATH));
-        SetupPage::changeMode($http, $foreign, AccountModePolicy::MODE_IMPORT);
+        $this->assertStringNotContainsString(dol_escape_htmltag(HarnessFixtures::accountRef($db, $foreign)), $http->get(SetupPage::PATH));
+        $page = SetupPage::changeMode($http, $foreign, AccountModePolicy::MODE_IMPORT);
 
-        $this->assertSame(0, $this->historyCount($foreign));
-        $resql = $db->query('SELECT COUNT(*) FROM ' . MAIN_DB_PREFIX . AccountModeStore::TABLE . ' WHERE fk_account = ' . $foreign);
-        $this->assertSame('0', (string) $db->fetch_row($resql)[0]);
-    }
-
-    private function refOf(int $accountId): string
-    {
-        global $db;
-        $resql = $db->query('SELECT ref FROM ' . MAIN_DB_PREFIX . 'bank_account WHERE rowid = ' . $accountId);
-        return (string) $db->fetch_row($resql)[0];
-    }
-
-    private function historyCount(int $accountId): int
-    {
-        global $db;
-        $resql = $db->query('SELECT COUNT(*) FROM ' . MAIN_DB_PREFIX . AccountModeStore::LOG_TABLE . ' WHERE fk_account = ' . $accountId);
-        return (int) $db->fetch_row($resql)[0];
+        $this->assertTrue(ImportPage::showsMessage($page, ImportPage::refusalText(AccountModeStore::ACCOUNT_UNAVAILABLE)), 'the request reached the action and was refused');
+        $this->assertSame([], AccountModeFixture::history($db, $foreign));
+        $this->assertNull(AccountModeFixture::storedMode($db, $foreign));
     }
 }
