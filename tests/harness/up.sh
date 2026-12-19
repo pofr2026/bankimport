@@ -45,6 +45,6 @@ until docker exec "$DOLI_CT" test -f "$BI_HARNESS_INSTALL_LOCK" 2>/dev/null \
 done
 
 if [ "$BI_HARNESS_MOUNT_MODULE" = 1 ]; then
-  docker exec -w "$BI_HARNESS_MODULE_DIR" "$DOLI_CT" php tests/harness/install-module.php
+  docker exec -u "$BI_HARNESS_PHP_USER" -w "$BI_HARNESS_MODULE_DIR" "$DOLI_CT" php tests/harness/install-module.php
 fi
 echo "Harness up: $DOLI_CT"

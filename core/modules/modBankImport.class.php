@@ -4,6 +4,7 @@
 include_once DOL_DOCUMENT_ROOT . '/core/modules/DolibarrModules.class.php';
 
 require_once __DIR__ . '/BankImportHelper.php';
+require_once __DIR__ . '/../class/EvidenceRegistry.php';
 
 class modBankImport extends DolibarrModules
 {
@@ -37,7 +38,9 @@ class modBankImport extends DolibarrModules
         // (writes MAIN_MODULE_BANKIMPORT_TRIGGERS on activation), enabling the line_ref orphan-cleanup
         // trigger (interface_99_modBankImport_LineRef) on bank-line deletion.
         $this->module_parts = array('triggers' => 1);
-        $this->dirs = array();
+        // Document directory of the module, created on activation: the archive of bank files
+        // (EvidenceRegistry, docs/specs/tryb-uzgadniaj.md §29). Kept on deactivation, like the tables.
+        $this->dirs = array('/bankimport/' . \BankImport\EvidenceRegistry::ARCHIVE_DIR);
         // Link the module's setup page so Dolibarr shows the configure (gear) icon
         // on the Modules list. Without this the page (admin/setup.php) — which holds
         // the "Split fees" toggle — is unreachable from the UI.

@@ -3,6 +3,7 @@
 namespace BankImport\Tests\Support\Integration;
 
 use BankImport\AccountModeStore;
+use BankImport\EvidenceRegistry;
 
 /**
  * Fictional Dolibarr objects for integration tests. Every name, IBAN and amount is invented
@@ -11,7 +12,10 @@ use BankImport\AccountModeStore;
 final class HarnessFixtures
 {
     /** The module's own tables (sql/); activation must create them. */
-    public const MODULE_TABLES = ['bankimport_statement', 'bankimport_line_ref', AccountModeStore::TABLE, AccountModeStore::LOG_TABLE];
+    public const MODULE_TABLES = [
+        'bankimport_statement', 'bankimport_line_ref', AccountModeStore::TABLE, AccountModeStore::LOG_TABLE,
+        EvidenceRegistry::EVIDENCE_TABLE, EvidenceRegistry::SOURCE_TABLE, EvidenceRegistry::HEADER_TABLE,
+    ];
 
     /** Entity id no harness object uses: an account there stands for "another company" (UZG-05). */
     public const FOREIGN_ENTITY = 2;

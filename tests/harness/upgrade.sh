@@ -25,7 +25,7 @@ tar -C "$REPO_DIR" -c vendor | docker exec -i "$DOLI_CT" tar -x -C "$BI_HARNESS_
 tar -C "$REPO_DIR" --exclude=./.git -c . | docker exec -i "$DOLI_CT" tar -x -C "$BI_HARNESS_UPGRADE_STAGING"
 
 # Activate the older module and import with its own code; the state goes to a file for the test.
-docker exec -e BI_HARNESS_DOLIBARR_ROOT="$BI_HARNESS_DOLIBARR_ROOT" \
+docker exec -u "$BI_HARNESS_PHP_USER" -e BI_HARNESS_DOLIBARR_ROOT="$BI_HARNESS_DOLIBARR_ROOT" \
   -e BI_HARNESS_ADMIN_LOGIN="$BI_HARNESS_ADMIN_LOGIN" \
   -e BI_HARNESS_UPGRADE_STATE="$BI_HARNESS_UPGRADE_STATE" -e BI_HARNESS_UPGRADE_FROM="$FROM" \
   "$DOLI_CT" php "$BI_HARNESS_UPGRADE_STAGING/tests/harness/upgrade-seed.php"

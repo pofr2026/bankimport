@@ -13,7 +13,7 @@ case " ${args[*]-} " in
   *" --group "*|*" --group="*) ;;
   *) args+=(--exclude-group "$UPGRADE_GROUP") ;;
 esac
-docker exec -w "$BI_HARNESS_MODULE_DIR" \
+docker exec -u "$BI_HARNESS_PHP_USER" -w "$BI_HARNESS_MODULE_DIR" \
   -e BI_HARNESS_ADMIN_LOGIN="$BI_HARNESS_ADMIN_LOGIN" -e BI_HARNESS_ADMIN_PASSWORD="$BI_HARNESS_ADMIN_PASSWORD" \
   -e BI_HARNESS_BASE_URL="$BI_HARNESS_BASE_URL" -e BI_HARNESS_UPGRADE_STATE="$BI_HARNESS_UPGRADE_STATE" \
   "$DOLI_CT" \

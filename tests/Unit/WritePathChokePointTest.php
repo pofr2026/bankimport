@@ -34,6 +34,9 @@ final class WritePathChokePointTest extends TestCase
     private const RECONCILE_GLUE = 'core/class/DolibarrLedger.php';
     private const RECONCILE_PURE_DIR = 'core/class/Reconcile/';
 
+    /** Rejestr dowodów i wyciągów trybu „uzgadniaj” (2C): pisze wyłącznie do własnych tabel. */
+    private const REGISTER = 'core/class/EvidenceRegistry.php';
+
     /** Początek literału tekstowego, który jest zapytaniem modyfikującym (słowo i odstęp po nim). */
     private const SQL_WRITE_LITERAL = '/^\s*(INSERT|UPDATE|DELETE|REPLACE|TRUNCATE|ALTER|DROP)\s/i';
 
@@ -55,7 +58,9 @@ final class WritePathChokePointTest extends TestCase
      * Inwentarz zapytań modyfikujących. Wszystkie poza updateImportKey() (UPDATE llx_bank) dotyczą
      * własnych tabel modułu; updateImportKey() jest wołane tylko z writePlan() (wyżej).
      * AccountModeStore::change() pisze tylko do tabel trybu (2A-8): wiersz trybu (INSERT albo
-     * UPDATE) i wiersz historii (INSERT).
+     * UPDATE) i wiersz historii (INSERT). EvidenceRegistry (2C) pisze tylko do tabel rejestru:
+     * dowód, źródło i nagłówek (INSERT), przebudowa nagłówków (DELETE) i poprawka odcisku źródła
+     * (UPDATE); test_2c_register_writes_only_its_own_tables pilnuje, że do żadnej innej.
      */
     private const ALLOWED_SQL_WRITES = [
         'core/class/AccountModeStore.php::change::INSERT' => 2,
@@ -64,6 +69,11 @@ final class WritePathChokePointTest extends TestCase
         'core/class/BankImport.class.php::persistStatementBalances::INSERT' => 1,
         'core/class/BankImport.class.php::updateImportKey::UPDATE' => 1,
         'core/class/BankImport.class.php::writeLineRef::INSERT' => 1,
+        'core/class/EvidenceRegistry.php::insertEvidence::INSERT' => 1,
+        'core/class/EvidenceRegistry.php::insertHeader::INSERT' => 1,
+        'core/class/EvidenceRegistry.php::insertSource::INSERT' => 1,
+        'core/class/EvidenceRegistry.php::rebuild::DELETE' => 1,
+        'core/class/EvidenceRegistry.php::rebuild::UPDATE' => 1,
         'core/triggers/interface_99_modBankImport_LineRef.class.php::runTrigger::DELETE' => 1,
     ];
 
@@ -108,6 +118,24 @@ final class WritePathChokePointTest extends TestCase
         }
         $this->assertContains(self::RECONCILE_GLUE, $visited);
         $this->assertContains(self::RECONCILE_PURE_DIR . 'ReconcileService.php', $visited);
+    }
+
+    /**
+     * 2C-6: każde zapytanie modyfikujące rejestru dotyczy jednej z jego trzech tabel
+     * (`MAIN_DB_PREFIX . self::…_TABLE`), a rejestr nie woła metod zapisu rdzenia ani writePlan().
+     */
+    public function test_2c_register_writes_only_its_own_tables(): void
+    {
+        $source = (string) file_get_contents(self::ROOT . '/' . self::REGISTER);
+        $writes = preg_match_all('/[\'"]\s*(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s*[\'"]/i', $source);
+        $ownTable = preg_match_all('/[\'"]\s*(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s*[\'"]\s*\.\s*MAIN_DB_PREFIX\s*\.\s*self::(EVIDENCE|SOURCE|HEADER)_TABLE\b/i', $source);
+        $this->assertSame(array_sum(array_filter(
+            self::ALLOWED_SQL_WRITES,
+            static fn(string $key): bool => strpos($key, self::REGISTER) === 0,
+            ARRAY_FILTER_USE_KEY
+        )), $writes, 'every write of the register is inventoried');
+        $this->assertSame($writes, $ownTable, 'and names one of its own tables');
+        $this->assertSame([], self::calls(self::REGISTER, $source, '/->\s*(' . self::CORE_WRITE_METHODS . '|writePlan)\s*\(/'));
     }
 
     public function test_the_inventory_recognises_new_write_paths(): void

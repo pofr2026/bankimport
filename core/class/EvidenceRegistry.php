@@ -2,10 +2,35 @@
 
 namespace BankImport;
 
+use BankImport\Reconcile\CamtParser;
+use BankImport\Reconcile\CanonicalDocument;
+use BankImport\Reconcile\LedgerAccount;
+use BankImport\Reconcile\StatementChecks;
+use BankImport\Reconcile\StatementFingerprint;
+use BankImport\Reconcile\StatementRegister;
+
+require_once __DIR__ . '/Reconcile/CamtParser.php';
+require_once __DIR__ . '/Reconcile/StatementChecks.php';
+require_once __DIR__ . '/Reconcile/StatementFingerprint.php';
+require_once __DIR__ . '/Reconcile/StatementRegister.php';
+
 /**
  * Archive of bank files and register of reconcile-mode statements (docs/specs/tryb-uzgadniaj.md
- * §5, §11, §25.4 2C, §29; W-4, W-5, UZG-60, UZG-63). Krok 1: names of the tables and values the
- * schema fixes; the operations come in krok 2.
+ * §5, §11, §25.4 2C, §29; W-4, W-5, UZG-60, UZG-63, P12).
+ *
+ * - Evidence: the file byte for byte in the module's document directory, named by its SHA-256,
+ *   plus one row of facts about it per entity. Neither is ever changed; an archived file that does
+ *   not hash to its name is reported, never overwritten.
+ * - Sources: which statement of which file was loaded for which bank account, in loading order.
+ * - Headers: one row per distinct statement (StatementFingerprint) of an account; derived from the
+ *   sources and the archive (rebuild()), values from the first source.
+ *
+ * Loading is idempotent and safe to repeat after an interruption: the file is written (atomically,
+ * by rename) before the rows, the rows in one transaction, and a reload completes whatever is
+ * missing. Every operation requires an account of the current entity in reconcile mode
+ * (DolibarrLedger::open()); callers check user rights (D2A-d), this class does not. Nothing here
+ * writes outside the module's tables and archive, and nothing logs a file's content or account
+ * number (UZG-63).
  */
 final class EvidenceRegistry
 {
@@ -18,4 +43,533 @@ final class EvidenceRegistry
     public const CHANNEL_UPLOAD = 'upload';
     public const CHANNEL_EBICS = 'ebics';
     public const CHANNELS = [self::CHANNEL_UPLOAD, self::CHANNEL_EBICS];
+
+    /** Subdirectory of the module's document directory that holds the archived files. */
+    public const ARCHIVE_DIR = 'evidence';
+
+    /** Refusals of ingest() (besides DolibarrLedger::open() and StatementRegister codes). */
+    public const REFUSED_UNKNOWN_CHANNEL = 'unknown_channel';
+    /** The content is not a camt.053 or camt.054 message the parser accepts. */
+    public const REFUSED_FILE_UNREADABLE = 'file_unreadable';
+    /** No statement or notification of the file belongs to the account (account_match). */
+    public const REFUSED_NO_STATEMENT_OF_ACCOUNT = 'no_statement_of_account';
+    /** ingest() and rebuild(): the archived file is missing, unreadable or does not hash to its name. */
+    public const REFUSED_ARCHIVE_MISMATCH = 'archive_mismatch';
+    /** The archive directory cannot be determined or written. */
+    public const REFUSED_ARCHIVE_UNWRITABLE = 'archive_unwritable';
+
+    /** @var \DoliDB */
+    private $db;
+
+    /** @param \DoliDB $db */
+    public function __construct($db)
+    {
+        $this->db = $db;
+    }
+
+    /**
+     * Directory of the archive in the current entity's document directory of the module.
+     */
+    public function archiveDirectory(): string
+    {
+        global $conf;
+        $root = $conf->bankimport->dir_output ?? '';
+        return $root === '' ? '' : $root . '/' . self::ARCHIVE_DIR;
+    }
+
+    /**
+     * Archive the file and register its statements for the account.
+     *
+     * @return array{refusal: ?string, evidence: ?int, statements: list<array{index: int, messageType: string,
+     *               statementId: string, classification: string, registered: bool}>}
+     *         `statementId` is masked (StatementRegister); `registered` is false for a statement of this
+     *         file already registered for the account
+     */
+    public function ingest(int $accountId, string $content, string $channel, \User $user): array
+    {
+        if (!in_array($channel, self::CHANNELS, true)) {
+            return self::refused(self::REFUSED_UNKNOWN_CHANNEL);
+        }
+        $parsed = CamtParser::parse($content);
+        if ($parsed->document === null || $parsed->errors !== array()) {
+            return self::refused(self::REFUSED_FILE_UNREADABLE);
+        }
+        $document = $parsed->document;
+        $account = $this->open($accountId);
+        if (is_string($account)) {
+            return self::refused($account);
+        }
+        $directory = $this->archiveDirectory();
+        if ($directory === '') {
+            return self::refused(self::REFUSED_ARCHIVE_UNWRITABLE);
+        }
+
+        $this->db->begin();
+        // One load per account at a time: classification depends on the headers already there.
+        $known = $this->lock($accountId) ? $this->knownFingerprints($accountId) : null;
+        if ($known === null) {
+            return $this->rollback(AccountModeStore::UNREADABLE);
+        }
+        try {
+            $plan = StatementRegister::plan($document, $account, $known);
+        } catch (\InvalidArgumentException $e) {
+            if ($e->getMessage() !== StatementRegister::REFUSED_FIELD_TOO_LONG) {
+                throw $e;
+            }
+            return $this->rollback(StatementRegister::REFUSED_FIELD_TOO_LONG);
+        }
+        if ($plan === array()) {
+            return $this->rollback(self::REFUSED_NO_STATEMENT_OF_ACCOUNT);
+        }
+
+        $sha = hash('sha256', $content);
+        $evidence = $this->evidenceId($sha);
+        if ($evidence === false) {
+            return $this->rollback(AccountModeStore::UNREADABLE);
+        }
+        $archived = $this->archive($directory, $sha, $content);
+        if ($archived !== null) {
+            return $this->rollback($archived);
+        }
+        if ($evidence === null) {
+            $evidence = $this->insertEvidence($sha, strlen($content), $document, $channel, $user);
+            if ($evidence === null) {
+                return $this->rollback(AccountModeStore::UNREADABLE);
+            }
+        }
+        $registered = $this->sourceIndexes($accountId, $evidence);
+        if ($registered === null) {
+            return $this->rollback(AccountModeStore::UNREADABLE);
+        }
+
+        $statements = array();
+        foreach ($plan as $item) {
+            $new = !in_array($item['index'], $registered, true);
+            if ($new && (!$this->insertSource($accountId, $evidence, $item['index'], $item['header']['fingerprint'], $user)
+                || ($item['classification'] !== StatementFingerprint::DUPLICATE && !$this->insertHeader($accountId, $item['header'])))) {
+                return $this->rollback(AccountModeStore::UNREADABLE);
+            }
+            $statements[] = array(
+                'index'          => $item['index'],
+                'messageType'    => $item['header']['message_type'],
+                'statementId'    => $item['header']['statement_id'],
+                'classification' => $item['classification'],
+                'registered'     => $new,
+            );
+        }
+        if (!$this->db->commit()) {
+            $this->logError('commit');
+            return self::refused(AccountModeStore::UNREADABLE);
+        }
+        return array('refusal' => null, 'evidence' => $evidence, 'statements' => $statements);
+    }
+
+    /**
+     * Rebuild the account's headers from its sources and the archive (2C-4): in loading order, each
+     * source's statement is read from its archived file, its fingerprint recomputed with the current
+     * recipe (and corrected on the source), and the first source of each fingerprint gives the
+     * header. All or nothing.
+     *
+     * @return string|null null on success, else a refusal
+     */
+    public function rebuild(int $accountId): ?string
+    {
+        $account = $this->open($accountId);
+        if (is_string($account)) {
+            return $account;
+        }
+        $this->db->begin();
+        if (!$this->lock($accountId)) {
+            return $this->rollback(AccountModeStore::UNREADABLE)['refusal'];
+        }
+        $sources = $this->select(
+            'SELECT s.rowid, s.statement_index, s.fingerprint, e.rowid AS evidence, e.sha256 FROM ' . MAIN_DB_PREFIX . self::SOURCE_TABLE . ' AS s'
+            . ' JOIN ' . MAIN_DB_PREFIX . self::EVIDENCE_TABLE . ' AS e ON e.rowid = s.fk_evidence'
+            . ' WHERE s.fk_account = ' . $accountId . ' ORDER BY s.rowid'
+        );
+        if ($sources === null
+            || !$this->db->query('DELETE FROM ' . MAIN_DB_PREFIX . self::HEADER_TABLE . ' WHERE fk_account = ' . $accountId)) {
+            $this->logError('rebuild');
+            return $this->rollback(AccountModeStore::UNREADABLE)['refusal'];
+        }
+
+        $plans = array();
+        $inserted = array();
+        foreach ($sources as $source) {
+            $evidence = (int) $source->evidence;
+            if (!isset($plans[$evidence])) {
+                $plans[$evidence] = $this->planFromArchive((string) $source->sha256, $account);
+                if (is_string($plans[$evidence])) {
+                    return $this->rollback($plans[$evidence])['refusal'];
+                }
+            }
+            $header = $plans[$evidence][(int) $source->statement_index] ?? null;
+            if ($header === null) {
+                // The archived file no longer yields this statement for the account.
+                return $this->rollback(self::REFUSED_ARCHIVE_MISMATCH)['refusal'];
+            }
+            $fingerprint = $header['fingerprint'];
+            if ($fingerprint !== (string) $source->fingerprint && !$this->db->query(
+                'UPDATE ' . MAIN_DB_PREFIX . self::SOURCE_TABLE . " SET fingerprint = '" . $this->db->escape($fingerprint) . "'"
+                . ' WHERE rowid = ' . (int) $source->rowid
+            )) {
+                $this->logError('rebuild source');
+                return $this->rollback(AccountModeStore::UNREADABLE)['refusal'];
+            }
+            if (!isset($inserted[$fingerprint])) {
+                if (!$this->insertHeader($accountId, $header)) {
+                    return $this->rollback(AccountModeStore::UNREADABLE)['refusal'];
+                }
+                $inserted[$fingerprint] = true;
+            }
+        }
+        if (!$this->db->commit()) {
+            $this->logError('commit');
+            return AccountModeStore::UNREADABLE;
+        }
+        return null;
+    }
+
+    /**
+     * Balance continuity of the account's statements from the register (P12, 2C-5): every
+     * camt.053 header with a sequence number and both balances, except those in a content conflict
+     * (which version is right is open), and, per currency, the last statement of the import-mode
+     * table before the first registered one (W-4: the chain across import → reconcile).
+     *
+     * @return list<array<string, mixed>>|string StatementChecks continuity records, or a refusal
+     */
+    public function continuity(int $accountId)
+    {
+        $account = $this->open($accountId);
+        if (is_string($account)) {
+            return $account;
+        }
+        $headers = $this->select(
+            'SELECT statement_id, electronic_seq_nb, currency, opening_balance, closing_balance, period_key FROM '
+            . MAIN_DB_PREFIX . self::HEADER_TABLE . ' WHERE fk_account = ' . $accountId
+            . " AND message_type = '" . $this->db->escape(CanonicalDocument::TYPE_STATEMENT) . "'"
+            . ' AND electronic_seq_nb IS NOT NULL AND opening_balance IS NOT NULL AND closing_balance IS NOT NULL'
+        );
+        $conflicting = $this->conflictingPeriods($accountId);
+        if ($headers === null || $conflicting === null) {
+            return AccountModeStore::UNREADABLE;
+        }
+        $chain = array();
+        $first = array();
+        foreach ($headers as $row) {
+            if ($row->period_key !== null && isset($conflicting[(string) $row->period_key])) {
+                continue;
+            }
+            $chain[] = array(
+                'seq'      => (string) $row->electronic_seq_nb,
+                'currency' => (string) $row->currency,
+                'opening'  => (int) $row->opening_balance,
+                'closing'  => (int) $row->closing_balance,
+                'id'       => (string) $row->statement_id,
+            );
+            $seq = (int) $row->electronic_seq_nb;
+            $first[(string) $row->currency] = min($first[(string) $row->currency] ?? $seq, $seq);
+        }
+        $predecessors = $this->importPredecessors($accountId, $first);
+        if ($predecessors === null) {
+            return AccountModeStore::UNREADABLE;
+        }
+        return StatementChecks::continuityOfChain(array_merge($predecessors, $chain));
+    }
+
+    /**
+     * Statements in a content conflict (2C-2): headers of the account sharing a period key.
+     *
+     * @return list<array{currency: string, date_from: ?string, date_to: ?string, headers: list<int>}>|string
+     *         groups in order of their first header, or a refusal
+     */
+    public function conflicts(int $accountId)
+    {
+        $account = $this->open($accountId);
+        if (is_string($account)) {
+            return $account;
+        }
+        $rows = $this->select(
+            'SELECT rowid, period_key, currency, date_from, date_to FROM ' . MAIN_DB_PREFIX . self::HEADER_TABLE
+            . ' WHERE fk_account = ' . $accountId . ' AND period_key IS NOT NULL ORDER BY rowid'
+        );
+        if ($rows === null) {
+            return AccountModeStore::UNREADABLE;
+        }
+        $groups = array();
+        foreach ($rows as $row) {
+            $key = (string) $row->period_key;
+            if (!isset($groups[$key])) {
+                $groups[$key] = array('currency' => (string) $row->currency, 'date_from' => $row->date_from, 'date_to' => $row->date_to, 'headers' => array());
+            }
+            $groups[$key]['headers'][] = (int) $row->rowid;
+        }
+        return array_values(array_filter($groups, static fn(array $group): bool => count($group['headers']) > 1));
+    }
+
+    /**
+     * @return LedgerAccount|string the account, or a DolibarrLedger::open() refusal
+     */
+    private function open(int $accountId)
+    {
+        require_once __DIR__ . '/DolibarrLedger.php';
+        $ledger = DolibarrLedger::open($this->db, $accountId);
+        return is_string($ledger) ? $ledger : $ledger->account();
+    }
+
+    /** Locks the account row until the end of the transaction: one load or rebuild per account at a time. */
+    private function lock(int $accountId): bool
+    {
+        return $this->select('SELECT rowid FROM ' . MAIN_DB_PREFIX . 'bank_account WHERE rowid = ' . $accountId . ' FOR UPDATE') !== null;
+    }
+
+    /** @return list<StatementFingerprint>|null fingerprints registered for the account; null on error */
+    private function knownFingerprints(int $accountId): ?array
+    {
+        $rows = $this->select('SELECT fingerprint, period_key FROM ' . MAIN_DB_PREFIX . self::HEADER_TABLE . ' WHERE fk_account = ' . $accountId);
+        if ($rows === null) {
+            return null;
+        }
+        return array_map(
+            static fn($row): StatementFingerprint => StatementFingerprint::restore($row->period_key === null ? null : (string) $row->period_key, (string) $row->fingerprint),
+            $rows
+        );
+    }
+
+    /** @return int|null|false the evidence id, null when there is none, false on error */
+    private function evidenceId(string $sha)
+    {
+        $rows = $this->select(
+            'SELECT rowid FROM ' . MAIN_DB_PREFIX . self::EVIDENCE_TABLE
+            . ' WHERE entity = ' . $this->entity() . " AND sha256 = '" . $this->db->escape($sha) . "'"
+        );
+        if ($rows === null) {
+            return false;
+        }
+        return $rows === array() ? null : (int) $rows[0]->rowid;
+    }
+
+    /**
+     * Puts the content into the archive unless it is there already. The archive is append-only: an
+     * existing file must hash to its name, otherwise it is reported and left as it is.
+     *
+     * @return string|null null when the archive holds exactly $content, else a refusal
+     */
+    private function archive(string $directory, string $sha, string $content): ?string
+    {
+        $path = $directory . '/' . $sha;
+        if (is_file($path)) {
+            return hash_file('sha256', $path) === $sha ? null : $this->archiveProblem('existing file does not match ' . $sha);
+        }
+        if (!is_dir($directory) && dol_mkdir($directory, DOL_DATA_ROOT) < 0) {
+            return $this->archiveProblem('cannot create directory', self::REFUSED_ARCHIVE_UNWRITABLE);
+        }
+        // Written beside the target and renamed: a reader never sees half a file.
+        $temporary = $path . '.tmp-' . bin2hex(random_bytes(6));
+        if (file_put_contents($temporary, $content, LOCK_EX) !== strlen($content) || !rename($temporary, $path)) {
+            @unlink($temporary);
+            return $this->archiveProblem('cannot write ' . $sha, self::REFUSED_ARCHIVE_UNWRITABLE);
+        }
+        dolChmod($path);
+        return null;
+    }
+
+    /**
+     * The register's plan of an archived file for the account, keyed by statement index.
+     *
+     * @return array<int, array<string, mixed>>|string header values by index, or a refusal
+     */
+    private function planFromArchive(string $sha, LedgerAccount $account)
+    {
+        $path = $this->archiveDirectory() . '/' . $sha;
+        $content = is_file($path) ? file_get_contents($path) : false;
+        if ($content === false || hash('sha256', $content) !== $sha) {
+            return $this->archiveProblem('archived file missing or changed: ' . $sha);
+        }
+        $parsed = CamtParser::parse($content);
+        if ($parsed->document === null) {
+            return $this->archiveProblem('archived file unreadable: ' . $sha);
+        }
+        $headers = array();
+        try {
+            foreach (StatementRegister::plan($parsed->document, $account, array()) as $item) {
+                $headers[$item['index']] = $item['header'];
+            }
+        } catch (\InvalidArgumentException $e) {
+            return $this->archiveProblem('archived file refused: ' . $sha);
+        }
+        return $headers;
+    }
+
+    /**
+     * Per currency of the chain, the import-mode statement (llx_bankimport_statement) with the
+     * highest sequence number below the first registered one: the link across import → reconcile.
+     *
+     * @param array<string, int> $first lowest registered sequence number per currency
+     * @return list<array{seq: string, currency: string, opening: int, closing: int, id: string}>|null
+     */
+    private function importPredecessors(int $accountId, array $first): ?array
+    {
+        if ($first === array()) {
+            return array();
+        }
+        $rows = $this->select('SELECT electronic_seq_nb, num_releve, currency, opbd, clbd FROM ' . MAIN_DB_PREFIX
+            . 'bankimport_statement WHERE fk_account = ' . $accountId);
+        if ($rows === null) {
+            return null;
+        }
+        $best = array();
+        foreach ($rows as $row) {
+            $currency = (string) $row->currency;
+            $seq = (int) $row->electronic_seq_nb;
+            if (isset($first[$currency]) && $seq < $first[$currency] && (!isset($best[$currency]) || $seq > (int) $best[$currency]->electronic_seq_nb)) {
+                $best[$currency] = $row;
+            }
+        }
+        $links = array();
+        foreach ($best as $currency => $row) {
+            try {
+                $links[] = array(
+                    'seq'      => (string) $row->electronic_seq_nb,
+                    'currency' => $currency,
+                    'opening'  => DolibarrLedger::amountToMinor($row->opbd, $currency),
+                    'closing'  => DolibarrLedger::amountToMinor($row->clbd, $currency),
+                    'id'       => (string) $row->num_releve,
+                );
+            } catch (\InvalidArgumentException $e) {
+                $this->logError('import statement ' . (string) $row->electronic_seq_nb . ' ' . $e->getMessage());
+                return null;
+            }
+        }
+        return $links;
+    }
+
+    /** @return array<string, true>|null period keys shared by more than one header of the account */
+    private function conflictingPeriods(int $accountId): ?array
+    {
+        $rows = $this->select(
+            'SELECT period_key FROM ' . MAIN_DB_PREFIX . self::HEADER_TABLE . ' WHERE fk_account = ' . $accountId
+            . ' AND period_key IS NOT NULL GROUP BY period_key HAVING COUNT(*) > 1'
+        );
+        if ($rows === null) {
+            return null;
+        }
+        $keys = array();
+        foreach ($rows as $row) {
+            $keys[(string) $row->period_key] = true;
+        }
+        return $keys;
+    }
+
+    /** @return list<int>|null statement indexes of the evidence already registered for the account */
+    private function sourceIndexes(int $accountId, int $evidence): ?array
+    {
+        $rows = $this->select('SELECT statement_index FROM ' . MAIN_DB_PREFIX . self::SOURCE_TABLE
+            . ' WHERE fk_account = ' . $accountId . ' AND fk_evidence = ' . $evidence);
+        return $rows === null ? null : array_map(static fn($row): int => (int) $row->statement_index, $rows);
+    }
+
+    private function insertEvidence(string $sha, int $size, CanonicalDocument $document, string $channel, \User $user): ?int
+    {
+        $sql = 'INSERT INTO ' . MAIN_DB_PREFIX . self::EVIDENCE_TABLE
+            . ' (entity, sha256, filesize, message_type, message_version, channel, fk_user_creat, date_creation) VALUES ('
+            . $this->entity() . ", '" . $this->db->escape($sha) . "', " . $size . ', '
+            . $this->quote($document->messageType) . ', ' . $this->quote($document->version) . ', ' . $this->quote($channel) . ', '
+            . (int) $user->id . ', ' . $this->now() . ')';
+        // Two accounts loading the same new file at the same moment: the second insert fails on the
+        // unique key and that load is refused as unreadable; loading it again succeeds.
+        if (!$this->db->query($sql)) {
+            $this->logError('evidence');
+            return null;
+        }
+        return (int) $this->db->last_insert_id(MAIN_DB_PREFIX . self::EVIDENCE_TABLE);
+    }
+
+    private function insertSource(int $accountId, int $evidence, int $index, string $fingerprint, \User $user): bool
+    {
+        $sql = 'INSERT INTO ' . MAIN_DB_PREFIX . self::SOURCE_TABLE
+            . ' (entity, fk_account, fk_evidence, statement_index, fingerprint, fk_user_creat, date_creation) VALUES ('
+            . $this->entity() . ', ' . $accountId . ', ' . $evidence . ', ' . $index . ', ' . $this->quote($fingerprint) . ', '
+            . (int) $user->id . ', ' . $this->now() . ')';
+        if (!$this->db->query($sql)) {
+            $this->logError('source');
+            return false;
+        }
+        return true;
+    }
+
+    /** @param array<string, mixed> $header StatementRegister plan header, keyed by column */
+    private function insertHeader(int $accountId, array $header): bool
+    {
+        $values = array();
+        foreach (StatementRegister::HEADER_COLUMNS as $column) {
+            $value = $header[$column];
+            $values[] = $value === null ? 'NULL' : (is_int($value) ? (string) $value : $this->quote((string) $value));
+        }
+        $sql = 'INSERT INTO ' . MAIN_DB_PREFIX . self::HEADER_TABLE
+            . ' (entity, fk_account, ' . implode(', ', StatementRegister::HEADER_COLUMNS) . ') VALUES ('
+            . $this->entity() . ', ' . $accountId . ', ' . implode(', ', $values) . ')';
+        if (!$this->db->query($sql)) {
+            $this->logError('header');
+            return false;
+        }
+        return true;
+    }
+
+    /** @return list<object>|null */
+    private function select(string $sql): ?array
+    {
+        $resql = $this->db->query($sql);
+        if (!$resql) {
+            $this->logError('read');
+            return null;
+        }
+        $rows = array();
+        while ($obj = $this->db->fetch_object($resql)) {
+            $rows[] = $obj;
+        }
+        return $rows;
+    }
+
+    /** Entity of the evidence and register rows: the current one, whose document directory holds the archive. */
+    private function entity(): int
+    {
+        global $conf;
+        return (int) $conf->entity;
+    }
+
+    private function quote(string $value): string
+    {
+        return "'" . $this->db->escape($value) . "'";
+    }
+
+    private function now(): string
+    {
+        return "'" . $this->db->idate(dol_now()) . "'";
+    }
+
+    /** @return array{refusal: string, evidence: null, statements: array{}} */
+    private function rollback(string $refusal): array
+    {
+        $this->db->rollback();
+        return self::refused($refusal);
+    }
+
+    /** @return array{refusal: string, evidence: null, statements: array{}} */
+    private static function refused(string $refusal): array
+    {
+        return array('refusal' => $refusal, 'evidence' => null, 'statements' => array());
+    }
+
+    private function archiveProblem(string $reason, string $refusal = self::REFUSED_ARCHIVE_MISMATCH): string
+    {
+        dol_syslog(__CLASS__ . ' archive: ' . $reason, LOG_ERR);
+        return $refusal;
+    }
+
+    /** Logs the database error only: never a file's content or an account number. */
+    private function logError(string $what): void
+    {
+        dol_syslog(__CLASS__ . ' ' . $what . ': ' . $this->db->lasterror(), LOG_ERR);
+    }
 }
