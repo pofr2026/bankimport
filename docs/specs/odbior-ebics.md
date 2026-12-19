@@ -135,7 +135,7 @@ Paczka `parse_failed` zostaje w archiwum i w `incoming/`. Po poprawce modułu ad
 
 Bank może wysłać ten sam wyciąg ponownie jako dokument powtórny (oznaczenie kopii/duplikatu w komunikacie, numer wyciągu 999). Ten sam wyciąg może też przyjść raz z pliku, raz przez EBICS i raz z rekonstrukcji, za każdym razem z innymi bajtami. Dlatego tożsamość nie opiera się na SHA-256 ani na numerze wyciągu.
 
-- **Treść ekonomiczna wyciągu:** (rachunek Dolibarra, waluta, `dateFrom`, `dateTo`, saldo otwarcia, saldo zamknięcia, posortowany zbiór tożsamości wpisów `EntryIdentity` z kwotą ze znakiem i datą księgowania). Skrót tej listy to odcisk wyciągu.
+- **Treść ekonomiczna wyciągu:** (rachunek Dolibarra, waluta, `dateFrom`, `dateTo`, saldo otwarcia, saldo zamknięcia, wielozbiór wpisów: `AcctSvcrRef`, `NtryRef`, kwota ze znakiem, uznanie/obciążenie, waluta, status, storno, data księgowania i data waluty). Skrót tej listy to odcisk wyciągu (`StatementFingerprint`, §17). Wielozbiór atrybutów zamiast `EntryIdentity`, bo tożsamość złożona zawiera numer kolejny w pliku. Wyciąg bez okresu (`FrToDt`) nie jest w konflikcie z innym przez sam okres.
 - Wyciąg o odcisku już znanym: nowy dowód jest dopinany jako dodatkowe źródło tego samego wyciągu (`llx_bankimport_entry_source`), bez nowych wpisów; oznaczenie DUPL i numer 999 są tylko zapisywane.
 - Wyciąg o tym samym rachunku i okresie, ale innym odcisku: konflikt `statement_content_conflict`, oba dowody widoczne, nic nie jest nadpisywane, sprawa otwarta do decyzji człowieka.
 - **Ta sama pozycja z trzech kanałów:** tożsamość wpisu to istniejące `EntryIdentity::of()` (`tryb-uzgadniaj.md` §12.4), niezależne od kanału i od pliku. Test EB-14 wczytuje tę samą pozycję z pliku, z paczki EBICS i z rekonstrukcji i wymaga jednej tożsamości.
@@ -280,5 +280,79 @@ Właściciel przyjął wszystkie rekomendacje z §14 oraz dwie decyzje projektow
 
 ## 16. Stan
 
+- 2026-12-19: **D6-1 zaimplementowany** (tryb max): §17.
 - 2026-12-19: zatwierdzona przez właściciela, wszystkie rekomendacje przyjęte (§14a). Następny krok: D6-0 (próba S-1 biblioteki bez banku) albo D6-1 (czysta logika, może ruszyć przed N1), na słowo właściciela.
 - 2026-12-18: specyfikacja napisana (tryb max), czeka na zatwierdzenie właściciela i odpowiedzi E-P1…E-P8. Decyzje [do potwierdzenia]: rozdział odbiornik/moduł (§4), brak automatycznego zapisu dla trybu `import` (§9). Fakty o bibliotece pochodzą z odczytu jej źródeł i Packagist w tej sesji (podsumowanie, nie pełny audyt kodu); arkusz banku nieodczytany.
+
+## 17. Przyrost D6-1: czysta logika (2026-12-19, tryb max)
+
+Zakres z §15: kontrola kontenera (§7.2 wiersz 1), odcisk wyciągu i porównanie treści ekonomicznej (§7.4), odczyt `CpyDplctInd`. Bez bazy, bez I/O, bez ZIP: klasy w `core/class/Reconcile/`, objęte testem czystości UZG-03 (`ReconcilePurityContractTest`) i testem samodzielnego ładowania. Kod importu (`BankImport`, `EntryPlan`) nie używa `CamtParser`, więc plan importu się nie zmienia.
+
+### 17.1 Kryteria i testy
+
+| Kryterium | Test |
+| --- | --- |
+| D61-1 `CpyDplctInd` (COPY, CODU, DUPL) czytany w camt.053 v04 i v08, zapisany w `CanonicalStatement::copyDuplicateIndicator` i w `toArray()`; brak to `null`; inna wartość odrzuca dokument (`invalid_indicator`, ścieżka elementu) | `CamtParserCopyDuplicateTest` (8) |
+| D61-2 Dokument powtórny (inne `Id`, numer 999, `LglSeqNb`, `MsgId`, `DUPL`) ma ten sam odcisk (klucz okresu i treść); `classify()` = `duplicate` (EB-13 J) | `StatementFingerprintTest::test_duplicate_document_has_the_same_fingerprint` |
+| D61-3 Wersja komunikatu i kolejność wpisów nie zmieniają odcisku, także dla wpisów bez referencji o równych atrybutach różniących się statusem albo stornem | `…::test_message_version_and_entry_order_do_not_matter`, `…::test_reordering_entries_with_equal_composite_attributes_keeps_the_content` |
+| D61-4 Ten sam rachunek i okres z inną kwotą: inna treść, `statement_content_conflict` (EB-15 J); każda zmiana ekonomiczna (saldo otwarcia i zamknięcia, brak wpisu, data księgowania i waluty, status, storno) zmienia treść; wyciągi bez okresu nie są w konflikcie przez sam okres | `…::test_same_period_with_different_money_is_a_content_conflict`, `…::test_every_economic_change_changes_the_content` (7), `…::test_statements_without_period_never_conflict_by_period` |
+| D61-5 Inny rachunek, waluta albo okres: `new`; znana równa wersja wygrywa nad znaną sprzeczną | 2 testy |
+| D61-6 Odcisk nie zależy od IBAN i go nie zawiera | 1 test |
+| D61-7 Ta sama pozycja z pliku, z EBICS (DUPL 999) i z rekonstrukcji ma jedną tożsamość wpisu, gdy bank nadaje `AcctSvcrRef` (EB-14 J) | `…::test_same_position_from_file_ebics_and_reconstruction_has_one_identity` — zielony od razu: opisuje istniejące `EntryIdentity` |
+| D61-8 Kontener: pusty, za dużo plików, nazwa niebezpieczna (`..`, podkatalog, `\`, ścieżka bezwzględna, litera dysku, plik ukryty, znak sterujący, pusta, spoza drukowalnego ASCII, dłuższa niż limit), nie-XML, nazwa powtórzona (bez wielkości liter), plik albo całość ponad limit, współczynnik kompresji ponad limit (też rozmiar skompresowany 0), opis zniekształcony (także nie-tablica, nazwa nie-tekst, rozmiar tekstem; zniekształcony rozmiar nie zaniża sumy) — odrzucenie; granice wszystkich limitów przyjęte; problem wskazuje pozycję, nie nazwę; limity muszą być dodatnie (EB-10 J) | `ContainerPolicyTest` (21) |
+
+Decyzje [do potwierdzenia]:
+
+- **D61-a** Odcisk pomija szczegóły wpisów (`TxDtls`). Powód: dokument powtórny albo rekonstrukcja mogą mieć inną szczegółowość przy tych samych ruchach pieniędzy; szczegóły wiąże tożsamość szczegółu w rejestrze. Odrzucone: odcisk ze szczegółami (fałszywe konflikty).
+- **D61-b** Kontener płaski, nazwy wyłącznie z drukowalnego ASCII: każdy podkatalog i każda nazwa z innymi znakami odrzucane (`ContainerPolicy`, komentarz klasy). Odrzucone: podkatalogi bez `..`, nazwy Unicode ze składaniem wielkości liter. Sprawdzić w S-2.
+- **D61-c** Nieznana wartość `CpyDplctInd` odrzuca dokument, jak nieznany `CdtDbtInd`. Odrzucone: zapis surowej wartości.
+
+### 17.2 Dowody Red
+
+```
+vendor/bin/phpunit --filter 'CamtParserCopyDuplicate|StatementFingerprint|ContainerPolicy'
+Tests: 38, Assertions: 13, Errors: 35, Failures: 2.
+Błędy (35): CamtParserCopyDuplicateTest::test_known_indicator_is_kept (6×), test_missing_indicator_is_null
+  — LogicException: unknown_property: copyDuplicateIndicator (7);
+  StatementFingerprintTest (10 z 11) — Class "…StatementFingerprint" not found;
+  ContainerPolicyTest (18 z 19) — Class "…ContainerPolicy" not found.
+Porażki (2): CamtParserCopyDuplicateTest::test_unknown_indicator_rejects_the_document
+  (dokument z ORIG dziś przechodzi); ContainerPolicyTest::test_limits_must_be_positive
+  (oczekiwany InvalidArgumentException, był Error braku klasy).
+
+Po bramce 2 (2026-12-19), przed poprawką StatementFingerprint:
+StatementFingerprintTest::test_reordering_entries_with_equal_composite_attributes_keeps_the_content
+StatementFingerprintTest::test_statements_without_period_never_conflict_by_period
+Tests: 16, Assertions: 65, Failures: 2.
+```
+
+Zielony od razu: D61-7 (charakterystyka istniejącej tożsamości wpisu).
+
+### 17.3 Bramka 1
+
+| Oś | Wynik |
+| --- | --- |
+| Niezaufany XML | nowe pole czytane istniejącym `text()` po wczytaniu bez `DOCTYPE` i z `LIBXML_NONET`; wartość spoza listy odrzuca dokument |
+| Prywatność | odcisk z klucza rachunku podanego przez wywołującego, bez IBAN; problemy kontenera bez nazw plików |
+| Pieniądze | odcisk na liczbach całkowitych w jednostkach minimalnych z modelu kanonicznego; bez float |
+| Ścieżka importu | bez zmian (nie używa `CamtParser`) |
+| Wpływ na silnik | `toArray()` wyciągu ma nowe pole, więc skrót w kluczu porządkowym `ReconcileEngine::statementKey()` się zmienia; skrót jest ostatnim rozstrzygnięciem kolejności, potrzebnym tylko dla wyciągów o tym samym okresie, numerze i `Id`; wyniki parowania bez zmian (pełny zestaw zielony) |
+
+### 17.4 Kontrole
+
+`vendor/bin/phpunit` po poprawkach z bramki 2: 449 testów OK (+49 względem 400 przed sesją D4; +45 w D6-1). `php -l` zmienionych plików na `php:8.0-cli`: czysto.
+
+### 17.5 Bramka 2 (recenzent Opus, tylko odczyt)
+
+| # | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2-1 | średnia | wyciągi bez `FrToDt` miały wspólny klucz okresu, więc każdy następny dawał fałszywy konflikt | poprawione z Red: `periodKey` = null, konflikt tylko przy znanym okresie |
+| G2-2 | średnia | odcisk zależał od kolejności wpisów bez referencji o równych atrybutach złożonych (numer kolejny w `EntryIdentity`) | poprawione z Red: wielozbiór atrybutów wpisu zamiast `EntryIdentity` |
+| G2-3 | niska | skrót JSON+SHA-256 w trzech miejscach; błąd `json_encode` dawał pusty tekst i wspólny skrót | poprawione: `CanonicalHash::of()` z `JSON_THROW_ON_ERROR` w `EntryIdentity`, `ReconcileEngine`, `StatementFingerprint` (dla poprawnych danych skróty `EntryIdentity` bez zmian; w kluczu porządkowym silnika zmienia się tylko rozstrzygnięcie remisu) |
+| G2-4 | niska | ujemny rozmiar zniekształconego wpisu zaniżał sumę | poprawione, test |
+| G2-5 | niska | element listy nie-tablica rzucał TypeError | poprawione, test |
+| G2-6 | niska | długość nazwy bez limitu; `strtolower` składa tylko ASCII | poprawione: limit nazwy z konfiguracji, nazwy wyłącznie ASCII (D61-b) |
+| G2-7 | niska | rozjazd §7.4 i tabeli modelu w `tryb-uzgadniaj.md` §12.2; opis pola a tożsamość | poprawione |
+| G2-8 | niska | brak testów granicy liczby plików, zniekształceń, salda zamknięcia, daty waluty, storna | dopisane |
+| G2-9 | info | liczby Red w §17.2 nie sumowały się | poprawione (rozpisane) |
+| G2-10 | info | wyrównanie `toArray()`, zawinięcie opisu fikstury | poprawione |

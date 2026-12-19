@@ -11,8 +11,8 @@ namespace BankImport\Tests\Support;
  * własna i całkowitoliczbowa, niezależna od testowanego Money.
  *
  * Wyciąg (statement()):
- *   id, seq, legalSeq, iban, currency, from, to (RRRR-MM-DD), opening ("1000.00"),
- *   closing (nadpisanie), summary (false = bez bloku; tablica = nadpisania pól
+ *   id, seq, legalSeq, iban, currency, from, to (RRRR-MM-DD), copyDuplicate (CpyDplctInd),
+ *   opening ("1000.00"), closing (nadpisanie), summary (false = bez bloku; tablica = nadpisania pól
  *   count, creditCount, creditSum, debitCount, debitSum, net, netCd; null = pominięcie pola),
  *   omit (lista: 'Id', 'Ccy', 'IBAN', 'FrToDt', 'OPBD', 'CLBD'), entries.
  * Wpis:
@@ -101,6 +101,9 @@ final class CamtFixtureBuilder
         $xml .= "      <CreDtTm>2026-02-01T06:00:00</CreDtTm>\n";
         if (!in_array('FrToDt', $omit, true) && isset($s['from'], $s['to'])) {
             $xml .= '      <FrToDt><FrDtTm>' . $s['from'] . 'T00:00:00</FrDtTm><ToDtTm>' . $s['to'] . "T23:59:59</ToDtTm></FrToDt>\n";
+        }
+        if (isset($s['copyDuplicate'])) {
+            $xml .= '      <CpyDplctInd>' . $s['copyDuplicate'] . "</CpyDplctInd>\n";
         }
         $xml .= '      <Acct>';
         if (!in_array('IBAN', $omit, true)) {

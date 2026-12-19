@@ -14,6 +14,10 @@ require_once __DIR__ . '/Money.php';
  * @property-read string  $statementId
  * @property-read ?string $electronicSeqNb
  * @property-read ?string $legalSeqNb
+ * @property-read ?string $copyDuplicateIndicator `CpyDplctInd` (COPY, CODU, DUPL) albo null; zapisywane;
+ *                                             nie wchodzi do tożsamości wpisu ani odcisku wyciągu
+ *                                             (wchodzi tylko przez toArray() do rozstrzygnięcia
+ *                                             kolejności w ReconcileEngine::statementKey())
  * @property-read ?string $accountIban         tylko w pamięci, do porównania z rachunkiem
  *                                             Dolibarra; nie trafia do toArray()
  * @property-read string  $accountCurrency
@@ -31,6 +35,7 @@ final class CanonicalStatement
     private string $statementId;
     private ?string $electronicSeqNb;
     private ?string $legalSeqNb;
+    private ?string $copyDuplicateIndicator;
     private ?string $accountIban;
     private string $accountCurrency;
     private ?string $dateFrom;
@@ -56,13 +61,15 @@ final class CanonicalStatement
         ?int $openingBalanceMinor,
         ?int $closingBalanceMinor,
         ?DeclaredSummary $summary,
-        array $entries
+        array $entries,
+        ?string $copyDuplicateIndicator = null
     ) {
         Money::assertInRange($openingBalanceMinor);
         Money::assertInRange($closingBalanceMinor);
         $this->statementId = $statementId;
         $this->electronicSeqNb = $electronicSeqNb;
         $this->legalSeqNb = $legalSeqNb;
+        $this->copyDuplicateIndicator = $copyDuplicateIndicator;
         $this->accountIban = $accountIban;
         $this->accountCurrency = $accountCurrency;
         $this->dateFrom = $dateFrom;
@@ -94,16 +101,17 @@ final class CanonicalStatement
     public function toArray(): array
     {
         return [
-            'statementId'         => $this->statementId,
-            'electronicSeqNb'     => $this->electronicSeqNb,
-            'legalSeqNb'          => $this->legalSeqNb,
-            'accountCurrency'     => $this->accountCurrency,
-            'dateFrom'            => $this->dateFrom,
-            'dateTo'              => $this->dateTo,
-            'openingBalanceMinor' => $this->openingBalanceMinor,
-            'closingBalanceMinor' => $this->closingBalanceMinor,
-            'summary'             => $this->summary === null ? null : $this->summary->toArray(),
-            'entries'             => array_map(static fn(CanonicalEntry $entry): array => $entry->toArray(), $this->entries),
+            'statementId'             => $this->statementId,
+            'electronicSeqNb'         => $this->electronicSeqNb,
+            'legalSeqNb'              => $this->legalSeqNb,
+            'copyDuplicateIndicator'  => $this->copyDuplicateIndicator,
+            'accountCurrency'         => $this->accountCurrency,
+            'dateFrom'                => $this->dateFrom,
+            'dateTo'                  => $this->dateTo,
+            'openingBalanceMinor'     => $this->openingBalanceMinor,
+            'closingBalanceMinor'     => $this->closingBalanceMinor,
+            'summary'                 => $this->summary === null ? null : $this->summary->toArray(),
+            'entries'                 => array_map(static fn(CanonicalEntry $entry): array => $entry->toArray(), $this->entries),
         ];
     }
 }

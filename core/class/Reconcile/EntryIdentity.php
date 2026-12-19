@@ -3,6 +3,7 @@
 namespace BankImport\Reconcile;
 
 require_once __DIR__ . '/CanonicalStatement.php';
+require_once __DIR__ . '/CanonicalHash.php';
 
 /**
  * Tożsamość wpisu i szczegółu w rejestrze trybu „uzgadniaj” (docs/specs/tryb-uzgadniaj.md
@@ -26,8 +27,6 @@ require_once __DIR__ . '/CanonicalStatement.php';
  */
 final class EntryIdentity
 {
-    private const ALGORITHM = 'sha256';
-
     /** Znaczniki wariantu w skrócie: rozdzielają tożsamość z referencji banku od złożonej. */
     private const KIND_REFERENCE = 'ref';
     private const KIND_COMPOSITE = 'composite';
@@ -58,7 +57,7 @@ final class EntryIdentity
         }
         $parts = self::entryParts($accountKey, $entry, $carriers <= 1, $ordinal);
         if ($detail === null) {
-            return self::hash($parts);
+            return CanonicalHash::of($parts);
         }
         foreach ($entry->details as $position => $candidate) {
             if ($candidate === $detail) {
@@ -106,7 +105,7 @@ final class EntryIdentity
         foreach ($statement->entries as $entry) {
             $unique = $entry->acctSvcrRef === null || $carriers[$entry->acctSvcrRef] <= 1;
             $parts = self::entryParts($accountKey, $entry, $unique, $ordinals[spl_object_id($entry)]);
-            $identities[] = ['entry' => self::hash($parts), 'details' => self::detailIdentities($parts, $entry)];
+            $identities[] = ['entry' => CanonicalHash::of($parts), 'details' => self::detailIdentities($parts, $entry)];
         }
         return $identities;
     }
@@ -150,18 +149,8 @@ final class EntryIdentity
             $part = $detail->acctSvcrRef !== null && $carriers[$detail->acctSvcrRef] <= 1
                 ? [self::KIND_REFERENCE, $detail->acctSvcrRef]
                 : [self::KIND_COMPOSITE, $detail->detailIndex];
-            $identities[] = self::hash(array_merge($entryParts, [$part]));
+            $identities[] = CanonicalHash::of(array_merge($entryParts, [$part]));
         }
         return $identities;
-    }
-
-    /**
-     * JSON rozgranicza pola jednoznacznie: przesunięcie znaku między polami zmienia skrót.
-     *
-     * @param list<mixed> $parts
-     */
-    private static function hash(array $parts): string
-    {
-        return hash(self::ALGORITHM, (string) json_encode($parts, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 }

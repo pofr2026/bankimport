@@ -59,6 +59,8 @@ final class CamtParser
     private const ROOT_ELEMENT = 'Document';
     private const DOCTYPE_MARKER = '<!DOCTYPE';
     private const TRUE_VALUES = ['true', '1'];
+    /** `CopyDuplicate1Code`: kopia, kopia duplikatu, duplikat (dokument powtórny banku). */
+    private const COPY_DUPLICATE_CODES = ['COPY', 'CODU', 'DUPL'];
 
     private string $namespace;
 
@@ -203,6 +205,10 @@ final class CamtParser
         $dateFrom = $this->dateAt($statement, $path . '/FrToDt/FrDtTm', 'FrToDt', 'FrDtTm');
         $dateTo = $this->dateAt($statement, $path . '/FrToDt/ToDtTm', 'FrToDt', 'ToDtTm');
         $summary = $this->summary($statement, $currency, $path . '/TxsSummry');
+        $copyDuplicate = $this->text($statement, 'CpyDplctInd');
+        if ($copyDuplicate !== null && !in_array($copyDuplicate, self::COPY_DUPLICATE_CODES, true)) {
+            $this->fail('invalid_indicator', $path . '/CpyDplctInd');
+        }
 
         $entries = [];
         foreach ($this->children($statement, 'Ntry') as $index => $block) {
@@ -223,7 +229,8 @@ final class CamtParser
             $opening,
             $closing,
             $summary,
-            $entries
+            $entries,
+            $copyDuplicate
         );
     }
 

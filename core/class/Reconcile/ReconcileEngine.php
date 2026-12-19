@@ -3,6 +3,7 @@
 namespace BankImport\Reconcile;
 
 require_once __DIR__ . '/CalendarDate.php';
+require_once __DIR__ . '/CanonicalHash.php';
 require_once __DIR__ . '/EntryIdentity.php';
 require_once __DIR__ . '/MatchInput.php';
 require_once __DIR__ . '/MatchResult.php';
@@ -216,7 +217,7 @@ final class ReconcileEngine
             (int) $statement->electronicSeqNb,
             (string) $statement->electronicSeqNb,
             $statement->statementId,
-            hash('sha256', (string) json_encode($statement->toArray())),
+            CanonicalHash::of($statement->toArray()),
         ];
     }
 
