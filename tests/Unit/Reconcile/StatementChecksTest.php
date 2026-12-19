@@ -322,6 +322,25 @@ class StatementChecksTest extends TestCase
         $this->assertSame(['skipped'], array_column(StatementChecks::continuity([]), 'status'));
     }
 
+    public function test_2c5_continuity_of_stored_chain_rows_matches_continuity_of_statements(): void
+    {
+        // Wiersze łańcucha z rejestru (2C, P12): kwoty w jednostkach minimalnych, ten sam wynik
+        // co z wyciągów; przerwa w jednej walucie nie dotyka drugiej.
+        $rows = [
+            ['seq' => '2', 'currency' => 'EUR', 'opening' => 1000, 'closing' => 1000, 'id' => 'EUR-2'],
+            ['seq' => '2', 'currency' => 'CHF', 'opening' => 14000, 'closing' => 14000, 'id' => 'CHF-2'],
+            ['seq' => '1', 'currency' => 'EUR', 'opening' => 1000, 'closing' => 1000, 'id' => 'EUR-1'],
+            ['seq' => '1', 'currency' => 'CHF', 'opening' => 10000, 'closing' => 15000, 'id' => 'CHF-1'],
+        ];
+        $this->assertSame(
+            [['check' => 'continuity', 'stmt' => 'CHF-2', 'status' => 'mismatch', 'ref' => 'CHF', 'expected' => 15000, 'actual' => 14000, 'detail' => 'from_stmt=CHF-1']],
+            StatementChecks::continuityOfChain($rows)
+        );
+        $this->assertSame(['ok'], array_column(StatementChecks::continuityOfChain([$rows[0], $rows[2]]), 'status'));
+        $this->assertSame(['skipped'], array_column(StatementChecks::continuityOfChain([$rows[0]]), 'status'));
+        $this->assertSame(['skipped'], array_column(StatementChecks::continuityOfChain([]), 'status'));
+    }
+
     public function test_g2_10_continuity_cannot_see_one_minor_unit_in_three_decimal_currencies(): void
     {
         // Utrwalone ograniczenie (B1-8): łańcuch liczy istniejące StatementContinuity na float

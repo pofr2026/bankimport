@@ -1737,3 +1737,23 @@ Bramka 2 (jeden recenzent Opus, tylko odczyt, `git diff origin/main` z drzewem r
 ### 28.6 Następny krok
 
 2C (archiwum dowodu i rejestr wyciągów, §25.4) w nowej sesji; E13 (silne identyfikatory linii według K1) jako osobny mały przyrost po potwierdzeniu K1. Do decyzji właściciela: D2B-a…m.
+
+## 29. Przyrost 2C: archiwum dowodu i rejestr wyciągów (2026-12-19, tryb max, `deep`)
+
+**Status: w toku** (sesja zadaniowa linii BankImport, polecenie sesji głównej; W-1, W-4, W-5 przyjęte przez właściciela 2026-12-19, §25.7). Zakres: kryteria 2C-1…2C-6 z §25.4, UZG-60 i UZG-63 dla tego przyrostu, aktualizacja z `v0.0.18` i `7b43f98`. Bez punktu wejścia HTTP (ekran to 2E, rejestracja paczek EBICS to D6-3), bez rejestru decyzji (2D), bez podbicia wersji, bez nowych zależności. Gałąź `claude/d3cz2-2c`.
+
+### 29.1 Model
+
+- **Dowód** (`llx_bankimport_evidence`): jeden wiersz na treść pliku i podmiot (UK `entity`, `sha256`): skrót, rozmiar, typ i wersja komunikatu, kanał (`upload`, `ebics`), kto i kiedy wczytał pierwszy. Plik bajt w bajt w katalogu dokumentów modułu `…/bankimport/evidence/<sha256>`; ścieżka wynika ze skrótu, więc nie jest zapisywana (odrzucona alternatywa z §11: kolumna `storage_path`). Bez `msg_id` i bez czegokolwiek z wnętrza pliku poza typem i wersją (UZG-63; identyfikator komunikatu bywa wolnym tekstem banku).
+- **Źródło** (`llx_bankimport_stmt_source`): wyciąg albo awizo numer `statement_index` (pozycja w pliku) dowodu `fk_evidence` zarejestrowany dla rachunku Dolibarra `fk_account` (UK `fk_account`, `fk_evidence`, `statement_index`). To zapis tego, co wczytano i w jakiej kolejności; współrzędne źródła dla decyzji 2D. Według W-5 źródło dodatkowe jest na poziomie wyciągu, nie wpisu.
+- **Nagłówek** (`llx_bankimport_stmt_header`, nowa tabela według W-4): jeden wiersz na odcisk i rachunek (UK `fk_account`, `fingerprint`); wartości z pierwszego źródła; kwoty w jednostkach minimalnych (`bigint`); odcisk `StatementFingerprint` z wersją przepisu (`fingerprint_recipe`) i kluczem okresu. Dane pochodne: przebudowywane ze źródeł i archiwum. Konflikt `statement_content_conflict` to dwa nagłówki tego samego rachunku z tym samym kluczem okresu; nic nie jest nadpisywane.
+- Opublikowana `llx_bankimport_statement` i zapis importu bez zmian (W-4); stara tabela jest czytana tylko na styku łańcucha sald przy przejściu `import → reconcile` (P12).
+
+### 29.2 Krok 1: czysta logika i schemat (J)
+
+- `Reconcile\StatementRegister::plan(dokument, LedgerAccount, znane odciski)`: wyciągi i awiza rachunku (te, które przechodzą `AccountMatch`), wartości nagłówka (`HEADER_COLUMNS`), odcisk dla klucza rachunku Dolibarra i klasyfikacja `new` / `duplicate` / `statement_content_conflict` (także między wyciągami jednego pliku). Identyfikator wyciągu z IBAN albo `Othr/Id` rachunku z pliku w środku (w zapisie, który `AccountMatch` uznaje za ten sam numer) dostaje `MASK` w miejsce numeru. Awizo bez klucza okresu (nigdy w konflikcie przez okres). Teksty dłuższe niż granice ISO (`FIELD_LIMITS`, równe kolumnom) odmawiają całego pliku (`statement_field_too_long`).
+- `StatementFingerprint::RECIPE` publiczna, `restore()` (odcisk z bazy), `withoutPeriod()`.
+- `StatementChecks::continuityOfChain()`: ciągłość z wierszy łańcucha w jednostkach minimalnych; `continuity()` z wyciągów przechodzi przez nią (jedna droga do `StatementContinuity`).
+- `DolibarrLedger::amountToMinor()` publiczna (kwota `double` z bazy → jednostki minimalne, jedna definicja dla linii, salda i starej tabeli wyciągów), `account()`.
+- SQL: `llx_bankimport_evidence`, `llx_bankimport_stmt_source`, `llx_bankimport_stmt_header` z plikami `.key.sql`; `RegisterSchemaTest` (kolumny, klucze, długości równe `FIELD_LIMITS`, kwoty `bigint`, brak kolumn na numer rachunku, `msg_id`, `storage_path`).
+- Dowód Red (`vendor/bin/phpunit --filter 'StatementRegisterTest|RegisterSchemaTest|test_2c5'`, przed kodem): Tests: 17, Errors: 17 — `Class "BankImport\Reconcile\StatementRegister" not found` (12), `Class "BankImport\EvidenceRegistry" not found` (4), `Call to undefined method …StatementChecks::continuityOfChain()` (1). Po kodzie: `vendor/bin/phpunit` 616 zielonych, 9 pomijanych.

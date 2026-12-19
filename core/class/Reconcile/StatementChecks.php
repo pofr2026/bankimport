@@ -121,21 +121,45 @@ final class StatementChecks
      */
     public static function continuity(array $statements): array
     {
-        $rows = [];
-        $perCurrency = [];
+        $chain = [];
         foreach ($statements as $statement) {
             if ($statement->electronicSeqNb === null || $statement->openingBalanceMinor === null || $statement->closingBalanceMinor === null) {
                 continue;
             }
-            $unit = 10 ** Money::exponent($statement->accountCurrency);
-            $rows[] = [
+            $chain[] = [
                 'seq'      => $statement->electronicSeqNb,
                 'currency' => $statement->accountCurrency,
-                'opbd'     => $statement->openingBalanceMinor / $unit,
-                'clbd'     => $statement->closingBalanceMinor / $unit,
+                'opening'  => $statement->openingBalanceMinor,
+                'closing'  => $statement->closingBalanceMinor,
                 'id'       => $statement->statementId,
             ];
-            $perCurrency[$statement->accountCurrency] = ($perCurrency[$statement->accountCurrency] ?? 0) + 1;
+        }
+        return self::continuityOfChain($chain);
+    }
+
+    /**
+     * Ciągłość ogniw łańcucha już w postaci wierszy (np. nagłówki z rejestru wyciągów, 2C, P12):
+     * kwoty w jednostkach minimalnych, kolejność dowolna. Jedna droga do StatementContinuity
+     * dla wyciągów z pliku i z bazy.
+     *
+     * @param list<array{seq: string, currency: string, opening: int, closing: int, id: string}> $chain
+     * @return list<array{check: string, stmt: ?string, status: string, ref: ?string,
+     *                    expected: mixed, actual: mixed, detail: string}>
+     */
+    public static function continuityOfChain(array $chain): array
+    {
+        $rows = [];
+        $perCurrency = [];
+        foreach ($chain as $link) {
+            $unit = 10 ** Money::exponent($link['currency']);
+            $rows[] = [
+                'seq'      => $link['seq'],
+                'currency' => $link['currency'],
+                'opbd'     => $link['opening'] / $unit,
+                'clbd'     => $link['closing'] / $unit,
+                'id'       => $link['id'],
+            ];
+            $perCurrency[$link['currency']] = ($perCurrency[$link['currency']] ?? 0) + 1;
         }
 
         $records = [];

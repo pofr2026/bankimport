@@ -38,8 +38,11 @@ final class StatementFingerprint
     /** Wynik classify(): ten sam rachunek i okres, inna treść; nic nie nadpisywać. */
     public const CONTENT_CONFLICT = 'statement_content_conflict';
 
-    /** Wersja przepisu na odcisk: zmiana przepisu nie może dać kolizji ze starymi odciskami. */
-    private const RECIPE = 'statement-fingerprint-1';
+    /**
+     * Wersja przepisu na odcisk: zmiana przepisu nie może dać kolizji ze starymi odciskami.
+     * Rejestr wyciągów zapisuje ją obok odcisku (2C), żeby było widać, którym przepisem go liczono.
+     */
+    public const RECIPE = 'statement-fingerprint-1';
 
     private ?string $periodKey;
     private string $content;
@@ -75,6 +78,24 @@ final class StatementFingerprint
             $hasPeriod ? CanonicalHash::of($period) : null,
             CanonicalHash::of([$period, $statement->openingBalanceMinor, $statement->closingBalanceMinor, $entries])
         );
+    }
+
+    /**
+     * Odcisk zapisany wcześniej (rejestr wyciągów, 2C): te same dwa skróty, które dało of().
+     * Pusty klucz okresu oznacza wyciąg, który nie może być w konflikcie przez sam okres.
+     */
+    public static function restore(?string $periodKey, string $content): self
+    {
+        return new self($periodKey, $content);
+    }
+
+    /**
+     * Ten sam odcisk treści bez klucza okresu: dokument, który nigdy nie jest w konflikcie z innym
+     * przez sam okres (awizo camt.054, kilka awiz tego samego dnia jest dozwolonych).
+     */
+    public function withoutPeriod(): self
+    {
+        return new self(null, $this->content);
     }
 
     /**

@@ -115,6 +115,25 @@ final class DolibarrLedger implements LedgerSource
         ));
     }
 
+    /** Rachunek, dla którego otwarto stronę Dolibarra (numery tylko w pamięci). */
+    public function account(): LedgerAccount
+    {
+        return $this->ledgerAccount;
+    }
+
+    /**
+     * Kwota z bazy (`double`) w jednostkach minimalnych: zaokrąglenie Dolibarra price2num() do
+     * wykładnika waluty, potem zamiana tekstu bez liczb zmiennoprzecinkowych (2B-2, D25). Jedna
+     * definicja dla linii, salda i kwot z tabel modułu zapisanych jako `double`.
+     *
+     * @param mixed $amount
+     * @throws \InvalidArgumentException kwota poza zakresem Money albo waluta nieznana
+     */
+    public static function amountToMinor($amount, string $currency): int
+    {
+        return Money::toMinorSigned((string) price2num($amount, Money::exponent($currency)), $currency);
+    }
+
     public function lines(string $from, string $to): array
     {
         $sql = 'SELECT rowid, amount, dateo, rappro, num_releve FROM ' . MAIN_DB_PREFIX . 'bank'
@@ -162,16 +181,14 @@ final class DolibarrLedger implements LedgerSource
     }
 
     /**
-     * Kwota z bazy w jednostkach minimalnych: zaokrąglenie Dolibarra do wykładnika waluty,
-     * potem zamiana tekstu bez liczb zmiennoprzecinkowych (2B-2, D25).
+     * Kwota z bazy w jednostkach minimalnych (amountToMinor()); błąd przerywa przeliczenie.
      *
      * @param mixed $amount
      */
     private function minor($amount, string $what): int
     {
         try {
-            $currency = $this->ledgerAccount->currency;
-            return Money::toMinorSigned((string) price2num($amount, Money::exponent($currency)), $currency);
+            return self::amountToMinor($amount, $this->ledgerAccount->currency);
         } catch (\InvalidArgumentException $e) {
             $this->fail($what . ' ' . $e->getMessage());
         }
