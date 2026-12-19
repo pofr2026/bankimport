@@ -134,9 +134,10 @@ final class StrongIds
     /**
      * Bez białych znaków, wielkimi literami. Wartość z bajtami spoza UTF-8 (możliwa po
      * stronie Dolibarra) jest czyszczona bajtowo i zostaje identyfikatorem: gdyby znikała,
-     * sprzeczność identyfikatorów przestałaby być widoczna.
+     * sprzeczność identyfikatorów przestałaby być widoczna. Jedna normalizacja identyfikatorów
+     * tekstowych trybu (IBAN ma własną postać kanoniczną w IbanPseudonymizer).
      */
-    private static function normalize(string $value): string
+    public static function normalize(string $value): string
     {
         $clean = preg_replace('/\s+/u', '', $value);
         if ($clean === null) {

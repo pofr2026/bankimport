@@ -56,12 +56,11 @@ final class MatchInput
         // Zgodność pliku z rachunkiem Dolibarra sprawdza klej (`account_match`); tu druga zapora:
         // jedno przeliczenie nie może mieszać wyciągów dwóch rachunków. Porównanie tylko w pamięci,
         // a kod błędu nie zawiera numeru rachunku.
-        $ibans = [];
+        $statements = array_values($statements);
         foreach ($statements as $statement) {
-            $ibans[(string) $statement->accountIban] = true;
-        }
-        if (count($ibans) > 1) {
-            throw new \InvalidArgumentException('mixed_accounts');
+            if (!$statement->sameAccountAs($statements[0])) {
+                throw new \InvalidArgumentException('mixed_accounts');
+            }
         }
         $seen = [];
         foreach ($ledgerLines as $line) {
@@ -73,7 +72,7 @@ final class MatchInput
         $this->entity = $entity;
         $this->accountId = $accountId;
         $this->accountCurrency = $accountCurrency;
-        $this->statements = array_values($statements);
+        $this->statements = $statements;
         $this->ledgerLines = array_values($ledgerLines);
         $this->assignments = array_values($assignments);
         $this->rules = $rules;

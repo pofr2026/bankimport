@@ -42,9 +42,10 @@ class IbanPseudonymizer
      * Canonicalise an IBAN so that formatting never changes the hash: strip every non-alphanumeric
      * character (spaces, non-breaking spaces, dots, dashes — any separator) and uppercase. The IBAN
      * alphabet is exactly [A-Z0-9], so this is lossless for a valid IBAN and guarantees one account
-     * maps to exactly one hash regardless of how the source formatted it.
+     * maps to exactly one hash regardless of how the source formatted it. Also the IBAN comparison
+     * of the reconcile mode (Reconcile\AccountMatch) uses it, so there is one IBAN canonical form.
      */
-    private static function canonicalize(string $iban): string
+    public static function canonicalize(string $iban): string
     {
         return strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $iban));
     }
