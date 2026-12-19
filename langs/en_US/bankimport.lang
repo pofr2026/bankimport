@@ -297,3 +297,25 @@ BANKIMPORT_Reconcile_Rule_daysAfter=Days a line may follow the booking
 BANKIMPORT_Reconcile_Rule_transitDays=Days at the end of the period counted as in transit
 BANKIMPORT_Reconcile_Rule_periodFrom=Period from
 BANKIMPORT_Reconcile_Rule_periodTo=Period to
+
+# Confirmation in Dolibarr's own reconcile screen (docs/specs/tryb-uzgadniaj.md §10, §32)
+BANKIMPORT_Reconcile_Native=Confirmation in Dolibarr
+BANKIMPORT_Reconcile_NativeConfirmed=Confirmed in Dolibarr: %s of %s lines of accepted pairs
+BANKIMPORT_Reconcile_NativeHelp=BankImport never marks lines as reconciled. Open Dolibarr's reconcile list, check the selection and the statement number, then press "Reconcile" there.
+BANKIMPORT_Reconcile_ProposedNumber=Proposed statement number
+BANKIMPORT_Reconcile_NativeOtherNumber=Line is reconciled under statement number %s, not under the proposed one.
+BANKIMPORT_Reconcile_OpenNative=Open Dolibarr's reconcile list (%s lines to confirm)
+BANKIMPORT_Reconcile_NativeTickByHand=The list has too many lines to preselect them. Tick these %s lines there:
+BANKIMPORT_Reconcile_NativeNeedsRight="Reconcile" in Dolibarr needs the permission to reconcile bank transactions, which you do not have.
+BANKIMPORT_Reconcile_Native_statement_number_empty=No statement number is proposed: the number format gives an empty number.
+BANKIMPORT_Reconcile_Native_statement_number_too_long=No statement number is proposed: the number format gives more than %s characters.
+BANKIMPORT_Reconcile_Native_statement_number_not_integer=No statement number is proposed: Dolibarr accepts digits only (without a leading zero) unless free statement numbers are enabled.
+BANKIMPORT_Reconcile_Native_statement_number_rule_mismatch=No statement number is proposed: the number does not follow the statement number rule of Dolibarr's bank setup.
+BANKIMPORT_Reconcile_Native_statement_number_rule_invalid=No statement number is proposed: the statement number rule of Dolibarr's bank setup is not a valid pattern.
+BANKIMPORT_Reconcile_Native_link_not_computed=Nothing to confirm: the result was not computed.
+BANKIMPORT_Reconcile_Native_link_file_error=Confirmation in Dolibarr is not offered while a file of the scope cannot be read.
+BANKIMPORT_Reconcile_Native_link_blocking_check=Confirmation in Dolibarr is not offered while a statement fails a blocking check.
+BANKIMPORT_Reconcile_Native_link_conflicts=Confirmation in Dolibarr is not offered while conflicts are open.
+BANKIMPORT_Reconcile_Native_link_ambiguous=Confirmation in Dolibarr is not offered while ambiguous groups are open.
+BANKIMPORT_Reconcile_Native_link_nothing_pending=No line of an accepted pair is waiting for confirmation in Dolibarr.
+BANKIMPORT_Reconcile_Native_statement_number_altered=No statement number is proposed: Dolibarr would change the number when saving it (spaces at the ends, HTML, quotes, \, & or ..).

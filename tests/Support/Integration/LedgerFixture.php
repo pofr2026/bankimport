@@ -59,6 +59,19 @@ final class LedgerFixture
         }
     }
 
+    /**
+     * Linia uzgodniona z numerem wyciągu wpisanym wprost (dowolny tekst, jak go zapisałby ktoś w rdzeniu
+     * z wolnymi numerami). Tylko dane testowe.
+     *
+     * @param \DoliDB $db
+     */
+    public static function setStatementNumber($db, int $lineId, string $number): void
+    {
+        if (!$db->query('UPDATE ' . MAIN_DB_PREFIX . "bank SET rappro = 1, num_releve = '" . $db->escape($number) . "' WHERE rowid = " . $lineId)) {
+            throw new \RuntimeException('Fixture statement number not set: ' . $db->lasterror());
+        }
+    }
+
     /** @param \DoliDB $db */
     public static function currency($db, int $accountId): string
     {

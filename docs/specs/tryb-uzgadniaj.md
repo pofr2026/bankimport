@@ -2100,7 +2100,7 @@ Jeden recenzent Opus, tylko odczyt, `git diff 9f80c3f..HEAD` (po kroku 3): 0 wys
 
 ## 32. Przyrost 2F: odsyłacz do natywnego uzgodnienia (2026-12-19, tryb max, `standard`)
 
-**Status: w toku** (sesja zadaniowa linii BankImport, polecenie sesji głównej; W-8 przyjęte 2026-12-19, §25.7). Zakres: §10 pkt 1–6, UZG-65…UZG-67, R2-B4 (e). Poza zakresem: hook na natywnym ekranie (§10 pkt 7), 2G, D6-3, pola na stronie ustawień. Rdzeń Dolibarra bez zmian; moduł nie zapisuje `rappro` ani `num_releve` (§10 pkt 2). Bez schematu, bez podbicia wersji (0.0.18), bez nowych zależności. Gałąź `claude/d3cz2-2f`.
+**Status: zrobiony 2026-12-19, obie bramki** (sesja zadaniowa linii BankImport, polecenie sesji głównej; W-8 przyjęte 2026-12-19, §25.7). Zakres: §10 pkt 1–6, UZG-65…UZG-67, R2-B4 (e). Poza zakresem: hook na natywnym ekranie (§10 pkt 7), 2G, D6-3, pola na stronie ustawień. Rdzeń Dolibarra bez zmian; moduł nie zapisuje `rappro` ani `num_releve` (§10 pkt 2). Bez schematu, bez podbicia wersji (0.0.18), bez nowych zależności. Gałąź `claude/d3cz2-2f`.
 
 ### 32.1 Zachowanie rdzenia 24.0.4 (przeczytane w obrazie harnessu, sprawdzane testami E)
 
@@ -2114,8 +2114,8 @@ Jeden recenzent Opus, tylko odczyt, `git diff 9f80c3f..HEAD` (po kroku 3): 0 wys
 
 - **Czysta klasa `Reconcile\NativeConfirmation`** (bez bazy i HTTP): z wyniku przeliczenia (`ReconcileOutcome`), linii par (`LedgerLine` z `rappro` i `num_releve`, już czytanych przez ekran), linii rachunku w oknie odsyłacza i ustawień liczy:
   - **linie przyjęte** = linie par w stanie `confirmed` (przyjęcie, para i grupa ręczna; `m`), **potwierdzone natywnie** = z nich linie z `rappro = 1` (`n`), **ostrzeżenia** = linie potwierdzone natywnie pod numerem innym niż proponowany (pokazane, nie poprawiane);
-  - **proponowany numer wyciągu** z końca okresu przeliczenia według formatu `BANKIMPORT_RECONCILE_STATEMENT_FORMAT` (znaczniki `{yyyy}`, `{yy}`, `{mm}`, `{dd}`, reszta dosłownie; pusty = `{yyyy}{mm}`, §10 pkt 4) albo powód braku propozycji: dłuższy niż kolumna, bez `NW_RECEIPTNUMBERFORMAT` nie liczba całkowita bez zera wiodącego (pole rdzenia przyjmuje tylko cyfry i gubi zero wiodące), niezgodny z `BANK_STATEMENT_REGEX_RULE`, reguła niepoprawna;
-  - **odsyłacz** albo powód jego braku: kontrola blokująca któregoś wyciągu lub awiza, plik z błędem parsera, otwarty konflikt, grupa niejednoznaczna (§10 pkt 5), brak linii przyjętych do potwierdzenia. Odsyłacz: `action=reconcile`, `id` i `search_account` rachunku, `search_conciliated=0`, daty od `min(początek okresu, najwcześniejsza linia do zaznaczenia)` do `max(koniec okresu, najpóźniejsza)`, `num_releve` z propozycją (gdy jest), a gdy wierszy listy (linie rachunku bez `rappro` w tym oknie) jest najwyżej `LINK_ROW_LIMIT`, także `limit` = liczba wierszy (jedna strona) i `rowid[]` linii do zaznaczenia; powyżej progu tylko filtry, a ekran modułu wypisuje linie do zaznaczenia i ich liczbę (§10 pkt 3). Bez `confirm_reconcile` i bez tokenu.
+  - **proponowany numer wyciągu** z końca okresu przeliczenia według formatu `BANKIMPORT_RECONCILE_STATEMENT_FORMAT` (znaczniki `{yyyy}`, `{yy}`, `{mm}`, `{dd}`, reszta dosłownie; pusty = `{yyyy}{mm}`, §10 pkt 4) albo powód braku propozycji: pusty, dłuższy niż kolumna, bez `NW_RECEIPTNUMBERFORMAT` nie liczba całkowita, która przechodzi przez `(int)` bez zmiany (pole rdzenia przyjmuje tylko cyfry, wartość początkowa przez `GETPOSTINT`: zero wiodące i nadmiar cyfr), zmieniany przez filtr wejścia rdzenia (`GETPOST 'alpha'`: spacje na brzegach, HTML, cudzysłów, `\`, `&`, `..`; G2F-3), niezgodny z `BANK_STATEMENT_REGEX_RULE`, reguła niepoprawna;
+  - **odsyłacz** albo powód jego braku: kontrola blokująca któregoś wyciągu lub awiza, plik z błędem parsera, otwarty konflikt, grupa niejednoznaczna (§10 pkt 5), brak linii przyjętych do potwierdzenia. Odsyłacz: `action=reconcile`, `id` i `search_account` rachunku, `search_conciliated=0`, daty od `min(początek okresu, najwcześniejsza linia do zaznaczenia)` do `max(koniec okresu, najpóźniejsza)`, `num_releve` z propozycją (gdy jest), a gdy wierszy listy (linie rachunku bez `rappro` w tym oknie) jest najwyżej `MAX_TICKED_ROWS` (100), także `limit` = liczba wierszy (jedna strona) i `rowid[]` linii do zaznaczenia; powyżej progu tylko filtry, a ekran modułu wypisuje linie do zaznaczenia i ich liczbę (§10 pkt 3). Bez `confirm_reconcile` i bez tokenu.
 - **Klej:** `ReconcileScreen::nativeListUrl()` składa adres (`DOL_URL_ROOT` + ścieżka listy rdzenia + `http_build_query`); `reconcile.php` czyta ustawienia (`getDolGlobalString`), linie okna przez istniejące `DolibarrLedger::lines()` (bez nowego SQL) i pokazuje sekcję „Potwierdzenie w Dolibarrze”: stan „potwierdzone natywnie: n z m”, ostrzeżenia, propozycję numeru albo powód, odsyłacz albo powód, przy braku uprawnienia `banque`/`consolidate` informację, że „Uzgodnij” go wymaga. Teksty en/de.
 
 ### 32.3 Kryteria akceptacji
@@ -2124,7 +2124,62 @@ Jeden recenzent Opus, tylko odczyt, `git diff 9f80c3f..HEAD` (po kroku 3): 0 wys
 | --- | --- | --- |
 | 2F-1 | Proponowany numer: domyślnie `RRRRMM` końca okresu; format z ustawienia; za długi, nie liczba całkowita (bez `NW_RECEIPTNUMBERFORMAT`), niezgodny z `BANK_STATEMENT_REGEX_RULE` albo przy niepoprawnej regule: brak propozycji z nazwanym powodem; zgodny z regułą: propozycja (UZG-67) | J, E |
 | 2F-2 | Odsyłacz dostępny tylko bez kontroli blokujących, błędów plików, konfliktów i grup niejednoznacznych, przy co najmniej jednej linii przyjętej bez `rappro`; inaczej powód (§10 pkt 5) | J, E |
-| 2F-3 | Parametry odsyłacza: filtry rachunku, nieuzgodnionych i dat okna, `num_releve`, `rowid[]` dokładnie linii przyjętych bez `rappro`, `limit` = wiersze listy; bez `confirm_reconcile` i tokenu; powyżej `LINK_ROW_LIMIT` bez `rowid` i `limit`, z listą linii na ekranie | J, E |
+| 2F-3 | Parametry odsyłacza: filtry rachunku, nieuzgodnionych i dat okna, `num_releve`, `rowid[]` dokładnie linii przyjętych bez `rappro`, `limit` = wiersze listy; bez `confirm_reconcile` i tokenu; powyżej `MAX_TICKED_ROWS` bez `rowid` i `limit`, z listą linii na ekranie | J, E |
 | 2F-4 | UZG-65: otwarcie odsyłacza (GET) pokazuje natywną listę z polem numeru wypełnionym propozycją i zaznaczonymi dokładnie liniami przyjętych par, a `FinancialSnapshot` bez zmian | E |
 | 2F-5 | UZG-66, R2-B4 (e): po natywnym „Uzgodnij” (POST do rdzenia z tokenem) `rappro` i `num_releve` ustawione dla zaznaczonych linii, migawka różni się tylko `llx_bank` (suma kontrolna i liczba linii z `rappro = 1` / `num_releve`); ekran modułu pokazuje „potwierdzone natywnie: n z m” wyłącznie z odczytu; linia uzgodniona pod innym numerem: ostrzeżenie | E |
 | 2F-6 | Bez zapisu w kleju: `WritePathChokePointTest` (reconcile.php bez SQL i zapisu rdzenia, `NativeConfirmation` czysta); wszystkie teksty z plików językowych en/de (`ReconcileTextsTest`) | K |
+
+### 32.4 Decyzje sesji [do potwierdzenia]
+
+- **D2F-a** Linie do potwierdzenia = linie par w stanie `confirmed` (przyjęcie, para i grupa ręczna); pary tylko proponowane nie trafiają do odsyłacza. Odrzucona alternatywa: także propozycje (użytkownik potwierdzałby w rdzeniu coś, czego nie przyjął w module).
+- **D2F-b** Format numeru: znaczniki `{yyyy}`, `{yy}`, `{mm}`, `{dd}` w stałej `BANKIMPORT_RECONCILE_STATEMENT_FORMAT` (bez pola na stronie ustawień, jak D2E-h). Odrzucona alternatywa: format `date()` PHP (litery formatu kolidują z tekstem dosłownym).
+- **D2F-c** Numer z końca okresu całego zakresu przeliczenia; zakres kilku miesięcy dostaje jeden numer (ograniczenie v1, G2F-11). Odrzucona alternatywa: brak propozycji dla zakresu wielu wyciągów (częsty zakres: wyciągi dzienne jednego miesiąca).
+- **D2F-d** Okno dat odsyłacza = okres przeliczenia poszerzony do najwcześniejszej i najpóźniejszej linii do zaznaczenia (linia pary może wypaść poza okres o okno dat R6). Odrzucona alternatywa: sam okres (linia po końcu okresu nie byłaby widoczna).
+- **D2F-e** Próg `MAX_TICKED_ROWS` = 100 wierszy listy: do progu odsyłacz ustawia `limit` = liczba wierszy (jedna strona) i `rowid[]`; powyżej tylko filtry, a ekran wypisuje linie do zaznaczenia. Odrzucona alternatywa: próg liczony od linii do zaznaczenia (nie chroni przed stronicowaniem listy).
+- **D2F-f** Odsyłacz także bez propozycji numeru (pole zostaje do wpisania); brak odsyłacza przy błędzie pliku zakresu (oprócz kontroli blokujących, konfliktów i grup niejednoznacznych, §10 pkt 5). Odrzucona alternatywa: błąd pliku tylko jako ostrzeżenie (przeliczenie bez tego pliku jest niepełne).
+- **D2F-g** Ostrzeżenie o innym numerze tylko, gdy linia ma numer, a propozycja istnieje; linia uzgodniona bez numeru liczy się jako potwierdzona bez ostrzeżenia (G2F-2).
+- **D2F-h** Przy błędzie odczytu linii (komunikat wyżej) sekcja potwierdzenia nie jest pokazywana (G2F-4).
+
+### 32.5 Dowody Red i kontrole
+
+- J: `vendor/bin/phpunit --filter NativeConfirmationTest` przed klasą: Tests: 18, Errors: 18 (`Class "BankImport\Reconcile\NativeConfirmation" not found`). Kontrakt czystości wyłapał `gmdate()` w pierwszej wersji klasy (zastąpione `CalendarDate::parts()`). Bramka 1: liczba ponad `PHP_INT_MAX` przeszłaby jako numer całkowity (Red: `Failures: 1`, poprawka: przejście przez `(int)` bez zmiany). Bramka 2: Red dla G2F-2 i G2F-3 (`Undefined constant …NUMBER_ALTERED`, porażka ostrzeżenia bez numeru); grupa ręczna (G2F-9) zielona od razu — test przypina zachowanie.
+- E: `tests/harness/run-integration.sh --filter NativeConfirmationPageTest` na stronie bez sekcji 2F (kod strony z `HEAD`, reszta bieżąca): Tests: 7, Failures: 5, Errors: 2 (brak odsyłacza, stanu i powodów). Po kodzie zielone.
+- Mutacje (każda wyłapana, cofnięta z kopii): reguła numeru pominięta, `rappro` pominięte, brak kontroli grup niejednoznacznych, `limit` liczący linie uzgodnione, zero wiodące przyjęte, okno bez poszerzenia (J); odsyłacz bez `rowid` (E, 2F-4); ostrzeżenie bez ucieczki HTML (E, G2F-8).
+- Wynik: `vendor/bin/phpunit` (PHP 8.3) 727 zielonych, 9 pomijanych; `tests/harness/run-integration.sh` (Dolibarr 24.0.4, MariaDB 11.4, PHP 8.5) 101 zielonych (92 + 9), deprecacje tylko znane (§23.5, §27.8); `php -l` całego repozytorium (bez `vendor`) na `php:8.0-cli` czysto. Nieuruchomione: `upgrade.sh` (deskryptor, SQL, uprawnienia i hooki bez zmian), PostgreSQL, zestaw `ebics/` (bez zmian; CI), przeglądarka (odsyłacz to zwykły adres GET, W-8), formater i analiza statyczna (brak w `composer.json`).
+
+### 32.6 Kryteria i dowody
+
+| Id | Dowód | Wynik |
+| --- | --- | --- |
+| 2F-1, UZG-67 | `NativeConfirmationTest::test_2f1_*`, `test_g2f3_*`; `NativeConfirmationPageTest::test_2f1_uzg67_*` (reguła na instancji: brak propozycji z powodem, pole puste; reguła spełniona: propozycja), `test_2f1_free_number_*` (format tekstowy trafia do pola rdzenia; bez wolnych numerów powód) | zielone |
+| 2F-2 | `test_2f2_*` (J: propozycje, grupa niejednoznaczna, kontrola blokująca, błąd pliku, konflikt; E: brak linii przyjętych, grupa niejednoznaczna, użytkownik bez `banque`/`consolidate`) | zielone |
+| 2F-3 | `test_2f3_*` (J), `ReconcileScreenTest::test_2f3_*`, `test_g2f1_above_the_row_limit_*` (E: filtry bez `rowid` i `limit`, lista linii na ekranie) | zielone |
+| 2F-4, UZG-65 | `test_2f4_*` (E: pole numeru = propozycja, zaznaczone dokładnie L1 i L2, L3 nie; `FinancialSnapshot` bez zmian; flagi 0) | zielone |
+| 2F-5, UZG-66, R2-B4 (e) | `test_2f5_native_reconcile_*` (E: „Uzgodnij” rdzenia ustawia `rappro` i `num_releve` dla zaznaczonych, migawka różni się tylko wierszami `bank`, `bank[rappro=1]`, `bank[num_releve]`, bez zmian liczby linii, kwot, `rowid` i sald; ekran „2 z 2”, brak odsyłacza), `test_2f5_line_reconciled_under_another_number_*`, `test_g2f8_*` (numer z HTML jako tekst) | zielone |
+| 2F-6 | `WritePathChokePointTest` (reconcile.php bez SQL i zapisu rdzenia), `ReconcilePurityContractTest` (`NativeConfirmation` czysta), `ReconcileTextsTest` (kody `NUMBER_`/`LINK_` w en i de) | zielone |
+
+### 32.7 Bramki
+
+Bramka 1 (sesja, od repozytorium na zewnątrz): moduł niczego nie zapisuje (czysta klasa, `DolibarrLedger::lines()` tylko do odczytu, odsyłacz bez `confirm_reconcile` i tokenu; zapis rdzenia tylko z `confirm_reconcile`/`confirm_savestatement`, `bankentries_list.php:255`), rachunek i podmiot przez `DolibarrLedger::open()`, warunki odsyłacza zgodne z SQL listy rdzenia (`dateo` włącznie, `fk_account`, `rappro`), każdy tekst z pliku językowego, numer wpisany w Dolibarrze kodowany raz poza `trans()` (który koduje argumenty ponownie), adres przez `dol_escape_htmltag()`. Znaleziska poprawione: przepełnienie `GETPOSTINT` przy długim numerze cyfr (z Red), podwójne kodowanie numeru w ostrzeżeniu. Bez wysokich i średnich.
+
+Bramka 2: jeden recenzent Opus, tylko odczyt, niezatwierdzony diff: 0 wysokich, 1 średnie.
+
+| Nr | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2F-1 | średnia | gałąź powyżej progu wierszy (lista linii na ekranie, odsyłacz bez `rowid`) bez testu ekranu | poprawione: `test_g2f1_above_the_row_limit_*` (E) |
+| G2F-2 | niska | linia z `rappro = 1` bez numeru dawała ostrzeżenie z pustym numerem | poprawione z Red (D2F-g) |
+| G2F-3 | niska | przy wolnych numerach filtr wejścia rdzenia zmieniłby numer (spacje, HTML, cudzysłów…) i po potwierdzeniu powstałoby ostrzeżenie | poprawione z Red: `NUMBER_ALTERED`, `ALTERED_BY_CORE_FILTER` |
+| G2F-4 | niska | błąd odczytu linii dawał „0 z m” i „nic do potwierdzenia” jak fakt | poprawione: sekcja ukryta (D2F-h) |
+| G2F-5 | niska | „50 znaków” w tekstach obok stałej | poprawione: `%s` z `MAX_NUMBER_LENGTH` |
+| G2F-6 | niska | trzecia kopia ustawiania i przywracania stałych w testach | poprawione: `HarnessFixtures::withConstants()` (także `HttpDebugLog`); `ReconcileLedgerTest` zostaje przy `tearDown()` (inny wzorzec) |
+| G2F-7 | niska | pętla odczytu ustawień powielona z `DolibarrLedger::run()` | poprawione: `DolibarrLedger::settings()` |
+| G2F-8 | niska | oczekiwany tekst ostrzeżenia budowany inaczej niż na stronie; brak testu HTML w numerze | poprawione: `transnoentitiesnoconv`, `test_g2f8_*` (mutacja wyłapana) |
+| G2F-9 | niska | grupa ręczna nietestowana; błąd pliku, kontrola blokująca i konflikt tylko J | poprawione dla grupy ręcznej (J); pozostałe zostają na J (te same dane wejścia, ekran pokazuje tylko kod powodu, testowany w E dla grupy niejednoznacznej) |
+| G2F-10 | info | dodatkowy odczyt linii okna przy każdym widoku z odsyłaczem | zostawione: bez nowego SQL; `COUNT`, gdy pomiar pokaże potrzebę |
+| G2F-11 | info | jeden numer dla zakresu wielu okresów | zostawione jako ograniczenie v1 (D2F-c) |
+| G2F-12 | info | przedrostki `NUMBER_`/`LINK_` obejmowały stałe liczbowe | poprawione: `MAX_NUMBER_LENGTH`, `MAX_TICKED_ROWS` |
+
+### 32.8 Następny krok
+
+2G (odbiór D4 na harnessie: R2-B1…R2-B4 w pełnym przebiegu, UZG-63) w nowej sesji, poziom `deep`. Do decyzji właściciela: D2F-a…h. Hook na natywnym ekranie (§10 pkt 7) poza v1.
+

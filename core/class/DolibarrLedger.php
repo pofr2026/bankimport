@@ -90,11 +90,23 @@ final class DolibarrLedger implements LedgerSource
      */
     public function run(array $contents, array $decisions = array()): ReconcileOutcome
     {
+        return ReconcileService::run($this->ledgerAccount, $this, $contents, self::settings(MatchRules::SETTINGS), $decisions);
+    }
+
+    /**
+     * Surowe teksty stałych Dolibarra o nazwach $names (brak = pusty tekst), dla czystych klas, które
+     * same rozstrzygają wartości domyślne (MatchRules, NativeConfirmation).
+     *
+     * @param list<string> $names
+     * @return array<string, string>
+     */
+    public static function settings(array $names): array
+    {
         $settings = array();
-        foreach (MatchRules::SETTINGS as $name) {
+        foreach ($names as $name) {
             $settings[$name] = getDolGlobalString($name);
         }
-        return ReconcileService::run($this->ledgerAccount, $this, $contents, $settings, $decisions);
+        return $settings;
     }
 
     /**

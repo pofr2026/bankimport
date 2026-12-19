@@ -68,6 +68,7 @@ use BankImport\ReconcileScreen;
 use BankImport\Reconcile\AccountModePolicy;
 use BankImport\Reconcile\LedgerLine;
 use BankImport\Reconcile\Money;
+use BankImport\Reconcile\NativeConfirmation;
 use BankImport\Reconcile\PriorAssignment;
 use BankImport\Reconcile\ReconcileEngine;
 use BankImport\Reconcile\ReconcileOutcome;
@@ -85,6 +86,7 @@ require_once __DIR__ . '/core/class/AccountModeStore.php';
 require_once __DIR__ . '/core/class/DecisionRegister.php';
 require_once __DIR__ . '/core/class/EvidenceRegistry.php';
 require_once __DIR__ . '/core/class/DolibarrLedger.php';
+require_once __DIR__ . '/core/class/Reconcile/NativeConfirmation.php';
 
 $langs->loadLangs(array('banks', 'bankimport@bankimport'));
 
@@ -378,6 +380,7 @@ if ($ledger !== null) {
 			$lineIds = array_merge($lineIds, $decision->ledgerLineIds());
 		}
 		$lineIds = array_values(array_unique($lineIds));
+		$linesRead = true;
 		try {
 			$lines = array();
 			foreach ($ledger->linesById($lineIds) as $line) {
@@ -387,6 +390,7 @@ if ($ledger !== null) {
 		} catch (\RuntimeException $e) {
 			$lines = array();
 			$labels = array();
+			$linesRead = false;
 			print '<div class="error">'.dol_escape_htmltag($refusal(AccountModeStore::UNREADABLE)).'</div>';
 		}
 
@@ -466,6 +470,50 @@ if ($ledger !== null) {
 			$none(9);
 		}
 		print '</table>';
+
+		// Confirmation in Dolibarr's own reconcile list (§10): BankImport only reads `rappro` and `num_releve`
+		// and links to the list; the core writes them when the user presses "Reconcile" there.
+		// Without the lines (read error shown above) the state would read as a fact: no section then.
+		if ($linesRead) {
+			$section('BANKIMPORT_Reconcile_Native');
+			$native = NativeConfirmation::state($outcome, $lines, DolibarrLedger::settings(NativeConfirmation::SETTINGS));
+			$nativeReason = static function (string $code) use ($langs): string {
+				// Every reason text may name the column length (statement_number_too_long does).
+				return $langs->trans(ReconcileScreen::KEY_NATIVE.$code, NativeConfirmation::MAX_NUMBER_LENGTH);
+			};
+			print '<table class="noborder centpercent">';
+			print '<tr class="oddeven"><td>'.$langs->trans('BANKIMPORT_Reconcile_NativeConfirmed', count($native['confirmed']), count($native['accepted'])).'</td></tr>';
+			foreach ($native['otherNumber'] as $lineId => $number) {
+				// The number is a text typed in Dolibarr: escaped once, outside trans() (which would encode it again).
+				print '<tr class="oddeven"><td class="warning">'.$lineLink($lineId).' '.dol_escape_htmltag($langs->transnoentitiesnoconv('BANKIMPORT_Reconcile_NativeOtherNumber', $number)).'</td></tr>';
+			}
+			print '<tr class="oddeven"><td>'.($native['number'] === null
+				? $nativeReason($native['numberRefusal'])
+				: $langs->trans('BANKIMPORT_Reconcile_ProposedNumber').': <strong>'.dol_escape_htmltag($native['number']).'</strong>').'</td></tr>';
+			print '<tr class="oddeven"><td>';
+			$link = null;
+			if ($native['linkRefusal'] === null) {
+				try {
+					$link = NativeConfirmation::link($accountId, $native, $ledger->lines($native['window'][0], $native['window'][1]));
+				} catch (\RuntimeException $e) {
+					print '<div class="error">'.dol_escape_htmltag($refusal(AccountModeStore::UNREADABLE)).'</div>';
+				}
+			} else {
+				print $nativeReason($native['linkRefusal']);
+			}
+			if ($link !== null) {
+				print '<span class="opacitymedium">'.$langs->trans('BANKIMPORT_Reconcile_NativeHelp').'</span><br>';
+				print '<a class="butAction" href="'.dol_escape_htmltag(ReconcileScreen::nativeListUrl(DOL_URL_ROOT, $link['query'])).'">';
+				print $langs->trans('BANKIMPORT_Reconcile_OpenNative', count($native['pending'])).'</a>';
+				if (!$link['ticked']) {
+					print '<div class="info">'.$langs->trans('BANKIMPORT_Reconcile_NativeTickByHand', count($native['pending'])).' '.implode(', ', array_map($lineLink, $native['pending'])).'</div>';
+				}
+				if (!$user->hasRight(ReconcileScreen::NATIVE_RIGHT[0], ReconcileScreen::NATIVE_RIGHT[1])) {
+					print '<div class="warning">'.$langs->trans('BANKIMPORT_Reconcile_NativeNeedsRight').'</div>';
+				}
+			}
+			print '</td></tr></table>';
+		}
 
 		// Open items in one form: select positions and lines, then record a decision about them (§7.6).
 		print '<form method="post" action="'.dol_buildpath(ReconcileScreen::PAGE_PATH, 1).'">'.$hidden($accountId, $evidenceIds).'<input type="hidden" name="action" value="decide">';

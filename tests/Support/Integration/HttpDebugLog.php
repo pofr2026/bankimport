@@ -14,20 +14,9 @@ final class HttpDebugLog
 
     public static function capture(callable $run): string
     {
-        global $db, $conf;
-        require_once DOL_DOCUMENT_ROOT . '/core/lib/admin.lib.php';
         $file = DOL_DATA_ROOT . '/bankimport-2e-' . bin2hex(random_bytes(4)) . '.log';
         $values = ['1', '["mod_syslog_file"]', $file, (string) LOG_DEBUG];
-        foreach (array_combine(self::SETTINGS, $values) as $name => $value) {
-            dolibarr_set_const($db, $name, $value, 'chaine', 0, '', $conf->entity);
-        }
-        try {
-            $run();
-        } finally {
-            foreach (self::SETTINGS as $name) {
-                dolibarr_del_const($db, $name, $conf->entity);
-            }
-        }
+        HarnessFixtures::withConstants(array_combine(self::SETTINGS, $values), $run);
         return self::take($file);
     }
 

@@ -297,3 +297,25 @@ BANKIMPORT_Reconcile_Rule_daysAfter=Tage, die eine Buchung nach der Bankbuchung 
 BANKIMPORT_Reconcile_Rule_transitDays=Tage am Ende des Zeitraums, die als unterwegs gelten
 BANKIMPORT_Reconcile_Rule_periodFrom=Zeitraum von
 BANKIMPORT_Reconcile_Rule_periodTo=Zeitraum bis
+
+# Bestätigung in Dolibarrs eigener Abgleichsliste (docs/specs/tryb-uzgadniaj.md §10, §32)
+BANKIMPORT_Reconcile_Native=Bestätigung in Dolibarr
+BANKIMPORT_Reconcile_NativeConfirmed=In Dolibarr bestätigt: %s von %s Zeilen übernommener Paare
+BANKIMPORT_Reconcile_NativeHelp=BankImport markiert keine Zeile als abgeglichen. Öffnen Sie Dolibarrs Abgleichsliste, prüfen Sie Auswahl und Auszugsnummer und klicken Sie dort auf „Abgleichen“.
+BANKIMPORT_Reconcile_ProposedNumber=Vorgeschlagene Auszugsnummer
+BANKIMPORT_Reconcile_NativeOtherNumber=Zeile ist unter der Auszugsnummer %s abgeglichen, nicht unter der vorgeschlagenen.
+BANKIMPORT_Reconcile_OpenNative=Dolibarrs Abgleichsliste öffnen (%s Zeilen zu bestätigen)
+BANKIMPORT_Reconcile_NativeTickByHand=Die Liste hat zu viele Zeilen für eine Vorauswahl. Markieren Sie dort diese %s Zeilen:
+BANKIMPORT_Reconcile_NativeNeedsRight=„Abgleichen“ in Dolibarr erfordert die Berechtigung zum Abgleich von Bankbuchungen, die Sie nicht haben.
+BANKIMPORT_Reconcile_Native_statement_number_empty=Keine Auszugsnummer vorgeschlagen: das Nummernformat ergibt eine leere Nummer.
+BANKIMPORT_Reconcile_Native_statement_number_too_long=Keine Auszugsnummer vorgeschlagen: das Nummernformat ergibt mehr als %s Zeichen.
+BANKIMPORT_Reconcile_Native_statement_number_not_integer=Keine Auszugsnummer vorgeschlagen: Dolibarr nimmt nur Ziffern (ohne führende Null) an, solange freie Auszugsnummern nicht aktiviert sind.
+BANKIMPORT_Reconcile_Native_statement_number_rule_mismatch=Keine Auszugsnummer vorgeschlagen: die Nummer folgt nicht der Regel für Auszugsnummern aus Dolibarrs Bank-Einrichtung.
+BANKIMPORT_Reconcile_Native_statement_number_rule_invalid=Keine Auszugsnummer vorgeschlagen: die Regel für Auszugsnummern aus Dolibarrs Bank-Einrichtung ist kein gültiges Muster.
+BANKIMPORT_Reconcile_Native_link_not_computed=Nichts zu bestätigen: das Ergebnis wurde nicht berechnet.
+BANKIMPORT_Reconcile_Native_link_file_error=Die Bestätigung in Dolibarr wird nicht angeboten, solange eine Datei des Umfangs nicht gelesen werden kann.
+BANKIMPORT_Reconcile_Native_link_blocking_check=Die Bestätigung in Dolibarr wird nicht angeboten, solange ein Auszug eine blockierende Prüfung nicht besteht.
+BANKIMPORT_Reconcile_Native_link_conflicts=Die Bestätigung in Dolibarr wird nicht angeboten, solange Konflikte offen sind.
+BANKIMPORT_Reconcile_Native_link_ambiguous=Die Bestätigung in Dolibarr wird nicht angeboten, solange mehrdeutige Gruppen offen sind.
+BANKIMPORT_Reconcile_Native_link_nothing_pending=Keine Zeile eines übernommenen Paares wartet auf die Bestätigung in Dolibarr.
+BANKIMPORT_Reconcile_Native_statement_number_altered=Keine Auszugsnummer vorgeschlagen: Dolibarr würde die Nummer beim Speichern ändern (Leerzeichen am Rand, HTML, Anführungszeichen, \, & oder ..).

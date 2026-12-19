@@ -25,6 +25,10 @@ final class ReconcileScreen
     public const PAGE = '/custom' . self::PAGE_PATH;
     /** Dolibarr's card of one bank line, below its root; the line id follows. */
     public const LINE_CARD = '/compta/bank/line.php?rowid=';
+    /** Dolibarr's list of bank lines, below its root; with `action=reconcile` its own reconcile screen (§10). */
+    public const NATIVE_LIST = '/compta/bank/bankentries_list.php';
+    /** Dolibarr's right that its "Reconcile" button needs (module, right). */
+    public const NATIVE_RIGHT = ['banque', 'consolidate'];
 
     /**
      * Pairs accepted by one "accept all" request: every pair is its own decision checked against a
@@ -55,6 +59,7 @@ final class ReconcileScreen
     public const KEY_UNLINKED = 'BANKIMPORT_Reconcile_Unlinked_';
     public const KEY_RULE = 'BANKIMPORT_Reconcile_Rule_';
     public const KEY_CHANNEL = 'BANKIMPORT_Reconcile_Channel_';
+    public const KEY_NATIVE = 'BANKIMPORT_Reconcile_Native_';
 
     /** Characters of a description shown in a table cell (the full text is in the cell's title). */
     public const DESCRIPTION_LENGTH = 80;
@@ -76,6 +81,17 @@ final class ReconcileScreen
     public static function describe(string $name, string $text): string
     {
         return implode(self::DESCRIPTION_SEPARATOR, array_filter([$name, $text], 'strlen'));
+    }
+
+    /**
+     * URL of Dolibarr's reconcile list with the query of NativeConfirmation::link(); $root is Dolibarr's
+     * URL root (DOL_URL_ROOT). Opening it writes nothing: no `confirm_reconcile`, no token (§10 pkt 1).
+     *
+     * @param array<string, mixed> $query
+     */
+    public static function nativeListUrl(string $root, array $query): string
+    {
+        return $root . self::NATIVE_LIST . '?' . http_build_query($query);
     }
 
     /**

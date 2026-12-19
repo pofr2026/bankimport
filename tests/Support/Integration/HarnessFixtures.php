@@ -156,4 +156,30 @@ final class HarnessFixtures
         }
         return $target;
     }
+
+    /**
+     * Runs $run with Dolibarr constants of the current entity set in the database (so web requests
+     * see them too), then puts back each previous value, or removes a constant that was not set.
+     *
+     * @param array<string, string> $settings
+     */
+    public static function withConstants(array $settings, callable $run): void
+    {
+        global $db, $conf;
+        require_once DOL_DOCUMENT_ROOT . '/core/lib/admin.lib.php';
+        $previous = [];
+        foreach ($settings as $name => $value) {
+            $previous[$name] = getDolGlobalString($name);
+            dolibarr_set_const($db, $name, $value, 'chaine', 0, '', $conf->entity);
+        }
+        try {
+            $run();
+        } finally {
+            foreach ($previous as $name => $value) {
+                $value === ''
+                    ? dolibarr_del_const($db, $name, $conf->entity)
+                    : dolibarr_set_const($db, $name, $value, 'chaine', 0, '', $conf->entity);
+            }
+        }
+    }
 }

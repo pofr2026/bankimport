@@ -15,6 +15,7 @@ use BankImport\Reconcile\ManualDecisionValidator;
 use BankImport\Reconcile\MatchInput;
 use BankImport\Reconcile\MatchResult;
 use BankImport\Reconcile\MatchRules;
+use BankImport\Reconcile\NativeConfirmation;
 use BankImport\Reconcile\ReconcileEngine;
 use BankImport\Reconcile\ReconcileService;
 use BankImport\Reconcile\ReconciliationBridge;
@@ -115,6 +116,7 @@ final class ReconcileTextsTest extends TestCase
             ReconcileScreen::KEY_BRIDGE_UNAVAILABLE => self::constants(MatchResult::class, ['BRIDGE_']),
             ReconcileScreen::KEY_UNLINKED => self::constants(CamtDetailLinker::class, ['REASON_']),
             ReconcileScreen::KEY_CHANNEL => EvidenceRegistry::CHANNELS,
+            ReconcileScreen::KEY_NATIVE => self::constants(NativeConfirmation::class, ['NUMBER_', 'LINK_']),
             ReconcileScreen::KEY_RULE => array_keys((new MatchRules(0, 0, 0, '2026-01-01', '2026-01-31'))->toArray()),
         ];
     }
