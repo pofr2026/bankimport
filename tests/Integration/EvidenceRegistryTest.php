@@ -38,7 +38,6 @@ final class EvidenceRegistryTest extends TestCase
         return new EvidenceRegistry($db);
     }
 
-    /** Fikcyjny IBAN z poprawną sumą kontrolną, inny w każdym wywołaniu (test szuka dokładnie jego). */
     /** @param array<string, mixed> $overrides */
     private static function month(string $currency, array $overrides = [], string $messageId = 'MSG-2C-1'): string
     {
@@ -437,9 +436,8 @@ final class EvidenceRegistryTest extends TestCase
         foreach (array_merge(self::REGISTER_TABLES, self::OTHER_MODULE_TABLES) as $table) {
             $dump .= json_encode(self::rows($table, '1 = 1', '1'));
         }
-        $compact = static fn(string $text): string => preg_replace('/[^A-Z0-9]/', '', strtoupper($text));
         foreach (['tables' => $dump, 'debug log' => $log, 'results' => json_encode($results)] as $where => $text) {
-            $this->assertStringNotContainsString(substr($iban, 4), $compact($text), $where);
+            $this->assertStringNotContainsString(substr($iban, 4), CamtFixtureBuilder::compact($text), $where);
         }
         $this->assertSame(StatementRegister::MASK . '-01', self::rows(EvidenceRegistry::HEADER_TABLE, 'fk_account = ' . $account)[0]['statement_id']);
     }

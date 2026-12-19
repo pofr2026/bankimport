@@ -26,9 +26,6 @@ require_once __DIR__ . '/../../core/modules/modBankImport.class.php';
  */
 final class NativeConfirmationPageTest extends TestCase
 {
-    /** Rows of the snapshot that the core's "Reconcile" may change (rappro, num_releve of the lines). */
-    private const RECONCILE_ROWS = ['bank', 'bank[rappro=1]', 'bank[num_releve]'];
-
     /**
      * Fikcyjny styczeń: dwie pary przyjęte przez ekran (L2 po końcu okresu), L3 bez pary.
      * $ambiguous: dwie linie i jeden wpis tej samej kwoty (grupa niejednoznaczna).
@@ -62,18 +59,6 @@ final class NativeConfirmationPageTest extends TestCase
         return ['account' => $account, 'lines' => $lines, 'http' => $http];
     }
 
-    /** @return array<int, array{rappro: int, num_releve: ?string}> */
-    private static function flags(array $lineIds): array
-    {
-        global $db;
-        $resql = $db->query('SELECT rowid, rappro, num_releve FROM ' . MAIN_DB_PREFIX . 'bank WHERE rowid IN (' . implode(',', array_map('intval', $lineIds)) . ') ORDER BY rowid');
-        self::assertNotFalse($resql);
-        $flags = [];
-        while ($row = $db->fetch_array($resql)) {
-            $flags[(int) $row['rowid']] = ['rappro' => (int) $row['rappro'], 'num_releve' => $row['num_releve']];
-        }
-        return $flags;
-    }
 
     /** 2F-3, 2F-4, UZG-65: the link opens the core list with the proposal and the accepted lines ticked; nothing written. */
     public function test_2f4_link_opens_the_native_list_with_the_accepted_lines_ticked_and_writes_nothing(): void
@@ -94,7 +79,7 @@ final class NativeConfirmationPageTest extends TestCase
         $this->assertSame('202601', NativeListPage::numberField($list), 'number field filled with the proposal');
         $this->assertSame([$m['lines']['L1'] => true, $m['lines']['L2'] => true, $m['lines']['L3'] => false], NativeListPage::checkboxes($list), 'exactly the accepted lines ticked, every row of the window on the page');
         $this->assertSame([], $before->diff(FinancialSnapshot::capture($db)), 'opening the link writes nothing');
-        $this->assertSame([0, 0, 0], array_column(self::flags($m['lines']), 'rappro'));
+        $this->assertSame([0, 0, 0], array_column(LedgerFixture::reconcileFlags($db, $m['lines']), 'rappro'));
     }
 
     /** 2F-5, UZG-66, R2-B4 (e): the core's "Reconcile" sets the flags; the screen reads "n of m"; only the flags changed. */
@@ -113,13 +98,9 @@ final class NativeConfirmationPageTest extends TestCase
             $m['lines']['L1'] => ['rappro' => 1, 'num_releve' => '202601'],
             $m['lines']['L2'] => ['rappro' => 1, 'num_releve' => '202601'],
             $m['lines']['L3'] => ['rappro' => 0, 'num_releve' => null],
-        ], self::flags($m['lines']));
+        ], LedgerFixture::reconcileFlags($db, $m['lines']));
         $after = FinancialSnapshot::capture($db);
-        $changed = array_map(static fn(string $d): string => explode(':', $d)[0], $before->diff($after));
-        $this->assertSame([], array_diff($changed, self::RECONCILE_ROWS), 'only the reconcile flags moved: ' . implode('; ', $before->diff($after)));
-        $bank = static fn(FinancialSnapshot $s): array => array_diff_key($s->toArray()['bank'], ['checksum' => true]);
-        $this->assertSame($bank($before), $bank($after), 'same lines, amounts and largest rowid');
-        $this->assertSame($before->toArray()['balances'], $after->toArray()['balances']);
+        $this->assertSame([], $before->changesBeyondReconcileFlags($after), 'only the reconcile flags moved: same lines, amounts, largest rowid and balances');
 
         $page = ReconcilePage::view($m['http'], $m['account']);
         $this->assertStringContainsString(ReconcilePage::text('BANKIMPORT_Reconcile_NativeConfirmed', 2, 2), $page);
@@ -130,7 +111,7 @@ final class NativeConfirmationPageTest extends TestCase
     /** 2F-5, §10 pkt 6: a line reconciled under another number is flagged, not corrected; the rest stays offered. */
     public function test_2f5_line_reconciled_under_another_number_is_flagged(): void
     {
-        global $langs;
+        global $db, $langs;
         $m = self::january();
         $list = $m['http']->get((string) NativeListPage::linkOn(ReconcilePage::view($m['http'], $m['account'])));
         NativeListPage::confirm($m['http'], $list, $m['account'], '202512', [$m['lines']['L1']]);
@@ -139,7 +120,7 @@ final class NativeConfirmationPageTest extends TestCase
         $this->assertStringContainsString(ReconcilePage::text('BANKIMPORT_Reconcile_NativeConfirmed', 1, 2), $page);
         $this->assertStringContainsString(dol_escape_htmltag($langs->transnoentitiesnoconv('BANKIMPORT_Reconcile_NativeOtherNumber', '202512')), $page);
         $this->assertSame([$m['lines']['L2'] => true, $m['lines']['L3'] => false], NativeListPage::checkboxes($m['http']->get((string) NativeListPage::linkOn($page))));
-        $this->assertSame('202512', self::flags([$m['lines']['L1']])[$m['lines']['L1']]['num_releve'], 'module corrected nothing');
+        $this->assertSame('202512', LedgerFixture::reconcileFlags($db, [$m['lines']['L1']])[$m['lines']['L1']]['num_releve'], 'module corrected nothing');
     }
 
     /** 2F-1, UZG-67: BANK_STATEMENT_REGEX_RULE withholds a proposal that does not follow it, with the reason; the link stays without a number. */

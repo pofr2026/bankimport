@@ -88,6 +88,19 @@ final class ReconcilePage
             || ImportPage::showsMessage($page, self::text('SecurityTokenHasExpiredSoActionHasBeenCanceledPleaseRetry'));
     }
 
+    /**
+     * Open items the page offers for a decision (checkboxes of the decision form: ambiguous groups,
+     * conflicts, items missing on either side, in transit), as R2-B3 needs them visible on the screen.
+     *
+     * @return array{bank: list<string>, line: list<int>}
+     */
+    public static function openItems(string $page): array
+    {
+        preg_match_all('/<input type="checkbox" name="bank\[\]" value="([^"]*)">/', $page, $bank);
+        preg_match_all('/<input type="checkbox" name="line\[\]" value="(\d+)">/', $page, $line);
+        return ['bank' => array_map('html_entity_decode', $bank[1]), 'line' => array_map('intval', $line[1])];
+    }
+
     /** The translated text of a lang key, as the page prints it. */
     public static function text(string $key, ...$args): string
     {

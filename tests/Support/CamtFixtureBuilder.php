@@ -333,6 +333,15 @@ final class CamtFixtureBuilder
         return 'CH' . str_pad((string) (98 - $remainder), 2, '0', STR_PAD_LEFT) . $bban;
     }
 
+    /**
+     * Tekst w zapisie zwartym (wielkie litery i cyfry), żeby wyszukanie numeru rachunku (UZG-63)
+     * trafiło także w zapis grupami, małymi literami albo z separatorami.
+     */
+    public static function compact(string $text): string
+    {
+        return (string) preg_replace('/[^A-Z0-9]/', '', strtoupper($text));
+    }
+
     public static function decimal(int $cents): string
     {
         return ($cents < 0 ? '-' : '') . intdiv(abs($cents), 100) . '.' . str_pad((string) (abs($cents) % 100), 2, '0', STR_PAD_LEFT);

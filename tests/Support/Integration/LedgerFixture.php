@@ -84,6 +84,26 @@ final class LedgerFixture
         }
     }
 
+    /**
+     * Reconcile flags of the lines, as Dolibarr's own "Reconcile" sets them (2F-5, R2-B4 (e)).
+     *
+     * @param \DoliDB $db
+     * @param array<int> $lineIds
+     * @return array<int, array{rappro: int, num_releve: ?string}> by line id, ascending
+     */
+    public static function reconcileFlags($db, array $lineIds): array
+    {
+        $resql = $db->query('SELECT rowid, rappro, num_releve FROM ' . MAIN_DB_PREFIX . 'bank WHERE rowid IN (' . implode(',', array_map('intval', $lineIds)) . ') ORDER BY rowid');
+        if (!$resql) {
+            throw new \RuntimeException('Flags not read: ' . $db->lasterror());
+        }
+        $flags = [];
+        while ($row = $db->fetch_array($resql)) {
+            $flags[(int) $row['rowid']] = ['rappro' => (int) $row['rappro'], 'num_releve' => $row['num_releve']];
+        }
+        return $flags;
+    }
+
     /** @param \DoliDB $db */
     public static function currency($db, int $accountId): string
     {

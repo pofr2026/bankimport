@@ -18,7 +18,7 @@ final class InstanceSnapshot
     public const MODULE_DIRECTORY = 'bankimport';
 
     /**
-     * @param array<string, array{n: string, checksum: ?string}> $tables
+     * @param array<string, ?string> $tables table => checksum
      * @param array<string, string>                              $files relative path => "size:sha256"
      */
     private function __construct(private array $tables, private array $files)
@@ -28,7 +28,7 @@ final class InstanceSnapshot
     /** @param \DoliDB $db */
     public static function capture($db): self
     {
-        return new self(FinancialSnapshot::tableChecksums($db, self::tables($db)), self::files(DOL_DATA_ROOT));
+        return new self(self::checksums($db, self::tables($db)), self::files(DOL_DATA_ROOT));
     }
 
     /**
@@ -56,56 +56,62 @@ final class InstanceSnapshot
     }
 
     /**
-     * What differs in $after, outside the module's own tables and directory: "table <name>" and
-     * "file <path>" entries (an empty list when the module was the only writer).
+     * What differs in $after outside the module's own tables and directory: "table <name>" and
+     * "file <path>" entries (empty when the module was the only writer).
      *
      * @return list<string>
      */
     public function changesOutsideTheModule(self $after): array
     {
+        return $this->changes($after, false);
+    }
+
+    /**
+     * Module tables and files that changed (the run must leave a trace there, otherwise the comparison
+     * would not prove that it ran).
+     *
+     * @return list<string>
+     */
+    public function changesInsideTheModule(self $after): array
+    {
+        return $this->changes($after, true);
+    }
+
+    /** @return list<string> */
+    private function changes(self $after, bool $insideTheModule): array
+    {
         $changes = [];
-        foreach (self::differingKeys($this->tables, $after->tables) as $table) {
-            if (strpos($table, self::MODULE_TABLE_PREFIX) !== 0) {
-                $changes[] = 'table ' . $table;
-            }
-        }
-        foreach (self::differingKeys($this->files, $after->files) as $path) {
-            if (strpos($path, self::MODULE_DIRECTORY . '/') !== 0) {
-                $changes[] = 'file ' . $path;
+        foreach (['table' => [$this->tables, $after->tables, self::MODULE_TABLE_PREFIX], 'file' => [$this->files, $after->files, self::MODULE_DIRECTORY . '/']] as $kind => [$before, $now, $prefix]) {
+            $keys = array_map('strval', array_unique(array_merge(array_keys($before), array_keys($now))));
+            sort($keys);
+            foreach ($keys as $key) {
+                if (($before[$key] ?? null) !== ($now[$key] ?? null) && (strpos($key, $prefix) === 0) === $insideTheModule) {
+                    $changes[] = $kind . ' ' . $key;
+                }
             }
         }
         return $changes;
     }
 
     /**
-     * Module tables and module files that changed (the run must have left a trace there, otherwise
-     * the comparison would not prove that it ran).
+     * MariaDB checksum of every listed table in one statement (it covers every column of every row).
      *
-     * @return list<string>
+     * @param \DoliDB $db
+     * @param list<string> $tables without prefix
+     * @return array<string, ?string>
      */
-    public function changesInsideTheModule(self $after): array
+    private static function checksums($db, array $tables): array
     {
-        $changes = [];
-        foreach (self::differingKeys($this->tables, $after->tables) as $table) {
-            if (strpos($table, self::MODULE_TABLE_PREFIX) === 0) {
-                $changes[] = 'table ' . $table;
-            }
+        $resql = $db->query('CHECKSUM TABLE ' . implode(', ', array_map(static fn(string $t): string => MAIN_DB_PREFIX . $t, $tables)));
+        if (!$resql) {
+            throw new \RuntimeException('Checksums not read: ' . $db->lasterror());
         }
-        foreach (self::differingKeys($this->files, $after->files) as $path) {
-            if (strpos($path, self::MODULE_DIRECTORY . '/') === 0) {
-                $changes[] = 'file ' . $path;
-            }
+        $checksums = [];
+        while ($row = $db->fetch_array($resql)) {
+            $name = (string) $row['Table'];
+            $checksums[substr($name, strrpos($name, '.') + 1 + strlen(MAIN_DB_PREFIX))] = $row['Checksum'] === null ? null : (string) $row['Checksum'];
         }
-        return $changes;
-    }
-
-    /** @return list<string> */
-    private static function differingKeys(array $before, array $after): array
-    {
-        $keys = array_unique(array_merge(array_keys($before), array_keys($after)));
-        $differing = array_filter($keys, static fn($key): bool => ($before[$key] ?? null) !== ($after[$key] ?? null));
-        sort($differing);
-        return array_values(array_map('strval', $differing));
+        return $checksums;
     }
 
     /** @return array<string, string> */
@@ -118,8 +124,14 @@ final class InstanceSnapshot
                 continue;
             }
             $path = substr($file->getPathname(), strlen(rtrim($root, '/')) + 1);
-            // A file the test process may not read still counts, by size and modification time.
-            $content = $file->isReadable() ? hash_file('sha256', $file->getPathname()) : 'unreadable@' . $file->getMTime();
+            // Module files may change, so their size is enough; elsewhere the content counts. A file the
+            // test process may not read counts by modification time; an unreadable directory throws
+            // (skipping it would hide every change below it).
+            if (strpos($path, self::MODULE_DIRECTORY . '/') === 0) {
+                $content = '';
+            } else {
+                $content = $file->isReadable() ? hash_file('sha256', $file->getPathname()) : 'unreadable@' . $file->getMTime();
+            }
             $files[$path] = $file->getSize() . ':' . $content;
         }
         return $files;

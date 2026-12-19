@@ -30,6 +30,12 @@ final class FinancialSnapshot
         'category_bankline'              => [],
     ];
 
+    /**
+     * Rows that Dolibarr's own "Reconcile" changes (rappro, num_releve of the ticked lines): the bank
+     * table's checksum and the two flag subsets (2F-5, R2-B4 (e)).
+     */
+    public const RECONCILE_FLAG_ROWS = ['bank', 'bank[rappro=1]', 'bank[num_releve]'];
+
     /** Link tables keyed by their foreign keys only. */
     private const TABLES_WITHOUT_ROWID = ['category_bankline'];
 
@@ -107,6 +113,34 @@ final class FinancialSnapshot
             if ($before !== $now) {
                 $changes[] = $key . ': ' . json_encode($before) . ' -> ' . json_encode($now);
             }
+        }
+        return $changes;
+    }
+
+    /**
+     * Keys (table or subset) whose values differ in $after.
+     *
+     * @return list<string>
+     */
+    public function changedKeys(self $after): array
+    {
+        $keys = array_unique(array_merge(array_keys($this->data), array_keys($after->data)));
+        return array_values(array_filter($keys, fn(string $key): bool => ($this->data[$key] ?? null) !== ($after->data[$key] ?? null)));
+    }
+
+    /**
+     * What differs in $after beyond the reconcile flags of existing lines: any other table or subset,
+     * the bank table's count, sum or largest rowid (a line added or removed), any balance. Empty when
+     * only Dolibarr's own "Reconcile" ran (R2-B4 (e)).
+     *
+     * @return list<string>
+     */
+    public function changesBeyondReconcileFlags(self $after): array
+    {
+        $changes = array_values(array_diff($this->changedKeys($after), self::RECONCILE_FLAG_ROWS));
+        $withoutChecksum = static fn(self $s): array => array_diff_key($s->data['bank'], ['checksum' => true]);
+        if ($withoutChecksum($this) !== $withoutChecksum($after)) {
+            $changes[] = 'bank: ' . json_encode($withoutChecksum($this)) . ' -> ' . json_encode($withoutChecksum($after));
         }
         return $changes;
     }

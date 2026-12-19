@@ -33,9 +33,6 @@ require_once __DIR__ . '/../../core/class/ReconcileScreen.php';
  */
 final class ReconcileAcceptanceTest extends TestCase
 {
-    /** Rows of FinancialSnapshot that the core's "Reconcile" may change (2F-5). */
-    private const RECONCILE_ROWS = ['bank', 'bank[rappro=1]', 'bank[num_releve]'];
-
     /** Statement number the core is given on "Reconcile": the screen's proposal for March 2026. */
     private const MARCH_NUMBER = '202603';
 
@@ -111,14 +108,19 @@ final class ReconcileAcceptanceTest extends TestCase
         $outcome = self::outcome($account);
         $byLine = self::pairIdentities($outcome);
         self::assertSame(ReconcileEngine::LEVEL_DETAIL, self::pairLevel($outcome, $m['lines']['L3']), 'the camt.054 details pair on the detail level');
+        self::assertCount(1, $outcome->match->ambiguous, 'L6, L7 and the entry of 70.00');
         [$group] = $outcome->match->ambiguous;
-        $open = static fn(int $minor): string => array_values(array_filter($outcome->match->missingInLedger, static fn(array $i): bool => $i['amountMinor'] === $minor))[0]['bankIdentity'];
+        $open = static function (string $amount) use ($outcome): string {
+            $identities = array_column($outcome->match->missingInLedger, 'bankIdentity', 'amountMinor');
+            self::assertArrayHasKey(CamtFixtureBuilder::cents($amount), $identities, $amount . ' missing in Dolibarr');
+            return $identities[CamtFixtureBuilder::cents($amount)];
+        };
 
         $decisions = [
             [PriorAssignment::TYPE_ACCEPT, [$byLine[$m['lines']['L1']]], [$m['lines']['L1']], ''],
-            [PriorAssignment::TYPE_MANUAL_PAIR, [$open(6400)], [$m['lines']['L5']], ''],
+            [PriorAssignment::TYPE_MANUAL_PAIR, [$open('64.00')], [$m['lines']['L5']], ''],
             [PriorAssignment::TYPE_REJECT, $group['bankIdentities'], [$m['lines']['L6']], ''],
-            [PriorAssignment::TYPE_EXPLAINED, [$open(-500)], [], 'Fikcja Gebühr laut Bank'],
+            [PriorAssignment::TYPE_EXPLAINED, [$open('-5.00')], [], 'Fikcja Gebühr laut Bank'],
         ];
         foreach ($decisions as [$type, $bank, $lines, $note]) {
             $pages[] = $page = ReconcilePage::decide($http, $account, $type, $bank, $lines, $note);
@@ -196,7 +198,9 @@ final class ReconcileAcceptanceTest extends TestCase
         $page = ImportPage::upload($http, $m['account']);
         $this->assertTrue(ImportPage::showsMessage($page, ImportPage::refusalText(AccountModePolicy::MODE_RECONCILE)), 'import preview refused');
         $this->assertFalse(HttpSession::hasHiddenField($page, 'tokenfile'), 'no preview parked');
-        $page = ImportPage::commit($http, ImportPage::upload($http, $importAccount), $m['account']);
+        $preview = ImportPage::upload($http, $importAccount);
+        $this->assertTrue(HttpSession::hasHiddenField($preview, 'tokenfile'), 'a genuine preview on the import account (control)');
+        $page = ImportPage::commit($http, $preview, $m['account']);
         $this->assertTrue(ImportPage::showsMessage($page, ImportPage::refusalText(AccountModePolicy::MODE_RECONCILE)), 'forged commit refused');
 
         $this->assertSame([], $financial->diff(FinancialSnapshot::capture($db)), 'R2-B1: financial tables, flags and balances unchanged');
@@ -213,16 +217,21 @@ final class ReconcileAcceptanceTest extends TestCase
         $before = FinancialSnapshot::capture($db);
         NativeListPage::confirm($http, $list, $m['account'], self::MARCH_NUMBER, $ticked);
 
-        $changed = array_map(static fn(string $d): string => explode(':', $d)[0], $before->diff(FinancialSnapshot::capture($db)));
-        $this->assertSame(self::RECONCILE_ROWS, array_values(array_intersect(self::RECONCILE_ROWS, $changed)), 'the core set the flags');
-        $this->assertSame([], array_values(array_diff($changed, self::RECONCILE_ROWS)), 'and nothing else');
+        $after = FinancialSnapshot::capture($db);
+        $this->assertSame([], $before->changesBeyondReconcileFlags($after), 'only the flags: same lines, amounts, largest rowid and balances');
+        $flags = LedgerFixture::reconcileFlags($db, $m['lines']);
+        foreach ($m['lines'] as $name => $id) {
+            $confirmed = in_array($id, $expected, true);
+            $this->assertSame($confirmed ? ['rappro' => 1, 'num_releve' => self::MARCH_NUMBER] : ['rappro' => 0, 'num_releve' => null], $flags[$id], $name);
+        }
         $this->assertStringContainsString(ReconcilePage::text('BANKIMPORT_Reconcile_NativeConfirmed', 5, 5), ReconcilePage::view($http, $m['account']));
     }
 
     /**
      * 2G-4 (R2-B2): a statement entry without a line is missing; a person adds the line on Dolibarr's
      * own screen; the same file recomputed pairs it; an overlapping export with the same entry adds no
-     * second position and no second pair; the earlier decision stands; the module writes no line.
+     * second position and no second pair; the decisions taken before it stand (also the one on that
+     * entry); the module writes no line.
      */
     public function test_r2b2_line_added_by_hand_is_found_again_and_an_overlapping_export_adds_nothing(): void
     {
@@ -242,20 +251,24 @@ final class ReconcileAcceptanceTest extends TestCase
         $outcome = self::outcome($account);
         $page = ReconcilePage::decide($http, $account, PriorAssignment::TYPE_ACCEPT, [self::pairIdentities($outcome)[$known]], [$known]);
         $this->assertTrue(ImportPage::showsMessage($page, ReconcilePage::text('BANKIMPORT_Reconcile_DecisionSaved')));
-        $missing = array_column(self::outcome($account)->match->missingInLedger, 'bankIdentity', 'amountMinor')[8500] ?? null;
+        $missingAmount = CamtFixtureBuilder::cents('85.00');
+        $missing = array_column(self::outcome($account)->match->missingInLedger, 'bankIdentity', 'amountMinor')[$missingAmount] ?? null;
         $this->assertNotNull($missing, 'the entry without a line is missing in Dolibarr');
 
         $beforeHand = FinancialSnapshot::capture($db);
         VariousPaymentPage::add($http, $account, '2026-03-12', '85.00', 'Fikcja Nachtrag von Hand');
         $added = self::lastLine($account);
         $this->assertNotSame($known, $added, 'the person added a line');
-        $this->assertNotSame([], $beforeHand->diff(FinancialSnapshot::capture($db)), 'the core wrote it (control)');
+        $byHand = $beforeHand->changedKeys(FinancialSnapshot::capture($db));
+        $this->assertSame(['bank', 'bank_url', 'payment_various'], array_values(array_intersect(['bank', 'bank_url', 'payment_various'], $byHand)), 'the core wrote the line, its link and the payment (control)');
         $financial = FinancialSnapshot::capture($db);
         $instance = InstanceSnapshot::capture($db);
 
         $outcome = self::outcome($account);
         $this->assertSame($missing, self::pairIdentities($outcome)[$added] ?? null, 'recomputing the same file proposes the pair');
         $this->assertNotContains($missing, array_column($outcome->match->missingInLedger, 'bankIdentity'), 'no longer missing');
+        $page = ReconcilePage::decide($http, $account, PriorAssignment::TYPE_ACCEPT, [$missing], [$added]);
+        $this->assertTrue(ImportPage::showsMessage($page, ReconcilePage::text('BANKIMPORT_Reconcile_DecisionSaved')), 'the person accepts the new pair');
         $overlap = (new CamtFixtureBuilder())->messageId('MSG-2G-B2-OVERLAP-' . $account)->statement([
             'id' => 'STMT-2G-B2-2', 'iban' => $iban, 'seq' => '4', 'from' => '2026-03-10', 'to' => '2026-04-10', 'currency' => $currency, 'opening' => '40.00',
             'entries' => [$entry($refs['missing'], '85.00', '2026-03-12'), $entry('BANK-2G-' . $account . '-G', '10.00', '2026-04-02')],
@@ -267,13 +280,13 @@ final class ReconcileAcceptanceTest extends TestCase
         $outcome = self::outcome($account);
         $positions = array_merge(array_column($outcome->match->pairs, 'bankIdentity'), array_column($outcome->match->missingInLedger, 'bankIdentity'));
         $this->assertSame(1, count(array_keys($positions, $missing, true)), 'one position for the entry in both exports');
-        $this->assertNotContains(8500, array_column($outcome->match->missingInLedger, 'amountMinor'), 'no second position of it under another identity');
+        $this->assertNotContains($missingAmount, array_column($outcome->match->missingInLedger, 'amountMinor'), 'no second position of it under another identity');
         $this->assertSame([], $outcome->match->ambiguous);
         $this->assertSame([$added], array_keys(self::pairIdentities($outcome), $missing, true), 'one pair for it');
         $this->assertSame([], $outcome->match->conflicts);
         $states = array_column($outcome->match->pairs, 'state', 'ledgerLineId');
         $this->assertSame(ReconcileEngine::STATE_CONFIRMED, $states[$known], 'the earlier decision stands');
-        $this->assertSame(ReconcileEngine::STATE_PROPOSED, $states[$added]);
+        $this->assertSame(ReconcileEngine::STATE_CONFIRMED, $states[$added], 'the decision on the entry repeated by the overlapping export stands');
         $this->assertStringContainsString(ReconcilePage::text('BANKIMPORT_Reconcile_Pairs'), $page);
         $this->assertSame($added, self::lastLine($account), 'the module added no line');
         $this->assertSame([], $financial->diff(FinancialSnapshot::capture($db)), 'R2-B1 still holds');
@@ -286,7 +299,8 @@ final class ReconcileAcceptanceTest extends TestCase
      * EndToEndId with two lines of one amount. No pair anywhere, both sides visible with their reason,
      * nothing chosen; the person settles (a) by hand and the other line stays missing. Lines carry no
      * identifiers in reconcile mode before E13 (D2B-g), so the conflict of (b), (c) on two lines and the
-     * P13 narrowing of (d) are proven by unit tests only (§33.4).
+     * P13 narrowing of (d) are proven by unit tests only (§33.4): on the harness (d) only shows that an
+     * EndToEndId on the entry turns the group neither into a conflict nor into a pair.
      */
     public function test_r2b3_ambiguity_and_conflicts_leave_both_sides_open(): void
     {
@@ -329,13 +343,22 @@ final class ReconcileAcceptanceTest extends TestCase
             static fn(array $c): array => [$c['type'], $c['attribute'], count($c['bankIdentities'])],
             $outcome->match->conflicts
         ), '(c): the repeated bank reference is a named conflict over both positions');
-        $this->assertSame([12000], array_column($outcome->match->missingInLedger, 'amountMinor'), '(b): the overpaid entry is open');
+        $this->assertSame([CamtFixtureBuilder::cents('120.00')], array_column($outcome->match->missingInLedger, 'amountMinor'), '(b): the overpaid entry is open');
         $openLines = array_column($outcome->match->missingInStatement, 'ledgerLineId');
         sort($openLines);
         $this->assertSame([$lines['b'], $lines['c1'], $lines['c2']], $openLines, '(b), (c): the lines are open');
-        foreach (['Ambiguous', 'Conflicts', 'MissingInLedger', 'MissingInStatement'] as $section) {
-            $this->assertStringContainsString(ReconcilePage::text('BANKIMPORT_Reconcile_' . $section), $page, $section);
-        }
+        // Both sides of every case are open on the page, offered for a decision (not only in the result).
+        $open = ReconcilePage::openItems($page);
+        sort($open['line']);
+        $allLines = array_values($lines);
+        sort($allLines);
+        $this->assertSame($allLines, $open['line'], 'every line open on the page');
+        $bankSide = array_merge(array_merge(...array_column($outcome->match->ambiguous, 'bankIdentities')),
+            array_merge(...array_column($outcome->match->conflicts, 'bankIdentities')), array_column($outcome->match->missingInLedger, 'bankIdentity'));
+        sort($bankSide);
+        sort($open['bank']);
+        $this->assertCount(5, $bankSide, 'the five entries');
+        $this->assertSame($bankSide, $open['bank'], 'every entry open on the page');
         $this->assertStringContainsString(ReconcilePage::text(ReconcileScreen::KEY_CONFLICT . 'strong_id_duplicate_bank'), $page);
 
         $group = array_values(array_filter($outcome->match->ambiguous, static fn(array $g): bool => in_array($lines['a1'], $g['ledgerLineIds'], true)))[0];
@@ -351,7 +374,8 @@ final class ReconcileAcceptanceTest extends TestCase
     /**
      * 2G-6 (UZG-63): after the full run, neither the account number nor the counterparty's IBAN is in
      * any module table, any note of the account's lines, the debug log of the requests or any page of the
-     * run (also the setup page and Dolibarr's own list behind the link). The evidence archive is the file itself, byte for byte (UZG-60), and is not searched.
+     * run (also the setup page and Dolibarr's own list behind the link). The evidence archive is the
+     * file itself, byte for byte (UZG-60), and is not searched.
      */
     public function test_uzg63_no_account_number_after_the_full_run(): void
     {
@@ -373,17 +397,18 @@ final class ReconcileAcceptanceTest extends TestCase
             }
         }
         $resql = $db->query('SELECT note FROM ' . MAIN_DB_PREFIX . 'bank WHERE fk_account = ' . $m['account']);
+        $this->assertNotFalse($resql);
         $notes = '';
         while ($row = $db->fetch_array($resql)) {
             $notes .= (string) $row['note'];
         }
         $allPages = implode('', $pages);
         $this->assertStringContainsString('Fikcja Kunde AG', $allPages, 'the pages show the descriptions');
-        $compact = static fn(string $text): string => preg_replace('/[^A-Z0-9]/', '', strtoupper($text));
+        $this->assertStringContainsString('Rechnung FA-0302', $allPages, 'the payment text that carries the counterparty IBAN is shown (masked)');
         foreach ($m['ibans'] as $iban) {
             foreach (['module tables' => $dump, 'line notes' => $notes, 'debug log' => $log, 'pages' => $allPages] as $where => $text) {
                 // Not assertStringNotContainsString: its failure would print the whole dump.
-                $this->assertFalse(strpos($compact($text), substr($iban, 4)) !== false, $where . ': account number found (BBAN, any spacing)');
+                $this->assertFalse(strpos(CamtFixtureBuilder::compact($text), substr($iban, 4)) !== false, $where . ': account number found (BBAN, any spacing)');
             }
         }
     }

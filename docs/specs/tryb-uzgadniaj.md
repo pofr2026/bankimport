@@ -8,6 +8,7 @@ execution_tier: deep
 - **D3 część 1 (czysta logika, §12): zaimplementowana 2026-12-16 w trybie max, zielona, po obu bramkach, zatwierdzona w `9ff6a73`.** Stan, decyzje [do potwierdzenia] podjęte przy implementacji, dowody Red i zgłoszenia obu bramek: §18. Reguła P13 (identyfikatory powtarzalne) zaimplementowana 2026-12-17: §7.4, §20. UZG-19 (§12.5) zrobione w osobnym przyroście 2026-12-17 (§19).
 - **D3 część 2, przyrost 2B (klej tylko do odczytu: `ReconcileService`, `DolibarrLedger`, reguły ze stałych modułu): zrobiony 2026-12-19, obie bramki, §28.** Nie ma jeszcze punktu wejścia HTTP ani zapisu.
 - **D3 część 2, przyrost 2A (magazyn trybu rachunku, blokada importu w trzech punktach §4.2, wybór trybu w ustawieniach): zrobiony 2026-12-19, obie bramki, §27.** Tabele `llx_bankimport_account_mode` i `llx_bankimport_mode_log` istnieją; reszta §11 nadal propozycją do przyrostów 2C–2D.
+- **D3 część 2 w zakresie „teraz” zamknięta 2026-12-19 przyrostem 2G (odbiór R2-B1…R2-B4 i UZG-63 na harnessie, §33).** Elementy po E13 i po N1: §33.4.
 - Pakiety: D2 (ta specyfikacja), D3 (implementacja: część 1 czysta logika, część 2 baza i ekrany), D4 (odbiór na kopii), D0a (prywatność, §14).
 - Podstawa: ustalenia architektury v1 (recenzja R2): dla każdego rachunku jest jeden wykonawca zapisu; BankImport w trybie „uzgadniaj” przechowuje dowód, pary, braki po obu stronach, konflikty i historię decyzji, a nie tworzy płatności, linii bankowych ani dekretów. Dotychczasowy import zostaje jako osobny tryb, wybierany dla rachunku i blokowany po stronie serwera.
 - Wszystkie przykłady w tym dokumencie są fikcyjne.
@@ -2186,7 +2187,7 @@ Bramka 2: jeden recenzent Opus, tylko odczyt, niezatwierdzony diff: 0 wysokich, 
 
 ## 33. Przyrost 2G: odbiór D4 na harnessie (2026-12-19, tryb max, `deep`)
 
-**Status: w toku** (sesja zadaniowa linii BankImport, polecenie sesji głównej; W-0…W-10 przyjęte 2026-12-19, §25.7). Zakres: R2-B1…R2-B4 (§15) w całości na jednorazowym Dolibarrze 24.0.4 z danymi fikcyjnymi, UZG-63 po pełnym przebiegu, UZG-69 część I. Elementy, których nie da się dowieść bez silnych identyfikatorów linii (E13, K1) albo bez danych rzeczywistych (N1, kopia S2), są wypisane w §33.4 jako „po E13” / „po N1”, z powodem; nie są zielone. Poza zakresem: D6-3, E13, podbicie wersji (0.0.18), nowe zależności. Gałąź `claude/d3cz2-2g`.
+**Status: zrobiony 2026-12-19, obie bramki** (sesja zadaniowa linii BankImport, polecenie sesji głównej; W-0…W-10 przyjęte 2026-12-19, §25.7). Zamyka D3 część 2 w zakresie „teraz” (D2G-f). Zakres: R2-B1…R2-B4 (§15) w całości na jednorazowym Dolibarrze 24.0.4 z danymi fikcyjnymi, UZG-63 po pełnym przebiegu, UZG-69 część I. Elementy, których nie da się dowieść bez silnych identyfikatorów linii (E13, K1) albo bez danych rzeczywistych (N1, kopia S2), są wypisane w §33.4 jako „po E13” / „po N1”, z powodem; nie są zielone. Poza zakresem: D6-3, E13, podbicie wersji (0.0.18), nowe zależności. Gałąź `claude/d3cz2-2g`.
 
 ### 33.1 Projekt
 
@@ -2215,16 +2216,16 @@ Bramka 2: jeden recenzent Opus, tylko odczyt, niezatwierdzony diff: 0 wysokich, 
 | Próba | Przypadek | Test (harness, Dolibarr 24.0.4, MariaDB 11.4) | Wynik |
 | --- | --- | --- | --- |
 | R2-B1 | pełny przebieg: tryb ustawiony stroną ustawień, camt.053 i camt.054 (szczegóły paczki dopięte z awiza, pary na poziomie szczegółu), wynik, przyjęcie, para ręczna, odrzucenie w grupie, wyjaśnienie, przyjęcie wszystkich, cofnięcie, ponowne wczytanie tego samego pliku, odsyłacz otwarty bez „Uzgodnij”; `FinancialSnapshot` bez zmian; **każda** tabela bazy poza `bankimport_*` bez zmian (bez żadnego wyjątku); w katalogu dokumentów zmiany tylko pod `bankimport/` | `ReconcileAcceptanceTest::test_r2b1_full_run_writes_nothing_outside_the_module` | zielony |
-| R2-B2 | brak → linia dodana natywnym ekranem „płatność różna” → para proponowana z tym samym dowodem → nakładający się eksport: jedna pozycja, jedna para, brak konfliktu; decyzja wcześniejsza `confirmed`; moduł nie dodał linii; od chwili po dodaniu migawki bez zmian | `…::test_r2b2_line_added_by_hand_is_found_again_and_an_overlapping_export_adds_nothing` | zielony |
-| R2-B3 (a) | grupa niejednoznaczna, para ręczna przez ekran, druga linia w brakach | `…::test_r2b3_ambiguity_and_conflicts_leave_both_sides_open`; wcześniej rejestr `DecisionRegisterTest::test_r2b3_*` | zielony |
+| R2-B2 | brak → linia dodana natywnym ekranem „płatność różna” (rdzeń zapisał `bank`, `bank_url`, `payment_various`) → para proponowana z tym samym dowodem i przyjęta → nakładający się eksport: jedna pozycja, jedna para, brak konfliktu i grup; obie decyzje sprzed eksportu `confirmed` (także ta na wpisie powtórzonym w eksporcie); moduł nie dodał linii; od chwili po dodaniu migawki bez zmian | `…::test_r2b2_line_added_by_hand_is_found_again_and_an_overlapping_export_adds_nothing` | zielony |
+| R2-B3 (a) | grupa niejednoznaczna, para ręczna przez ekran, druga linia w brakach; we wszystkich przypadkach (a)–(d) każda linia i każdy wpis są na stronie jako pozycje otwarte do decyzji (pola wyboru formularza), nie tylko w wyniku silnika | `…::test_r2b3_ambiguity_and_conflicts_leave_both_sides_open`; wcześniej rejestr `DecisionRegisterTest::test_r2b3_*` | zielony |
 | R2-B3 (b) | nadpłata 120 wobec 100: brak pary, obie strony w brakach; **bez nazwanego konfliktu** (po E13, §33.4) | jak wyżej | zielony w części bez E13 |
 | R2-B3 (c) | ten sam `AcctSvcrRef` na dwóch pozycjach wyciągu: konflikt `strong_id_duplicate_bank` z atrybutem, linie w brakach, tekst konfliktu na ekranie; wariant „na dwóch liniach” po E13 | jak wyżej | zielony w wariancie pozycji banku |
-| R2-B3 (d) | wspólny `EndToEndId`, dwie linie tej samej kwoty: grupa niejednoznaczna, nie konflikt, czeka na człowieka; zawężanie P13 identyfikatorem linii po E13 | jak wyżej | zielony w części obserwowalnej |
+| R2-B3 (d) | `EndToEndId` na wpisie, dwie linie tej samej kwoty bez identyfikatorów: identyfikator na wpisie nie zamienia grupy niejednoznacznej w konflikt ani w parę; czeka na człowieka. To w praktyce przypadek (a) — właściwe P13 (ten sam identyfikator na liniach) po E13 | jak wyżej | zielony tylko w tym zakresie |
 | R2-B4 (a) | rachunek `reconcile` po pełnym przebiegu (dowody i decyzje w rejestrze): podgląd importu odmówiony z komunikatem, bez parkowania pliku; spreparowany `commit` odmówiony z komunikatem; zero zapisów (w migawce R2-B1) | `…::test_r2b1_full_run_writes_nothing_outside_the_module`; ogólnie `ImportPageRefusesNonImportAccountTest` (D4-8) | zielony |
 | R2-B4 (b) | `unset`: jak (a); asercja komunikatu dopisana także przy spreparowanym `commit` | `ImportPageRefusesNonImportAccountTest` (dane `unset`, `reconcile`) | zielony |
 | R2-B4 (c) | użytkownik bez uprawnienia `reconcile`: odmowa widoku i każdej akcji | `ReconcilePageTest::test_2e2_*` (§31) | zielony |
 | R2-B4 (d) | rachunek innego podmiotu podany wprost: odmowa, brak danych, nic nie zapisane | `ReconcilePageTest::test_2e3_*` (§31) | zielony |
-| R2-B4 (e) | po odsyłaczu natywne „Uzgodnij”: zaznaczone dokładnie linie par przyjętych (5), migawka różni się tylko `bank`, `bank[rappro=1]`, `bank[num_releve]`; ekran „potwierdzone natywnie: 5 z 5” | `…::test_r2b1_full_run_writes_nothing_outside_the_module` (koniec przebiegu); `NativeConfirmationPageTest::test_2f5_*` (§32) | zielony |
+| R2-B4 (e) | po odsyłaczu natywne „Uzgodnij”: zaznaczone dokładnie linie par przyjętych (5); `rappro = 1` i numer `202603` dokładnie na nich, pozostałe linie rachunku bez flag; migawka różni się tylko flagami (`FinancialSnapshot::changesBeyondReconcileFlags()`: ta sama liczba linii, kwoty, największy `rowid`, salda); ekran „potwierdzone natywnie: 5 z 5” | `…::test_r2b1_full_run_writes_nothing_outside_the_module` (koniec przebiegu); `NativeConfirmationPageTest::test_2f5_*` (§32) | zielony |
 | UZG-63 | pełny przebieg pod logiem debug żądań, losowy IBAN rachunku i kontrahenta: brak numeru (zapis zwarty, grupami, sam BBAN) w tabelach `bankimport_*` (lista z bazy), notatkach linii rachunku, logu debug i na każdej stronie przebiegu (także strona ustawień i natywna lista) | `…::test_uzg63_no_account_number_after_the_full_run`; wcześniej 2C (`EvidenceRegistryTest::test_uzg63_*`), 2E (`ReconcilePageTest::test_2e8_*`) | zielony |
 
 ### 33.4 Po E13 i po N1 (nie dowiedzione na harnessie)
@@ -2253,7 +2254,8 @@ Testy odbiorcze sprawdzają zachowanie zbudowane w 2A…2F, więc zazieleniły s
 | M4b | numer rachunku w `dol_syslog` przy cofnięciu | UZG-63: log debug |
 | M4c | identyfikator wyciągu niezamaskowany w nagłówku rejestru | UZG-63: tabele modułu (i 2C `EvidenceRegistryTest::test_uzg63_*`) |
 | M5 | tożsamość pozycji zależna od identyfikatora wyciągu (każdy eksport inną pozycją) | R2-B2: „one position for the entry in both exports”. Pierwsza próba zmieniała nieużywaną tu ścieżkę `EntryIdentity::of()` i przeszła — powtórzona na `forStatement()`; przy okazji test wzmocniony o brak drugiej pozycji tej kwoty pod inną tożsamością i brak grup |
-| M6 | grupa z jedną pozycją banku i kilkoma liniami parowana z pierwszą linią | R2-B3: „no pair in any case” (i 2D `test_r2b3_*`) |
+| M6 | grupa z jedną pozycją banku i kilkoma liniami parowana z pierwszą linią | R2-B3: „no pair in any case”, R2-B1 (liczba grup), i 2D `test_r2b3_*` |
+| M7 | ekran nie daje pola wyboru linii w brakach (pozycja niewidoczna jako otwarta) | R2-B3: „every line open on the page” (dodane po G2G-2) |
 
 ### 33.6 Decyzje sesji [do potwierdzenia]
 
@@ -2268,3 +2270,47 @@ Testy odbiorcze sprawdzają zachowanie zbudowane w 2A…2F, więc zazieleniły s
 ### 33.7 Bramka 1 (sesja, od repozytorium na zewnątrz)
 
 Kod produkcyjny bez zmian (`git diff c9e43f7 -- core admin sql langs '*.php' ':!tests'` pusty), więc pieniądze, synchronizacja, uprawnienia, CSRF i SQL modułu bez zmian; bramka sprawdzała, czy testy dowodzą tego, co twierdzą. Znalezione i poprawione w sesji: M5 przeżyła (asercja liczyła tylko pozycje o tożsamości z pierwszego eksportu — wzmocniona); filtr stron w UZG-63 szukał nazwy klasy w HTML (martwy warunek — teraz przeszukiwane wszystkie strony przebiegu); komunikat porażki UZG-63 drukował cały zrzut (teraz miejsce znaleziska); powielony odczyt IBAN rachunku z bazy w teście (usunięty, IBAN z fikstury); data w `VariousPaymentPage` przez `CalendarDate::parts()` jak w `LedgerFixture`; `fictionalIban()` przeniesione z `EvidenceRegistryTest` do `CamtFixtureBuilder` (jedno miejsce); `LedgerFixture::account()` wydzielone z `reconcileAccount()` (rachunek bez trybu dla przebiegu przez stronę ustawień). Bez wysokich i średnich.
+
+### 33.8 Bramka 2
+
+Jeden recenzent Opus, tylko odczyt, `git diff c9e43f7 HEAD` gałęzi (testy i §33 były już zatwierdzone na gałęzi, nie na `main`): 0 wysokich, 3 średnie, 10 niskich, 4 informacyjne. Po poprawkach M1–M7 powtórzone, każda wyłapana.
+
+| Nr | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2G-1 | średnia | R2-B4 (e) sprawdzało tylko nazwy zmienionych kluczy migawki (`bank` zmienia się zawsze sumą kontrolną): nowa linia, `max_rowid` czy flagi na złych liniach by przeszły | poprawione: `FinancialSnapshot::changesBeyondReconcileFlags()` (wspólne z 2F-5, wcześniej kopia w `NativeConfirmationPageTest`) i flagi każdej linii rachunku (`LedgerFixture::reconcileFlags()`, przeniesione z testu 2F) |
+| G2G-2 | średnia | nagłówki sekcji drukują się także przy pustych listach; „oba dowody widoczne” dowiedzione tylko wynikiem silnika w procesie testu | poprawione: `ReconcilePage::openItems()` czyta pola wyboru formularza decyzji; każda linia i każdy wpis R2-B3 otwarte na stronie (M7) |
+| G2G-3 | średnia | `InstanceSnapshot`: trzy zapytania na tabelę i SHA-256 każdego pliku, także rosnącego archiwum modułu | poprawione: jedno `CHECKSUM TABLE` wszystkich tabel; pliki modułu tylko rozmiarem |
+| G2G-4 | niska | osierocony komentarz po przeniesieniu `fictionalIban()` | poprawione |
+| G2G-5 | niska | `RECONCILE_ROWS` i parsowanie `diff()` skopiowane z testu 2F | poprawione: `FinancialSnapshot::RECONCILE_FLAG_ROWS`, `changedKeys()` |
+| G2G-6 | niska | dwie lustrzane metody zmian w `InstanceSnapshot` | poprawione: jedna prywatna `changes()` |
+| G2G-7 | niska | kontrola zapisu rdzenia w R2-B2 tylko „jakaś różnica” | poprawione: `bank`, `bank_url`, `payment_various` |
+| G2G-8 | niska | „decyzja obowiązuje” sprawdzana na wpisie spoza nakładającego się eksportu | poprawione: para wpisu powtórzonego przyjęta przed eksportem, po nim nadal `confirmed` i jedna |
+| G2G-9 | niska | R2-B3 (d) na harnessie to w praktyce (a); macierz zawyżała | poprawione: wiersz i komentarz testu mówią dokładnie, co dowiedzione |
+| G2G-10 | niska | brak `assertCount` przed rozpakowaniem grupy; wyszukanie kwoty kończyło się ostrzeżeniem | poprawione |
+| G2G-11 | niska | brak kontroli, że podgląd na rachunku `import` zaparkował plik (ważność spreparowanego `commit`) | poprawione |
+| G2G-12 | niska | zapytanie o notatki bez kontroli błędu; brak kontroli dodatniej tekstu płatności z IBAN kontrahenta | poprawione |
+| G2G-13 | niska | komentarz obiecywał obsługę nieczytelnych katalogów | poprawione: komentarz (nieczytelny katalog rzuca wyjątkiem świadomie — pominięcie ukryłoby zmiany) |
+| G2G-14 | info | kwoty w jednostkach minimalnych powtarzały kwoty fikstury | poprawione: `CamtFixtureBuilder::cents()` |
+| G2G-15 | info | zapis zwarty skopiowany z testu 2C | poprawione: `CamtFixtureBuilder::compact()` |
+| G2G-16 | info | macierz poza G2G-1, -2, -9 zgodna z kodem | — |
+| G2G-17 | info | brak zależności od kolejności, strefy i opcache | — |
+
+### 33.9 Kryteria i dowody
+
+| Id | Dowód | Wynik |
+| --- | --- | --- |
+| 2G-1 | `test_r2b1_*` (§33.3), M1–M3 | zielone |
+| 2G-2 | `test_r2b1_*` (koniec przebiegu), `NativeConfirmationPageTest::test_2f5_*` | zielone |
+| 2G-3 | `test_r2b1_*`, `ImportPageRefusesNonImportAccountTest` (asercja komunikatu przy `commit` dopisana) | zielone |
+| 2G-4 | `test_r2b2_*`, M5 | zielone |
+| 2G-5 | `test_r2b3_*`, M6, M7 | zielone w zakresie §33.3; reszta §33.4 |
+| 2G-6 | `test_uzg63_*`, M4, M4b, M4c | zielone |
+| 2G-7 | §33.3, §33.4 | zrobione |
+
+### 33.10 Kontrole
+
+`vendor/bin/phpunit` (PHP 8.3) 727 zielonych, 9 pomijanych (schematy ISO, §26.4); `tests/harness/run-integration.sh` na świeżym harnessie (Dolibarr 24.0.4, MariaDB 11.4, PHP 8.5) 105 zielonych (101 + 4), deprecacje tylko znane (§23.5, §27.8); `php -l` całego repozytorium (bez `vendor`) na `php:8.0-cli` czysto. Nieuruchomione: `upgrade.sh` (deskryptor, SQL, uprawnienia i hooki bez zmian — kod produkcyjny nietknięty), PostgreSQL (brak w harnessie), zestaw `ebics/` (bez zmian; CI), przeglądarka (W-8), formater i analiza statyczna (brak w `composer.json`). Wersja 0.0.18 bez zmian; propozycja dla właściciela: najmniejsze podbicie po D3 części 2 to **0.1.0** (nowa funkcja widoczna dla użytkownika: tryby rachunku, ekran uzgadniania, nowe tabele i uprawnienie; zmiana zachowania po aktualizacji W-3), z zastrzeżeniem W-1: publiczne wydanie z rejestrem decyzji dopiero po N-B.
+
+### 33.11 Następny krok
+
+D3 część 2 w zakresie „teraz” zamknięta. Dalej: D6-3 (rejestracja paczek EBICS na `EvidenceRegistry::ingest()`, kanał `ebics`, `odbior-ebics.md` §15) w nowej sesji, poziom `deep`; E13 po potwierdzeniu K1 (odblokowuje R2-B3 (b)–(d) w §33.4); po N1: N-A…N-D. Do decyzji właściciela: D2G-a…f, P10 (definicje R2-B1…R2-B4), podbicie wersji.
