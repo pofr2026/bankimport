@@ -286,7 +286,7 @@ Właściciel przyjął wszystkie rekomendacje z §14 oraz dwie decyzje projektow
 - 2026-12-19: **D6-1 zaimplementowany** (tryb max): §17.
 - 2026-12-19: **D6-0 (próba S-1) zrobiona**: założenie §5 potwierdzone, trzy warunki dla adaptera (§19). **D6-2a (rdzeń odbiornika) zaimplementowany**, obie bramki (§18). Dalej D6-2b (adapter biblioteki, konfiguracja, CLI, klucze banku).
 - 2026-12-19: zatwierdzona przez właściciela, wszystkie rekomendacje przyjęte (§14a). Następny krok: D6-0 (próba S-1 biblioteki bez banku) albo D6-1 (czysta logika, może ruszyć przed N1), na słowo właściciela.
-- 2026-12-18: specyfikacja napisana (tryb max), czeka na zatwierdzenie właściciela i odpowiedzi E-P1…E-P8. Decyzje [do potwierdzenia]: rozdział odbiornik/moduł (§4), brak automatycznego zapisu dla trybu `import` (§9). Fakty o bibliotece pochodzą z odczytu jej źródeł i Packagist w tej sesji (podsumowanie, nie pełny audyt kodu); arkusz banku nieodczytany.
+- 2026-12-18: specyfikacja napisana (tryb max), czeka na zatwierdzenie właściciela i odpowiedzi E-P1…E-P8. Decyzje (przyjęte przez właściciela 2026-12-19): rozdział odbiornik/moduł (§4), brak automatycznego zapisu dla trybu `import` (§9). Fakty o bibliotece pochodzą z odczytu jej źródeł i Packagist w tej sesji (podsumowanie, nie pełny audyt kodu); arkusz banku nieodczytany.
 
 ## 17. Przyrost D6-1: czysta logika (2026-12-19, tryb max)
 
@@ -305,7 +305,7 @@ Zakres z §15: kontrola kontenera (§7.2 wiersz 1), odcisk wyciągu i porównani
 | D61-7 Ta sama pozycja z pliku, z EBICS (DUPL 999) i z rekonstrukcji ma jedną tożsamość wpisu, gdy bank nadaje `AcctSvcrRef` (EB-14 J) | `…::test_same_position_from_file_ebics_and_reconstruction_has_one_identity` — zielony od razu: opisuje istniejące `EntryIdentity` |
 | D61-8 Kontener: pusty, za dużo plików, nazwa niebezpieczna (`..`, podkatalog, `\`, ścieżka bezwzględna, litera dysku, plik ukryty, znak sterujący, pusta, spoza drukowalnego ASCII, dłuższa niż limit), nie-XML, nazwa powtórzona (bez wielkości liter), plik albo całość ponad limit, współczynnik kompresji ponad limit (też rozmiar skompresowany 0), opis zniekształcony (także nie-tablica, nazwa nie-tekst, rozmiar tekstem; zniekształcony rozmiar nie zaniża sumy) — odrzucenie; granice wszystkich limitów przyjęte; problem wskazuje pozycję, nie nazwę; limity muszą być dodatnie (EB-10 J) | `ContainerPolicyTest` (21) |
 
-Decyzje [do potwierdzenia]:
+Decyzje (przyjęte przez właściciela 2026-12-19):
 
 - **D61-a** Odcisk pomija szczegóły wpisów (`TxDtls`). Powód: dokument powtórny albo rekonstrukcja mogą mieć inną szczegółowość przy tych samych ruchach pieniędzy; szczegóły wiąże tożsamość szczegółu w rejestrze. Odrzucone: odcisk ze szczegółami (fałszywe konflikty).
 - **D61-b** Kontener płaski, nazwy wyłącznie z drukowalnego ASCII: każdy podkatalog i każda nazwa z innymi znakami odrzucane (`ContainerPolicy`, komentarz klasy). Odrzucone: podkatalogi bez `..`, nazwy Unicode ze składaniem wielkości liter. Sprawdzić w S-2.
@@ -363,7 +363,7 @@ Zielony od razu: D61-7 (charakterystyka istniejącej tożsamości wpisu).
 
 ## 18. Przyrost D6-2a: rdzeń odbiornika z atrapą transportu (2026-12-19, tryb max)
 
-Podział D6-2 (decyzja odwracalna, [do potwierdzenia]): **D6-2a** to rdzeń odbiornika niezależny od biblioteki — archiwum z zapisem trwałym, dziennik, blokada przebiegu, katalog przekazania, kolejność „zapis przed potwierdzeniem” — sprawdzany atrapą transportu; **D6-2b** to adapter biblioteki EBICS, plik konfiguracyjny, polecenie CLI, weryfikacja kluczy banku (§8.3), lista dozwolonych zleceń (§8.4) i odmowa startu w środowisku testowym (§8.5), po wyniku próby D6-0. Powód: rdzeń decyduje o tym, czy plik może zginąć, i da się go udowodnić bez biblioteki; adapter zależy od wyniku próby.
+Podział D6-2 (decyzja odwracalna, przyjęta przez właściciela 2026-12-19): **D6-2a** to rdzeń odbiornika niezależny od biblioteki — archiwum z zapisem trwałym, dziennik, blokada przebiegu, katalog przekazania, kolejność „zapis przed potwierdzeniem” — sprawdzany atrapą transportu; **D6-2b** to adapter biblioteki EBICS, plik konfiguracyjny, polecenie CLI, weryfikacja kluczy banku (§8.3), lista dozwolonych zleceń (§8.4) i odmowa startu w środowisku testowym (§8.5), po wyniku próby D6-0. Powód: rdzeń decyduje o tym, czy plik może zginąć, i da się go udowodnić bez biblioteki; adapter zależy od wyniku próby.
 
 Kod: `ebics/src/` (E-P7), przestrzeń nazw `BankImport\Ebics`. Testy w głównym zestawie (`tests/Unit/Ebics/`), na PHP 8.1 i 8.3 w CI. Odbiornik nie ładuje Dolibarra; moduł go nie wywołuje.
 
@@ -391,7 +391,7 @@ Kod: `ebics/src/` (E-P7), przestrzeń nazw `BankImport\Ebics`. Testy w głównym
 
 `ebics/src/`: `DownloadTransport` (styk), `DownloadResult`, `DurableFile` (plik tymczasowy w katalogu docelowym → `fsync` → `chmod` → `rename` → `fsync` katalogu; przedrostek `.partial-`), `PackageArchive` (`<sha256>.zip`, `0600`, te same bajty = `alreadyArchived`, ta sama nazwa z inną treścią = wyjątek, nic nie nadpisane), `ReceiptJournal` (JSON w wierszu, `fsync` po każdym, pola z listy dozwolonej), `RunLock` (`flock` nieblokujący), `Spool` (kopia do `incoming/` z trybem z konfiguracji, żądania `requests/*.json`), `Receiver` (przebieg), `RunReport`. Składnia PHP 8.0 (lint CI), wykonanie wymaga PHP 8.1+ (`fsync`), odbiornik i tak działa na 8.5 (E-P2). `composer.json`: `autoload-dev` dla `BankImport\Ebics\` (tylko testy; odbiornik dostanie własny `composer.json` w D6-2b).
 
-Decyzje [do potwierdzenia]:
+Decyzje (przyjęte przez właściciela 2026-12-19):
 
 - **D62-a** Po każdej niepewności (błąd zapisu, wyjątek transportu, błąd przekazania) przebieg się kończy; następny zaczyna od stanu banku i archiwum. Odrzucone: ponawianie w tym samym przebiegu (ryzyko powtarzania błędu wobec banku).
 - **D62-b** Błąd zapisu → potwierdzenie negatywne (bank zachowuje dane). Odrzucone: brak potwierdzenia (transakcja wisi do wygaśnięcia po stronie banku).
@@ -440,7 +440,7 @@ Pierwsza implementacja: 10/11 zielonych; R-3 nie przechodził, bo test odbierał
 
 Dowód Red poprawek bramki 2 (przed zmianą `ebics/src/`): `Tests: 21, Assertions: 76, Failures: 7` — 2 w `PackageArchiveTest` (cel zastąpiony; uszkodzona kopia zostawiona), 5 w `ReceiverTest` (brak odtworzenia przekazania; raport bez `failed`; brak `reason`; UTF-8 blokuje paczkę; brak przekazania po „brak danych”). Po poprawkach: 21/21, pełny zestaw 470 OK, lint PHP 8.0 czysty.
 
-Dodatkowe decyzje [do potwierdzenia]:
+Dodatkowe decyzje (przyjęte przez właściciela 2026-12-19):
 
 - **D62-d** Żądania z `requests/` są zużywane przez każdy przebieg, który doszedł do pobierania, także nieudany; przebieg zapisuje wynik w dzienniku, a ekran modułu pokazuje stan z dziennika. Odrzucone: ponawianie żądań do skutku (pętla wobec banku).
 - **D62-e** Moduł nie usuwa plików z `incoming/` (retencja według E-P4); brak kopii oznacza zaległość do odtworzenia z archiwum. Gdyby moduł miał kiedyś usuwać kopie, odtworzenie musi przejść na dziennik przekazań.
@@ -552,7 +552,7 @@ Kontrola siły testów (mutacje kodu, każda cofnięta): bez wymuszenia podpisu 
 | Wartości na sztywno | parametry BTD, host, ścieżki, limity, tryb plików, czasy HTTP z konfiguracji/profilu; stałe nazwane: fazy i przestrzeń nazw H005, kody wyjścia, opcje cURL, wzorce nazw |
 | Ograniczenia | ścieżka produkcyjna cURL (`ReceiverApplication` bez wstrzykniętego klienta) nie jest wykonywana w testach (zakaz łączenia z bankiem); próba S-2 (EB-26) |
 
-Decyzje [do potwierdzenia]:
+Decyzje (przyjęte przez właściciela 2026-12-19):
 
 - **D62b-a** Konfiguracja i profil w JSON. Odrzucone: plik PHP zwracający tablicę (kod wykonywany z prawami użytkownika, który ma klucze; komentarze zastępuje §20.2).
 - **D62b-b** `environment = test` zawsze odmawia startu (odbiornik zawsze ma klucze, §8.5 dosłownie). Odrzucone: rozpoznawanie „kluczy produkcyjnych” po liście skrótów (lista certyfikatów produkcyjnych na serwerze testowym, krucha).
