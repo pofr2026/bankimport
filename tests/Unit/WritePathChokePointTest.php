@@ -44,14 +44,15 @@ final class WritePathChokePointTest extends TestCase
      * Dozwolone wywołania zapisu: writePlan() tworzy rachunek, woła jedyne `addline`
      * i `updateImportKey`. AccountModeStore tworzy rachunek wyłącznie do odczytu (`fetch()`
      * i `canBeConciliated()` przy wyborze trybu `reconcile`, UZG-04); żadnej metody zapisu nie woła.
-     * DolibarrLedger (klej trybu „uzgadniaj”, 2B) tworzy rachunek tylko do `fetch()` i `solde()`.
+     * DolibarrLedger (klej trybu „uzgadniaj”, 2B) tworzy rachunek tylko do `fetch()` i `solde()`
+     * (od D6-3 w jednym miejscu, `fetch()`, wspólnym dla open() i assigned()).
      */
     private const ALLOWED_CORE_WRITE_CALLS = [
         'core/class/AccountModeStore.php::changeRefusal::new Account' => 1,
         'core/class/BankImport.class.php::writePlan::->addline(' => 1,
         'core/class/BankImport.class.php::writePlan::->updateImportKey(' => 1,
         'core/class/BankImport.class.php::writePlan::new Account' => 1,
-        'core/class/DolibarrLedger.php::open::new Account' => 1,
+        'core/class/DolibarrLedger.php::fetch::new Account' => 1,
     ];
 
     /**
@@ -74,6 +75,11 @@ final class WritePathChokePointTest extends TestCase
         'core/class/DecisionRegister.php::insertDecision::INSERT' => 1,
         'core/class/DecisionRegister.php::insertSides::INSERT' => 2,
         'core/class/DecisionRegister.php::invalidateLine::INSERT' => 1,
+        'core/class/EbicsInbox.php::claim::INSERT' => 1,
+        'core/class/EbicsInbox.php::finish::DELETE' => 1,
+        'core/class/EbicsInbox.php::finish::INSERT' => 1,
+        'core/class/EbicsInbox.php::finish::UPDATE' => 1,
+        'core/class/EbicsInbox.php::reclaim::UPDATE' => 1,
         'core/class/EvidenceRegistry.php::insertEvidence::INSERT' => 1,
         'core/class/EvidenceRegistry.php::insertHeader::INSERT' => 1,
         'core/class/EvidenceRegistry.php::insertSource::INSERT' => 1,
@@ -142,6 +148,27 @@ final class WritePathChokePointTest extends TestCase
         )), $writes, 'every write of the register is inventoried');
         $this->assertSame($writes, $ownTable, 'and names one of its own tables');
         $this->assertSame([], self::calls(self::REGISTER, $source, '/->\s*(' . self::CORE_WRITE_METHODS . '|writePlan)\s*\(/'));
+    }
+
+    /**
+     * D63-14 (odbior-ebics.md §21.1): odbiór paczek EBICS pisze wyłącznie do swoich dwóch tabel (stan paczki
+     * i jej pozycje), a dowody rejestruje przez EvidenceRegistry::ingest(); żadnej metody zapisu rdzenia
+     * ani writePlan() (§9: rachunek `import` nie dostaje zapisu).
+     */
+    public function test_d63_14_ebics_inbox_writes_only_its_own_tables(): void
+    {
+        $file = 'core/class/EbicsInbox.php';
+        $source = (string) file_get_contents(self::ROOT . '/' . $file);
+        $writes = preg_match_all('/[\'"]\s*(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s*[\'"]/i', $source);
+        $ownTable = preg_match_all('/[\'"]\s*(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s*[\'"]\s*\.\s*MAIN_DB_PREFIX\s*\.\s*self::(PACKAGE|ENTRY)_TABLE\b/i', $source);
+        $this->assertSame(array_sum(array_filter(
+            self::ALLOWED_SQL_WRITES,
+            static fn(string $key): bool => strpos($key, $file) === 0,
+            ARRAY_FILTER_USE_KEY
+        )), $writes, 'every write of the inbox is inventoried');
+        $this->assertGreaterThan(0, $writes);
+        $this->assertSame($writes, $ownTable, 'and names one of its own tables');
+        $this->assertSame([], self::calls($file, $source, '/->\s*(' . self::CORE_WRITE_METHODS . '|writePlan|processFile)\s*\(/'));
     }
 
     /**

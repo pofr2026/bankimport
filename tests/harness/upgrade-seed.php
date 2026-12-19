@@ -69,8 +69,16 @@ foreach ([HarnessFixtures::CAMT053_FILE, HarnessFixtures::CSV_FILE] as $fixture)
     $accounts[(string) $accountId] = ['fixture' => $fixture, 'imported' => $result['success']];
 }
 
+// Rights the older descriptor created (2E added `reconcile`, D6-3 `ebics_fetch`): the test compares them after the update.
+$rights = [];
+$resql = $db->query('SELECT perms FROM ' . MAIN_DB_PREFIX . "rights_def WHERE module = 'bankimport' ORDER BY id");
+while ($resql && ($row = $db->fetch_object($resql))) {
+    $rights[] = (string) $row->perms;
+}
+
 $state = [
     'from'          => (string) getenv('BI_HARNESS_UPGRADE_FROM'),
+    'rights'        => $rights,
     'accounts'      => $accounts,
     'snapshot'      => FinancialSnapshot::capture($db)->toArray(),
     'module_tables' => FinancialSnapshot::tableChecksums($db, HarnessFixtures::MODULE_TABLES),

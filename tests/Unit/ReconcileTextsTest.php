@@ -4,6 +4,8 @@ namespace BankImport\Tests\Unit;
 
 use BankImport\AccountModeStore;
 use BankImport\DecisionRegister;
+use BankImport\EbicsInbox;
+use BankImport\Reconcile\ReceiptJournalView;
 use BankImport\EvidenceRegistry;
 use BankImport\ReconcileScreen;
 use BankImport\Reconcile\AccountMatch;
@@ -26,6 +28,7 @@ use PHPUnit\Framework\TestCase;
 require_once __DIR__ . '/../../core/class/AccountModeStore.php';
 require_once __DIR__ . '/../../core/class/DecisionRegister.php';
 require_once __DIR__ . '/../../core/class/EvidenceRegistry.php';
+require_once __DIR__ . '/../../core/class/EbicsInbox.php';
 require_once __DIR__ . '/../../core/class/ReconcileScreen.php';
 require_once __DIR__ . '/../../core/class/Reconcile/ManualDecisionValidator.php';
 require_once __DIR__ . '/../../core/class/Reconcile/ReconcileService.php';
@@ -146,12 +149,44 @@ final class ReconcileTextsTest extends TestCase
         $descriptor = (string) file_get_contents(self::ROOT . '/core/modules/modBankImport.class.php');
         preg_match_all("/'(BANKIMPORT_[A-Za-z_]*[A-Za-z])'/", $page . $descriptor, $keys);
         $this->assertSame(1, preg_match('/->numero = (\d+);/', $descriptor, $numero));
-        $keys = array_unique(array_merge($keys[1], ['Permission' . ((int) $numero[1] + ReconcileScreen::RIGHT_OFFSET)]));
+        $keys = array_unique(array_merge($keys[1], [
+            'Permission' . ((int) $numero[1] + ReconcileScreen::RIGHT_OFFSET),
+            'Permission' . ((int) $numero[1] + EbicsInbox::RIGHT_OFFSET),
+        ]));
         $this->assertGreaterThan(50, count($keys));
         foreach (self::LANGUAGES as $language) {
             $texts = self::texts($language);
             foreach ($keys as $key) {
                 $this->assertArrayHasKey($key, $texts, $language);
+            }
+        }
+    }
+
+    /**
+     * D63-9 (EB-25, odbior-ebics.md §11, §21.3): każdy stan paczki, każde zdarzenie odbiornika, które ekran
+     * pokazuje, i każdy powód paczki (kontener, kontrola paczki, klej, odmowa rejestru) ma tekst; powód
+     * bez własnego klucza EBICS korzysta z tekstu odmowy rejestru.
+     */
+    public function test_d63_9_every_ebics_state_event_and_reason_has_a_text(): void
+    {
+        $this->assertContains('container_hash_mismatch', EbicsInbox::reasons());
+        $this->assertContains('entry_name_unsafe', EbicsInbox::reasons(), 'ContainerPolicy codes');
+        $this->assertContains('account_unknown', EbicsInbox::reasons(), 'PackageCheck codes');
+        $this->assertContains('register_rebuild_needed', EbicsInbox::reasons(), 'register refusals stored as a reason');
+        $events = array_merge(ReceiptJournalView::RECEIPT_EVENTS, ReceiptJournalView::FAILURE_EVENTS, ReceiptJournalView::RUN_END_EVENTS);
+        foreach (self::LANGUAGES as $language) {
+            $texts = self::texts($language);
+            foreach (EbicsInbox::STATES as $state) {
+                $this->assertArrayHasKey(ReconcileScreen::KEY_EBICS_STATE . $state, $texts, $language);
+            }
+            foreach ($events as $event) {
+                $this->assertArrayHasKey(ReconcileScreen::KEY_EBICS_RECEIPT . $event, $texts, $language);
+            }
+            foreach (array_merge(EbicsInbox::reasons(), self::constants(EbicsInbox::class, ['REFUSED_'])) as $code) {
+                $this->assertTrue(
+                    isset($texts[ReconcileScreen::KEY_EBICS_REASON . $code]) || isset($texts[ReconcileScreen::KEY_REFUSED . $code]),
+                    $language . ': ' . $code
+                );
             }
         }
     }

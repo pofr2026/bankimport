@@ -60,6 +60,15 @@ final class ReconcileScreen
     public const KEY_RULE = 'BANKIMPORT_Reconcile_Rule_';
     public const KEY_CHANNEL = 'BANKIMPORT_Reconcile_Channel_';
     public const KEY_NATIVE = 'BANKIMPORT_Reconcile_Native_';
+    /** EBICS receipt (docs/specs/odbior-ebics.md §11, §21): module state of a package, receiver event, reason. */
+    public const KEY_EBICS_STATE = 'BANKIMPORT_Ebics_State_';
+    public const KEY_EBICS_RECEIPT = 'BANKIMPORT_Ebics_Receipt_';
+    public const KEY_EBICS_REASON = 'BANKIMPORT_Ebics_Reason_';
+
+    /** A package file offered for the ordinary import (§9) is named by its hash, never by the bank's name. */
+    public const IMPORT_FILE_PREFIX = 'camt-';
+    public const IMPORT_FILE_HASH_LENGTH = 16;
+    public const IMPORT_FILE_EXTENSION = '.xml';
 
     /** Characters of a description shown in a table cell (the full text is in the cell's title). */
     public const DESCRIPTION_LENGTH = 80;
@@ -75,6 +84,24 @@ final class ReconcileScreen
         $key = $prefix . $code;
         $text = $langs->trans($key);
         return $text === $key ? $code : $text;
+    }
+
+    /**
+     * Text of a package reason: its own EBICS key, else the register refusal of the same code (a reason
+     * may be a refusal of ingest()), else the code.
+     *
+     * @param \Translate $langs
+     */
+    public static function ebicsReason($langs, string $code): string
+    {
+        $key = self::KEY_EBICS_REASON . $code;
+        $text = $langs->trans($key);
+        return $text === $key ? self::label($langs, self::KEY_REFUSED, $code) : $text;
+    }
+
+    public static function importFileName(string $sha256): string
+    {
+        return self::IMPORT_FILE_PREFIX . substr($sha256, 0, self::IMPORT_FILE_HASH_LENGTH) . self::IMPORT_FILE_EXTENSION;
     }
 
     /** Counterparty name and payment text of a bank position, the empty ones left out. */

@@ -112,7 +112,7 @@ Fakt sprawdzony w źródłach biblioteki (§14 E-P1, `ebics-api/ebics-client-php
 
 ### 7.1 Rejestracja
 
-Paczka z `incoming/` staje się dowodem w rejestrze (`tryb-uzgadniaj.md` §11, §29, `llx_bankimport_evidence`, `EvidenceRegistry::ingest()` z kanałem `ebics`) z SHA-256 kontenera. Każdy plik z kontenera jest osobnym dowodem podrzędnym (komunikat camt.053) ze swoim SHA-256 (2C zapisuje dowody plików camt; powiązanie z kontenerem dokłada D6-3). Ten sam SHA-256 już zarejestrowany: brak nowych wierszy (jak `tryb-uzgadniaj.md` §5).
+Paczka z `incoming/` ma wiersz w `llx_bankimport_package` (SHA-256 kontenera, stan modułu); dowodami w rejestrze (`tryb-uzgadniaj.md` §11, §29, `llx_bankimport_evidence`, `EvidenceRegistry::ingest()` z kanałem `ebics`) są pliki camt z kontenera, każdy ze swoim SHA-256, powiązane z kontenerem przez `llx_bankimport_package_entry` (N:M). Ten sam SHA-256 pliku już zarejestrowany: brak nowego dowodu, ale może dojść wiersz pozycji i źródła drugiego rachunku (D2C-e). *Zmienione w D6-3 (§21.1, D63-a [do potwierdzenia]); wcześniej kontener miał być wierszem dowodu, co jest sprzeczne z D2C-b, D2C-d i `ingest()`.*
 
 ### 7.2 Kontrola kompletności paczki
 
@@ -595,7 +595,7 @@ Znane i otwarte (dla D6-4): zgłoszenie błędu wielu segmentów autorowi biblio
 
 ## 21. Przyrost D6-3: moduł — rejestracja paczek, kontrole, „Pobierz”, ekran (2026-12-19, tryb max, `deep`)
 
-**Status: projekt i kryteria (krok 0).** Sesja zadaniowa linii BankImport, polecenie sesji głównej (tryb max). Zakres z §15: EB-09, EB-11, EB-12, EB-16, EB-20, EB-22…EB-25, część I dla EB-13 i EB-15 przez paczkę. Poza zakresem: połączenie z bankiem i instalacja odbiornika (D6-4, nadzorowany), zadanie harmonogramu Dolibarra (D63-g), podbicie wersji (0.0.18), nowe zależności (rozszerzenie PHP `zip` jest w obrazie Dolibarra; bez niego moduł odmawia z kodem, D63-h). Gałąź `claude/d6-3`.
+**Status: zaimplementowany 2026-12-19, bramka 1 zrobiona, bramka 2 w §21.8.** Sesja zadaniowa linii BankImport, polecenie sesji głównej (tryb max). Zakres z §15: EB-09, EB-11, EB-12, EB-16, EB-20, EB-22…EB-25, część I dla EB-13 i EB-15 przez paczkę. Poza zakresem: połączenie z bankiem i instalacja odbiornika (D6-4, nadzorowany), zadanie harmonogramu Dolibarra (D63-g), podbicie wersji (0.0.18), nowe zależności (rozszerzenie PHP `zip` jest w obrazie Dolibarra; bez niego moduł odmawia z kodem, D63-h). Gałąź `claude/d6-3`.
 
 ### 21.1 Schemat (analiza Fable, [do potwierdzenia])
 
@@ -656,3 +656,64 @@ Uprawnienie `bankimport` / `ebics_fetch` (numer modułu + 2, domyślnie nienadan
 - **D63-h** Brak rozszerzenia `zip` → odmowa `zip_unavailable` przy przetwarzaniu (moduł bez odbiornika działa jak dotąd). Odrzucone: własny czytnik ZIP (kod do utrzymania, ryzyko bezpieczeństwa).
 - **D63-i** Wartości domyślne limitów kontenera: 100 pozycji, nazwa 255 bajtów, pozycja `BankImport::MAX_FILE_SIZE` (ten sam limit co wgrany plik), całość 50 MB, współczynnik kompresji 200. Do sprawdzenia w S-2.
 - **D63-j** Uprawnienie strony bez zmian (`reconcile`): użytkownik rachunków `import` potrzebuje też go, żeby zobaczyć sekcję EBICS. Odrzucone: osobna strona odbioru (druga strona z tym samym widokiem paczek); do zmiany, jeśli okaże się uciążliwe.
+
+### 21.5 Implementacja
+
+| Element | Rola |
+| --- | --- |
+| `Reconcile\PackageCheck` (czysta) | §21.2 pkt 5: parser, `AccountMatch` dla każdego rachunku użytkownika EBICS, `StatementChecks::run()` z rekordem `account_match`, plan rejestru; stan, powód, pozycja; `registers()` = całość albo nic |
+| `Reconcile\ReceiptJournalView` (czysta) | §21.2 pkt 10: ostatni przebieg, stan odbiornika paczki, ostatni błąd z kodem; nazwy zdarzeń = stałe `ebics/src/ReceiptJournal` (test kontraktowy) |
+| `EbicsInbox` (klej) | katalog `incoming/` (tylko `<sha256>.zip`, tylko odczyt), kontener (`ZipArchive` `RDONLY` + `CHECKCONS`, skrót = nazwa, `ContainerPolicy`, pozycja zaszyfrowana, odczyt z limitem rozmiaru), zajęcie (`INSERT` / warunkowy `UPDATE`), rejestracja przez `EvidenceRegistry::ingest()`, zapis stanu w jednej transakcji, żądanie „Pobierz” (`.partial-…tmp` → `….json`), oczekujące żądania, dziennik, plik do importu |
+| `DolibarrLedger::assigned()` | rachunek bieżącego podmiotu w dowolnym trybie (numery w pamięci); `open()` i `assigned()` dzielą `fetch()` i `ledgerAccount()` (bez powielenia) |
+| `reconcile.php` | sekcja „Odbiór EBICS” nad wyborem rachunku; akcje `ebicsfetch`, `ebicsprocess`, `ebicsreprocess`, `ebicsdownload` (POST, token, `ebics_fetch`; pobranie także `import`; `nosniff`, nazwa ze skrótu) |
+| SQL, deskryptor, teksty | `llx_bankimport_package(.key).sql`, `llx_bankimport_package_entry(.key).sql`; uprawnienie 104003 `ebics_fetch`; klucze `BANKIMPORT_Ebics_*` en/de (każdy stan, zdarzenie i powód z przyczyną i działaniem) |
+| Dokumentacja | `INSTALL.md` (konfiguracja, uprawnienie), `PERMISSIONS.md`, `ChangeLog.md` („Niewydane”), §7.1 poprawiony |
+
+### 21.6 Dowody Red i mutacje
+
+```
+vendor/bin/phpunit (PackageCheckTest, ReceiptJournalViewTest, RegisterSchemaTest; przed kodem)
+Tests: 29, Assertions: 152, Errors: 20.
+  10× Class "BankImport\Reconcile\PackageCheck" not found
+   4× Class "BankImport\Reconcile\ReceiptJournalView" not found (+1: test kontraktowy stałych)
+   5× Class "BankImport\EbicsInbox" not found (schemat, uprawnienie, lista tabel harnessu)
+ReconcileTextsTest: Failed opening required core/class/EbicsInbox.php
+WritePathChokePointTest (po kleju, przed inwentarzem): 2 porażki — 5 nowych zapisów EbicsInbox, `DolibarrLedger::fetch` zamiast `open`
+
+tests/harness/run-integration.sh --filter EbicsInboxTest (harness bez nowych tabel)
+Tests: 12, Assertions: 28, Failures: 10 — Table 'dolibarr.llx_bankimport_package' doesn't exist (8),
+  'unreadable' zamiast null (1), brak przerwy w ciągłości i źródeł (2 testy bez rejestracji)
+
+tests/harness/run-integration.sh --filter EbicsPageTest (reconcile.php z HEAD, reszta bieżąca)
+Tests: 5, Assertions: 19, Failures: 5 — brak sekcji, brak odmowy, brak pliku żądania, stan null
+```
+
+Klej `EbicsInbox` powstał przed testami integracyjnymi (po testach jednostkowych schematu i tekstów, które go wymagały); jego Red to brak tabel i brak strony, a siłę testów sprawdzają mutacje (każda wprowadzona w drzewie zamontowanym w harnessie, po 3 s na opcache, potem cofnięta z kopii):
+
+| Nr | Mutacja | Wyłapana przez |
+| --- | --- | --- |
+| M1 | `PackageCheck::registers()` zawsze `true` | `test_d63_1_one_bad_file_registers_nothing` |
+| M2 | brak kontroli skrótu kontenera | `test_d63_10_*` — **pierwsza wersja testu przepuściła** (stała zła nazwa `000…0`: wiersz z poprzedniego przebiegu zasłaniał wynik); nazwa losowa, potem wyłapana |
+| M3 | ponowne zajęcie bez warunku stanu | `test_d63_3_*`, `test_d63_12_*` |
+| M4 | strona bez kontroli `ebics_fetch` | `EbicsPageTest::test_d63_8_without_the_fetch_right_*` |
+| M5 | plik do importu bez warunku `manual_import = 1` | `test_d63_1_d63_6_*` (asercja dopisana po przeglądzie mutacji) |
+| M6 | pobranie bez kontroli prawa `import` | `test_d63_8_without_the_fetch_right_*` |
+| M7 | wyciąg rachunku `import` rejestrowany | `PackageCheckTest`, `test_d63_7_*` |
+| M8 | powód paczki jako surowy kod na stronie | `test_d63_6_d63_9_*` |
+
+Niesprawdzone mutacją: odczyt pozycji z limitem „rozmiar + 1” (kontener kłamiący o rozmiarze trudno zbudować `ZipArchive`; zabezpieczenie zostaje, `entry_size_mismatch`).
+
+Znalezisko w testach (poprawione): dwa testy tworzyły paczkę o tej samej treści w tej samej sekundzie, więc ZIP miał ten sam SHA-256 i drugi test widział cudzy wiersz (tylko na świeżym harnessie); treści fikstur są teraz unikalne na przebieg.
+
+### 21.7 Bramka 1 (sesja, od repozytorium na zewnątrz)
+
+| Oś | Wynik |
+| --- | --- |
+| Brak zapisów finansowych | `EbicsInbox` pisze tylko do swoich dwóch tabel (`WritePathChokePointTest::test_d63_14_*`), dowody przez istniejące `ingest()`; rachunek `import` bez rejestracji i `writePlan()` (`test_d63_7_*`, `FinancialSnapshot`); przebieg HTTP nie zmienia nic poza tabelami i katalogiem modułu (`InstanceSnapshot`, D63-6) |
+| Niezaufany kontener | nic nie jest rozpakowywane na dysk; lista sprawdzana przed odczytem treści; odczyt ograniczony do zadeklarowanego rozmiaru + 1; skrót = nazwa; `CHECKCONS`; pozycje zaszyfrowane odrzucane; parser bez zmian (`LIBXML_NONET`, bez `DOCTYPE`) |
+| Rachunek, waluta, podmiot | `AccountMatch` jak w uzgadnianiu; rachunki tylko bieżącego podmiotu (`DolibarrLedger::assigned()` przez `AccountModeStore::read()`); `ingest()` ponownie sprawdza tryb i podmiot |
+| Uprawnienia i CSRF | `CSRFCHECK_WITH_TOKEN` strony obejmuje nowe akcje; `ebics_fetch` przed każdą akcją EBICS, `import` dla pobrania; testy E z mutacjami |
+| Prywatność | w tabelach kody, skróty i pozycje; bez nazw plików z kontenera, IBAN, identyfikatorów EBICS; log tylko skrót kontenera; test D63-2 przeszukuje tabele i log debug; strona bez IBAN (D63-9) |
+| Współbieżność i przerwanie | zajęcie kluczem unikalnym i warunkowym `UPDATE`; przerwanie zostawia `processing` → „Przetwórz ponownie” po `BANKIMPORT_EBICS_CLAIM_MINUTES`; `ingest()` idempotentne |
+| Poprawione w bramce 1 | plik tymczasowy żądania kończył się na `.json` — odbiornik (`Spool::pendingRequests()`) mógł go wziąć i usunąć przed zmianą nazwy (teraz `.partial-….json.tmp`); pobranie bez `X-Content-Type-Options: nosniff`; ustawienia liczbowe 0 lub puste (np. stała usunięta w trakcie żądania) dawały limit 0 — teraz wartość niedodatnia = domyślna |
+| Ograniczenia | kontener do 50 MB i pliki do 10 MB są trzymane w pamięci procesu WWW w czasie przetwarzania (limity w konfiguracji); PostgreSQL nieuruchomiony (brak w harnessie; zajęcie przez `affected_rows`, bez `GET_LOCK`) |

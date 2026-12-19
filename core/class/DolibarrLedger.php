@@ -125,19 +125,52 @@ final class DolibarrLedger implements LedgerSource
         if (!AccountModePolicy::allowsReconcile($mode)) {
             return self::REFUSED_NOT_RECONCILE_MODE;
         }
+        $account = self::fetch($db, $accountId);
+        return is_string($account) ? $account : new self($db, $account, self::ledgerAccount($account));
+    }
+
+    /**
+     * Rachunek bieżącego podmiotu w dowolnym trybie, z numerami tylko w pamięci: dla przypisania wyciągów
+     * paczki EBICS do rachunków użytkownika EBICS (docs/specs/odbior-ebics.md §7.2), także w trybie
+     * `import` i `unset`, które nie pozwalają uzgadniać.
+     *
+     * @param \DoliDB $db
+     * @return array{account: LedgerAccount, mode: string}|string AccountModeStore::ACCOUNT_UNAVAILABLE albo UNREADABLE
+     */
+    public static function assigned($db, int $accountId)
+    {
+        $mode = (new AccountModeStore($db))->read($accountId);
+        if ($mode === AccountModeStore::ACCOUNT_UNAVAILABLE || $mode === AccountModeStore::UNREADABLE) {
+            return $mode;
+        }
+        $account = self::fetch($db, $accountId);
+        return is_string($account) ? $account : array('account' => self::ledgerAccount($account), 'mode' => $mode);
+    }
+
+    /**
+     * @param \DoliDB $db
+     * @return \Account|string
+     */
+    private static function fetch($db, int $accountId)
+    {
         // Tylko odczyt: fetch() i solde() niczego nie zapisują (WritePathChokePointTest).
         $account = new \Account($db);
         $found = $account->fetch($accountId);
         if ($found <= 0) {
             return $found < 0 ? AccountModeStore::UNREADABLE : AccountModeStore::ACCOUNT_UNAVAILABLE;
         }
-        return new self($db, $account, new LedgerAccount(
+        return $account;
+    }
+
+    private static function ledgerAccount(\Account $account): LedgerAccount
+    {
+        return new LedgerAccount(
             (int) $account->entity,
             (int) $account->id,
             (string) $account->currency_code,
             self::nonEmpty($account->iban),
             self::nonEmpty($account->number)
-        ));
+        );
     }
 
     /** Rachunek, dla którego otwarto stronę Dolibarra (numery tylko w pamięci). */

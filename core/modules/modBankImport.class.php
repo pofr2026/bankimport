@@ -67,6 +67,14 @@ class modBankImport extends DolibarrModules
         $this->rights[$r][3] = 0;
         $this->rights[$r][4] = 'reconcile';
         $r++;
+        // EBICS receipt (docs/specs/odbior-ebics.md §11, §21): "Fetch" (a request file for the receiver),
+        // processing and reprocessing of received packages. Module number + 2 (EbicsInbox::RIGHT_OFFSET,
+        // written out like the right above). Not granted by default.
+        $this->rights[$r][0] = $this->numero + 2;
+        $this->rights[$r][1] = 'Fetch bank statements over EBICS';
+        $this->rights[$r][3] = 0;
+        $this->rights[$r][4] = 'ebics_fetch';
+        $r++;
 
         // --- Menu definition ---
         $r = 0;

@@ -63,12 +63,14 @@ require_once __DIR__ . '/core/class/ReconcileScreen.php';
 use BankImport\AccountModeStore;
 use BankImport\DecisionRegister;
 use BankImport\DolibarrLedger;
+use BankImport\EbicsInbox;
 use BankImport\EvidenceRegistry;
 use BankImport\ReconcileScreen;
 use BankImport\Reconcile\AccountModePolicy;
 use BankImport\Reconcile\LedgerLine;
 use BankImport\Reconcile\Money;
 use BankImport\Reconcile\NativeConfirmation;
+use BankImport\Reconcile\PackageCheck;
 use BankImport\Reconcile\PriorAssignment;
 use BankImport\Reconcile\ReconcileEngine;
 use BankImport\Reconcile\ReconcileOutcome;
@@ -86,6 +88,7 @@ require_once __DIR__ . '/core/class/AccountModeStore.php';
 require_once __DIR__ . '/core/class/DecisionRegister.php';
 require_once __DIR__ . '/core/class/EvidenceRegistry.php';
 require_once __DIR__ . '/core/class/DolibarrLedger.php';
+require_once __DIR__ . '/core/class/EbicsInbox.php';
 require_once __DIR__ . '/core/class/Reconcile/NativeConfirmation.php';
 
 $langs->loadLangs(array('banks', 'bankimport@bankimport'));
@@ -123,6 +126,47 @@ $scopeOf = static function (int $accountId, array $evidenceIds) use ($registry) 
  */
 if ($action !== '' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 	$note = GETPOST('note', 'alphanohtml');
+	// EBICS receipt (docs/specs/odbior-ebics.md §11, §21): every action also needs the fetch right; the file
+	// for the ordinary import also the import right (§9). Nothing here talks to the bank.
+	if (in_array($action, array('ebicsfetch', 'ebicsprocess', 'ebicsreprocess', 'ebicsdownload'), true)) {
+		if (!$user->hasRight('bankimport', EbicsInbox::RIGHT) || ($action === 'ebicsdownload' && !$user->hasRight('bankimport', 'import'))) {
+			accessforbidden();
+		}
+		$inbox = new EbicsInbox($db);
+		$sha = GETPOST('package', 'aZ09');
+		if ($action === 'ebicsdownload') {
+			$file = $inbox->entryForImport($sha, GETPOSTINT('entry'));
+			if (is_array($file)) {
+				// Named by its hash, never by the bank's name; read as the ordinary import reads an upload (§9).
+				header('Content-Type: application/xml');
+				header('X-Content-Type-Options: nosniff');
+				header('Content-Disposition: attachment; filename="'.ReconcileScreen::importFileName($file['sha256']).'"');
+				header('Content-Length: '.strlen($file['content']));
+				print $file['content'];
+				exit;
+			}
+			setEventMessages(ReconcileScreen::ebicsReason($langs, $file), null, 'errors');
+		} elseif ($action === 'ebicsfetch') {
+			$result = $inbox->requestFetch($user);
+			setEventMessages($result === null ? $langs->trans('BANKIMPORT_Ebics_FetchRequested') : ReconcileScreen::ebicsReason($langs, $result), null, $result === null ? 'mesgs' : 'errors');
+		} elseif ($action === 'ebicsprocess') {
+			$result = $inbox->processNew($user);
+			$complete = count(array_filter($result['processed'], static function (array $p): bool {
+				return $p['state'] === PackageCheck::STATE_COMPLETE;
+			}));
+			if ($result['refusal'] !== null) {
+				setEventMessages(ReconcileScreen::ebicsReason($langs, $result['refusal']), null, 'errors');
+			}
+			setEventMessages($langs->trans('BANKIMPORT_Ebics_Processed', count($result['processed']), $complete), null, $complete < count($result['processed']) ? 'warnings' : 'mesgs');
+		} else {
+			$result = $inbox->reprocess($sha, $user);
+			setEventMessages(is_array($result)
+				? $langs->trans('BANKIMPORT_Ebics_Reprocessed', ReconcileScreen::label($langs, ReconcileScreen::KEY_EBICS_STATE, $result['state']))
+				: ReconcileScreen::ebicsReason($langs, $result), null, is_array($result) && $result['state'] === PackageCheck::STATE_COMPLETE ? 'mesgs' : 'warnings');
+		}
+		header('Location: '.$viewUrl($accountId, $evidenceIds));
+		exit;
+	}
 	if ($action === 'upload') {
 		$file = $_FILES['statement'] ?? array();
 		$uploadError = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
@@ -224,6 +268,105 @@ if ($modeAccounts === null) {
 	print '<div class="error">'.dol_escape_htmltag($refusal(AccountModeStore::UNREADABLE)).'</div>';
 } elseif ($reconcileAccounts === array()) {
 	print '<div class="info">'.$langs->trans('BANKIMPORT_Reconcile_NoAccount').'</div>';
+}
+
+// EBICS receipt (docs/specs/odbior-ebics.md §11, §21): packages of the EBICS user, not of one account.
+if (EbicsInbox::configured()) {
+	$inbox = new EbicsInbox($db);
+	$canFetch = $user->hasRight('bankimport', EbicsInbox::RIGHT);
+	$canImport = $user->hasRight('bankimport', 'import');
+	$ebicsForm = static function (string $action, string $label, array $fields = array()) use ($accountId): string {
+		$html = '<form method="post" style="display:inline" action="'.dol_buildpath(ReconcileScreen::PAGE_PATH, 1).'">';
+		$html .= '<input type="hidden" name="token" value="'.newToken().'"><input type="hidden" name="accountid" value="'.$accountId.'">';
+		$html .= '<input type="hidden" name="action" value="'.$action.'">';
+		foreach ($fields as $name => $value) {
+			$html .= '<input type="hidden" name="'.$name.'" value="'.dol_escape_htmltag((string) $value).'">';
+		}
+		return $html.'<input type="submit" class="button smallpaddingimp" value="'.dol_escape_htmltag($label).'"></form>';
+	};
+	$ebicsLabel = static function (string $prefix, ?string $code) use ($langs): string {
+		return $code === null ? '' : dol_escape_htmltag(ReconcileScreen::label($langs, $prefix, $code));
+	};
+	$journalTime = static function (string $time): string {
+		$moment = strtotime($time);
+		return $moment === false ? '' : dol_print_date($moment, 'dayhour', 'tzuser');
+	};
+	print '<br>'.load_fiche_titre($langs->trans('BANKIMPORT_Ebics_Title'), '', '');
+
+	// "Fetch" only writes a request for the receiver's next run (§4 pkt 2); pending requests and a stale one (§11).
+	$pending = $inbox->pendingRequests();
+	if ($canFetch) {
+		print $ebicsForm('ebicsfetch', $langs->trans('BANKIMPORT_Ebics_Fetch')).' ';
+	}
+	if (is_string($pending)) {
+		print '<div class="error">'.dol_escape_htmltag(ReconcileScreen::ebicsReason($langs, $pending)).'</div>';
+	} else {
+		print '<span class="opacitymedium">'.$langs->trans('BANKIMPORT_Ebics_PendingRequests', $pending['count']).'</span>';
+		if ($pending['warn']) {
+			print '<div class="warning">'.$langs->trans('BANKIMPORT_Ebics_RequestsWaiting', (int) $pending['oldestHours']).'</div>';
+		}
+	}
+
+	// The receiver's journal: its last run and last failure (§6, §11).
+	$journal = $inbox->journal();
+	if ($journal === null) {
+		print '<div class="info">'.$langs->trans('BANKIMPORT_Ebics_NoJournal').'</div>';
+	} else {
+		if ($journal['lastRun'] === null) {
+			print '<div class="warning">'.$langs->trans('BANKIMPORT_Ebics_NoRun').'</div>';
+		} else {
+			print '<div>'.$langs->trans('BANKIMPORT_Ebics_LastRun', $journalTime($journal['lastRun']['time']), $ebicsLabel(ReconcileScreen::KEY_EBICS_RECEIPT, $journal['lastRun']['event'])).'</div>';
+		}
+		if ($journal['lastFailure'] !== null) {
+			print '<div class="warning">'.$langs->trans('BANKIMPORT_Ebics_LastFailure', $journalTime($journal['lastFailure']['time']), $ebicsLabel(ReconcileScreen::KEY_EBICS_RECEIPT, $journal['lastFailure']['event']), dol_escape_htmltag((string) $journal['lastFailure']['reason'])).'</div>';
+		}
+	}
+
+	// Packages handed over and not yet processed (D63-d: processed on request, not by a GET).
+	$new = $inbox->newPackages();
+	if (is_string($new)) {
+		print '<div class="error">'.dol_escape_htmltag(ReconcileScreen::ebicsReason($langs, $new)).'</div>';
+	} elseif ($new !== array()) {
+		print '<div class="info">'.$langs->trans('BANKIMPORT_Ebics_NewPackages', count($new)).' ';
+		print $canFetch ? $ebicsForm('ebicsprocess', $langs->trans('BANKIMPORT_Ebics_Process')) : '';
+		print '</div>';
+	}
+
+	$packages = $inbox->packages();
+	if (is_string($packages)) {
+		print '<div class="error">'.dol_escape_htmltag(ReconcileScreen::ebicsReason($langs, $packages)).'</div>';
+		$packages = array();
+	}
+	print '<table class="noborder centpercent"><tr class="liste_titre"><td>'.$langs->trans('BANKIMPORT_Ebics_Received').'</td>';
+	print '<td>'.$langs->trans('BANKIMPORT_Ebics_State').'</td><td>'.$langs->trans('BANKIMPORT_Ebics_Reason').'</td>';
+	print '<td class="right">'.$langs->trans('BANKIMPORT_Ebics_Statements').'</td><td>'.$langs->trans('BANKIMPORT_Ebics_Receiver').'</td><td></td></tr>';
+	foreach ($packages as $package) {
+		$receipt = $journal['packages'][$package['sha256']] ?? null;
+		print '<tr class="oddeven"><td title="'.dol_escape_htmltag($package['sha256']).'">'.dol_print_date($db->jdate($package['received']), 'dayhour').'</td>';
+		print '<td>'.$ebicsLabel(ReconcileScreen::KEY_EBICS_STATE, $package['state']).($package['stale'] ? ' ('.$langs->trans('BANKIMPORT_Ebics_Interrupted').')' : '').'</td>';
+		print '<td>'.($package['reason'] === null ? '' : dol_escape_htmltag(ReconcileScreen::ebicsReason($langs, $package['reason'])))
+			.($package['reasonEntry'] === null ? '' : ' '.$langs->trans('BANKIMPORT_Ebics_InFile', $package['reasonEntry'] + 1)).'</td>';
+		print '<td class="right">'.$package['statements'].'</td>';
+		print '<td>'.($receipt === null ? '' : $ebicsLabel(ReconcileScreen::KEY_EBICS_RECEIPT, $receipt['receipt'])).'</td><td>';
+		if ($canFetch && (in_array($package['state'], EbicsInbox::REPROCESSABLE, true) || $package['stale'])) {
+			print $ebicsForm('ebicsreprocess', $langs->trans('BANKIMPORT_Ebics_Reprocess'), array('package' => $package['sha256']));
+		}
+		foreach ($package['entries'] as $entry) {
+			if ($canFetch && $canImport && $entry['manualImport'] && $package['state'] === PackageCheck::STATE_COMPLETE) {
+				print ' '.$ebicsForm('ebicsdownload', $langs->trans('BANKIMPORT_Ebics_DownloadForImport', $entry['index'] + 1), array('package' => $package['sha256'], 'entry' => $entry['index']));
+			}
+		}
+		print '</td></tr>';
+	}
+	if ($packages === array()) {
+		print '<tr class="oddeven"><td colspan="6"><span class="opacitymedium">'.$langs->trans('BANKIMPORT_Reconcile_None').'</span></td></tr>';
+	}
+	print '</table>';
+	if (array_filter($packages, static function (array $p): bool {
+		return in_array(true, array_column($p['entries'], 'manualImport'), true);
+	}) !== array()) {
+		print '<div class="info">'.$langs->trans('BANKIMPORT_Ebics_ImportHint').'</div>';
+	}
 }
 
 $ledger = $accountId > 0 ? DolibarrLedger::open($db, $accountId) : null;

@@ -57,6 +57,7 @@ Ein Bankkonto ohne gewählten Modus erlaubt keinen Import. Als Administrator:
 3. Klicken Sie auf den Tab **Berechtigungen**
 4. Aktivieren Sie die Berechtigung *Transaktionen erstellen/bearbeiten/löschen und vergleichen* unter dem Bank-Modul
 5. Für den Abgleich (Konten im Modus **Abgleichen**): Aktivieren Sie unter **BankImport** die Berechtigung *Kontoauszüge abgleichen*. Sie ist für neue Benutzer nicht voreingestellt; Administratoren erhalten sie bei der Aktivierung des Moduls.
+6. Für den EBICS-Empfang: die Berechtigung *Kontoauszüge über EBICS abholen* (Abholung anfordern, empfangene Pakete verarbeiten), ebenfalls nicht voreingestellt. Die Datei eines Kontos im Modus **Import** herunterladen darf nur, wer zusätzlich *Bankauszüge importieren* hat.
 
 ## Verwendung
 
@@ -80,6 +81,21 @@ Das Modul akzeptiert zwei Dateiformate und erkennt das Format beim Upload automa
 3. Der Bildschirm zeigt die Prüfungen der Auszüge, die vorgeschlagenen Paare, mehrdeutige Posten, Konflikte, Posten nur im Auszug oder nur in Dolibarr, Posten unterwegs und die Saldenbrücke
 4. Übernehmen oder lehnen Sie Paare ab, ordnen Sie Posten manuell zu oder erklären Sie sie mit einer Notiz; jede Entscheidung kann widerrufen werden, der Verlauf bleibt erhalten
 5. Den eigentlichen Abgleich (Häkchen „abgeglichen“ und Auszugsnummer) bestätigen Sie weiterhin in der Bankansicht von Dolibarr
+
+### EBICS-Empfang (optional)
+
+Der EBICS-Empfänger (Verzeichnis `ebics/`) ist ein eigener Prozess mit eigenem Benutzer und eigenen Schlüsseln; seine Installation auf dem Server ist noch nicht beschrieben (folgt mit der ersten Anbindung einer Bank). Das Modul liest nur, was der Empfänger übergibt, und spricht nie selbst mit der Bank. Ohne die folgenden Konstanten (**Setup** → **Andere Einstellungen**, je Entität) bleibt der Abschnitt unsichtbar:
+
+| Konstante | Bedeutung |
+| --- | --- |
+| `BANKIMPORT_EBICS_INCOMING` | Eingangsverzeichnis `incoming/` des Empfängers; der Webserver braucht nur Leserechte |
+| `BANKIMPORT_EBICS_REQUESTS` | Verzeichnis `requests/` für Abholanforderungen; der Webserver braucht Schreibrechte |
+| `BANKIMPORT_EBICS_JOURNAL` | optional: Journal des Empfängers (nur lesen), für Zustand und letzten Lauf |
+| `BANKIMPORT_EBICS_ACCOUNTS` | IDs der Dolibarr-Bankkonten des EBICS-Benutzers, durch Komma getrennt |
+| `BANKIMPORT_EBICS_MAX_ENTRIES`, `…_MAX_NAME_BYTES`, `…_MAX_ENTRY_BYTES`, `…_MAX_TOTAL_BYTES`, `…_MAX_RATIO` | optional: Grenzen für Container (Standard 100 Dateien, 255 Bytes Name, 10 MB je Datei, 50 MB gesamt, Kompressionsfaktor 200) |
+| `BANKIMPORT_EBICS_CLAIM_MINUTES`, `BANKIMPORT_EBICS_REQUEST_WARN_HOURS` | optional: wann eine Verarbeitung als unterbrochen gilt (30 Minuten) und ab wann eine wartende Anforderung gemeldet wird (25 Stunden) |
+
+Auf **Bank** → **Kontoauszüge abgleichen** zeigt der Abschnitt **EBICS-Empfang** die Schaltfläche **Abholen** (legt nur eine Anforderung für den nächsten Lauf des Empfängers ab), die empfangenen Pakete mit Zustand und Grund, **Empfangene Pakete verarbeiten** und **Erneut verarbeiten** (liest die lokale Kopie, ohne Bank). Ein Paket wird nur vollständig übernommen, wenn jede Datei lesbar ist, jeder Auszug zu einem zugeordneten Konto in passender Währung gehört und keine blockierende Prüfung fehlschlägt. Auszüge eines Kontos im Modus **Import** werden nie automatisch gebucht: die Datei wird zum Herunterladen angeboten und mit dem normalen Import (mit Vorschau) eingelesen. Benötigt die PHP-Erweiterung `zip`.
 
 ### Import-Ergebnisse
 

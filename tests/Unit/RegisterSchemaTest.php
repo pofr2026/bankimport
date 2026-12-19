@@ -3,6 +3,9 @@
 namespace BankImport\Tests\Unit;
 
 use BankImport\DecisionRegister;
+use BankImport\EbicsInbox;
+use BankImport\ReconcileScreen;
+use BankImport\Reconcile\PackageCheck;
 use BankImport\EvidenceRegistry;
 use BankImport\Reconcile\DecisionHistory;
 use BankImport\Reconcile\EntryIdentity;
@@ -134,9 +137,61 @@ final class RegisterSchemaTest extends TestCase
         }
     }
 
+    /** D6-3 (odbior-ebics.md §21.1, D63-14): paczka EBICS ze stanem modułu, jeden wiersz na kontener i podmiot. */
+    public function test_d63_14_package_table_holds_the_module_state_of_one_container(): void
+    {
+        $sql = $this->sqlOf(EbicsInbox::PACKAGE_TABLE);
+        foreach (['rowid', 'entity', 'sha256', 'filesize', 'state', 'reason', 'reason_entry', 'date_claim', 'date_creation', 'fk_user_creat',
+            'date_processed', 'fk_user_processed'] as $column) {
+            $this->assertColumn($sql, $column);
+        }
+        $this->assertMatchesRegularExpression('/^\s*sha256\s+char\(64\)\s+NOT NULL/m', $sql);
+        $this->assertTextHolds($sql, 'state', max(array_map('strlen', EbicsInbox::STATES)));
+        $this->assertTextHolds($sql, 'reason', max(array_map('strlen', EbicsInbox::reasons())));
+        $this->assertMatchesRegularExpression('/ADD UNIQUE INDEX \w+\s*\(\s*entity\s*,\s*sha256\s*\)/', $this->keysOf(EbicsInbox::PACKAGE_TABLE));
+    }
+
+    /** D6-3 (§21.1): pozycje kontenera z dowodem pliku (N:M), bez nazwy pliku z kontenera i bez rachunku. */
+    public function test_d63_14_entry_table_links_files_to_their_container(): void
+    {
+        $sql = $this->sqlOf(EbicsInbox::ENTRY_TABLE);
+        foreach (['rowid', 'fk_package', 'entry_index', 'sha256', 'filesize', 'statement_count', 'outcome', 'manual_import', 'fk_evidence'] as $column) {
+            $this->assertColumn($sql, $column);
+        }
+        $this->assertTextHolds($sql, 'outcome', max(array_map('strlen', EbicsInbox::reasons())));
+        $keys = $this->keysOf(EbicsInbox::ENTRY_TABLE);
+        $this->assertMatchesRegularExpression('/ADD UNIQUE INDEX \w+\s*\(\s*fk_package\s*,\s*entry_index\s*\)/', $keys);
+        $this->assertMatchesRegularExpression('/ADD INDEX \w+\s*\(\s*fk_evidence\s*\)/', $keys);
+        $this->assertMatchesRegularExpression('/ADD INDEX \w+\s*\(\s*sha256\s*\)/', $keys);
+        $this->assertContains(PackageCheck::OUTCOME_OK, EbicsInbox::reasons());
+    }
+
+    /** UZG-63, §8.6: bez numeru rachunku, nazw plików od banku, identyfikatorów EBICS, ścieżek i rachunku w pozycji. */
+    public function test_d63_14_package_tables_have_no_column_for_bank_given_data(): void
+    {
+        foreach (EbicsInbox::TABLES as $table) {
+            $sql = $this->sqlOf($table);
+            $this->assertDoesNotMatchRegularExpression(self::FORBIDDEN_COLUMNS, $sql, $table);
+            $this->assertDoesNotMatchRegularExpression('/^\s*(\w*name\w*|\w*path\w*|\w*host\w*|\w*partner\w*|transaction\w*|fk_account|message\w*)\s/mi', $sql, $table);
+        }
+    }
+
+    /** D63-14 (§11): uprawnienie `ebics_fetch` = numer modułu + 2, domyślnie nienadane, nazwa literalnie. */
+    public function test_d63_14_descriptor_defines_the_fetch_right(): void
+    {
+        $descriptor = (string) file_get_contents(__DIR__ . '/../../core/modules/modBankImport.class.php');
+        $this->assertSame(2, EbicsInbox::RIGHT_OFFSET);
+        $this->assertMatchesRegularExpression(
+            '/rights\[\$r\]\[0\] = \$this->numero \+ ' . EbicsInbox::RIGHT_OFFSET . ';\s*\n.*\n\s*\$this->rights\[\$r\]\[3\] = 0;\s*\n\s*\$this->rights\[\$r\]\[4\] = \'' . EbicsInbox::RIGHT . '\';/',
+            $descriptor
+        );
+        $this->assertStringNotContainsString('EbicsInbox', preg_replace('/\/\/.*$/m', '', $descriptor));
+        $this->assertNotSame(ReconcileScreen::RIGHT_OFFSET, EbicsInbox::RIGHT_OFFSET);
+    }
+
     public function test_harness_lists_the_register_tables_among_the_module_tables(): void
     {
-        foreach (array_merge([EvidenceRegistry::EVIDENCE_TABLE, EvidenceRegistry::SOURCE_TABLE, EvidenceRegistry::HEADER_TABLE], DecisionRegister::TABLES) as $table) {
+        foreach (array_merge([EvidenceRegistry::EVIDENCE_TABLE, EvidenceRegistry::SOURCE_TABLE, EvidenceRegistry::HEADER_TABLE], DecisionRegister::TABLES, EbicsInbox::TABLES) as $table) {
             $this->assertContains($table, \BankImport\Tests\Support\Integration\HarnessFixtures::MODULE_TABLES);
         }
     }

@@ -4,7 +4,10 @@ namespace BankImport\Tests\Integration;
 
 use BankImport\AccountModeStore;
 use BankImport\DecisionRegister;
+use BankImport\EbicsInbox;
 use BankImport\EvidenceRegistry;
+use BankImport\Reconcile\PackageCheck;
+use BankImport\Tests\Support\Integration\EbicsSpool;
 use BankImport\ReconcileScreen;
 use BankImport\Reconcile\AccountModePolicy;
 use BankImport\Tests\Support\CamtFixtureBuilder;
@@ -50,11 +53,16 @@ final class UpgradeTest extends TestCase
         }
         $this->assertSame([], $seeded->diff(FinancialSnapshot::capture($db)), 'before reactivation');
 
-        // 2E: the reconcile right and menu come with the activation of the new descriptor.
-        $this->assertSame([0, 0], self::rightAndMenu(), 'no reconcile right or menu before reactivation');
+        // 2E, D6-3: the reconcile and EBICS rights (and the screen's menu) come with the activation of the
+        // new descriptor; before it only the older tree's rights exist.
+        $hadScreen = in_array(ReconcileScreen::RIGHT, $state['rights'], true);
+        $this->assertSame($hadScreen ? [1, 1] : [0, 0], self::rightAndMenu(), 'reconcile right and menu before reactivation: as the older tree');
+        $this->assertSame($state['rights'], self::rights(), 'rights before reactivation: as the older tree');
+        $this->assertNotContains(EbicsInbox::RIGHT, $state['rights']);
 
         $this->assertSame([], HarnessFixtures::reactivateModule());
         $this->assertSame([1, 1], self::rightAndMenu(), '2E: right and menu after reactivation');
+        $this->assertSame(['import', ReconcileScreen::RIGHT, EbicsInbox::RIGHT], self::rights(), 'D6-3: EBICS right after reactivation');
 
         // Nothing that existed changes; every module table exists, the new ones empty.
         $this->assertSame([], $seeded->diff(FinancialSnapshot::capture($db)), 'after reactivation');
@@ -124,6 +132,28 @@ final class UpgradeTest extends TestCase
         $page = ReconcilePage::view(HttpSession::loginAsHarnessAdmin(), $account);
         $this->assertStringContainsString(ReconcilePage::text('BANKIMPORT_Reconcile_Pairs'), $page, '2E screen after the update');
         $this->assertSame([], $beforeLoad->diff(FinancialSnapshot::capture($db)), 'after 2E screen');
+
+        // D6-3 after the update: a package handed over by the receiver is processed and registered once.
+        $spool = new EbicsSpool();
+        $file = str_replace(['MSG-UPGRADE-2C', 'STMT-UPGRADE', 'UPG-1'], ['MSG-UPGRADE-D63', 'STMT-UPGRADE-D63', 'UPG-D63'], $content);
+        $sha = $spool->put(['upgrade.xml' => $file]);
+        $spool->with([$account], function () use ($db, $user, &$processed): void {
+            $processed = (new EbicsInbox($db))->processNew($user);
+        });
+        $this->assertSame([['sha256' => $sha, 'state' => PackageCheck::STATE_COMPLETE, 'reason' => null]], $processed['processed'], 'D6-3 after the update');
+        $this->assertSame([], $beforeLoad->diff(FinancialSnapshot::capture($db)), 'after D6-3 processing');
+    }
+
+    /** @return list<string> rights of the module in Dolibarr, in the order of their ids */
+    private static function rights(): array
+    {
+        global $db;
+        $resql = $db->query('SELECT perms FROM ' . MAIN_DB_PREFIX . "rights_def WHERE module = 'bankimport' ORDER BY id");
+        $rights = [];
+        while ($resql && ($row = $db->fetch_object($resql))) {
+            $rights[] = (string) $row->perms;
+        }
+        return $rights;
     }
 
     /** @return array{0: int, 1: int} rows of the reconcile right and of its menu entry */
