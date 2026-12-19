@@ -97,6 +97,28 @@ final class HarnessFixtures
         return array_merge($errors, $on['errors'] ?? []);
     }
 
+    /**
+     * A user who may log in but is not an administrator. The password is test-only, generated per
+     * call; the harness database is disposable.
+     *
+     * @param \DoliDB $db
+     * @return array{int, string, string} id, login, password
+     */
+    public static function createNonAdminUser($db, \User $creator): array
+    {
+        $login = 'u' . bin2hex(random_bytes(5));
+        $password = bin2hex(random_bytes(12));
+        $nonAdmin = new \User($db);
+        $nonAdmin->login = $login;
+        $nonAdmin->lastname = $login;
+        $nonAdmin->admin = 0;
+        $id = $nonAdmin->create($creator);
+        if ($id <= 0 || $nonAdmin->setPassword($creator, $password) === -1) {
+            throw new \RuntimeException('Fixture user not created: ' . $nonAdmin->error);
+        }
+        return [(int) $id, $login, $password];
+    }
+
     public static function fixturePath(string $relative): string
     {
         return dirname(__DIR__, 2) . '/fixtures/' . $relative;

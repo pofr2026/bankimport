@@ -29,17 +29,22 @@ final class HttpSession
 
     public static function loginAsHarnessAdmin(): self
     {
+        return self::loginAs((string) getenv('BI_HARNESS_ADMIN_LOGIN'), (string) getenv('BI_HARNESS_ADMIN_PASSWORD'));
+    }
+
+    public static function loginAs(string $login, string $password): self
+    {
         $session = new self();
         $loginPage = $session->get('/index.php');
         $session->post('/index.php', [
             'token'         => self::token($loginPage),
             'actionlogin'   => 'login',
             'loginfunction' => 'loginfunction',
-            'username'      => (string) getenv('BI_HARNESS_ADMIN_LOGIN'),
-            'password'      => (string) getenv('BI_HARNESS_ADMIN_PASSWORD'),
+            'username'      => $login,
+            'password'      => $password,
         ]);
         if (strpos($session->get('/index.php'), 'name="actionlogin"') !== false) {
-            throw new \RuntimeException('Harness login failed');
+            throw new \RuntimeException('Harness login failed for ' . $login);
         }
         return $session;
     }
@@ -59,6 +64,15 @@ final class HttpSession
     public static function token(string $html): string
     {
         return self::hiddenField($html, 'token');
+    }
+
+    /** The token Dolibarr announces in the page head for the next request (pages without a form). */
+    public static function metaToken(string $html): string
+    {
+        if (preg_match('/<meta name="anti-csrf-newtoken" content="([^"]*)"/', $html, $m) !== 1) {
+            throw new \RuntimeException('Page announces no CSRF token');
+        }
+        return html_entity_decode($m[1]);
     }
 
     public static function hiddenField(string $html, string $name): string

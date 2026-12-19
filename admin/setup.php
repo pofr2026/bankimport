@@ -16,6 +16,12 @@
  */
 
 
+// Every action on this page (settings, account modes) needs a valid CSRF token, whatever the
+// instance's MAIN_SECURITY_CSRF_WITH_TOKEN level: an account mode decides who may write bank lines.
+if (!defined('CSRFCHECK_WITH_TOKEN')) {
+	define('CSRFCHECK_WITH_TOKEN', '1');
+}
+
 // Load Dolibarr environment
 $res = 0;
 // Try main.inc.php into web root known defined into CONTEXT_DOCUMENT_ROOT (not always defined)
@@ -52,6 +58,9 @@ if (!$res) {
 }
 require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
 require_once __DIR__ . '/../core/class/BankImport.class.php';
+require_once __DIR__ . '/../core/class/AccountModeStore.php';
+
+use BankImport\AccountModeStore;
 
 // Security check
 if (!$user->admin) {
@@ -71,6 +80,26 @@ $token = GETPOST('token', 'alpha');
 if ($action == 'update' && $token) {
     dolibarr_set_const($db, 'BANKIMPORT_SPLIT_FEES', GETPOSTINT('BANKIMPORT_SPLIT_FEES'), 'chaine', 0, '', $conf->entity);
     setEventMessages($langs->trans("SetupSaved"), null, 'mesgs');
+}
+
+// Mode of one bank account (docs/specs/tryb-uzgadniaj.md §4.1). The store applies the rules
+// (AccountModePolicy::changeRefusal) and the entity filter; this page only relays the answer.
+$modeStore = new AccountModeStore($db);
+if ($action == 'setmode' && $token) {
+    $modeAccountId = GETPOSTINT('accountid');
+    $newMode = GETPOST('mode', 'aZ09');
+    $refusal = $modeStore->change($modeAccountId, $newMode, $user);
+    if ($refusal !== null) {
+        setEventMessages($langs->trans("BANKIMPORT_ModeRefused_".$refusal), null, 'errors');
+    }
+}
+$modeAccounts = $modeStore->accounts();
+if ($action == 'setmode' && $token && $refusal === null) {
+    foreach ((array) $modeAccounts as $modeAccount) {
+        if ($modeAccount['id'] === $modeAccountId) {
+            setEventMessages($langs->trans("BANKIMPORT_Setup_ModeChanged", $modeAccount['ref'], $langs->transnoentitiesnoconv("BANKIMPORT_Mode_".$modeAccount['mode'])), null, 'mesgs');
+        }
+    }
 }
 
 llxHeader('', $langs->trans("BANKIMPORT_Setup"));
@@ -161,6 +190,51 @@ print '</tr>';
 
 print '</table>';
 print '</form>';
+
+// Account modes: one small form per account, offering only the changes the rules allow.
+print '<br>';
+print load_fiche_titre($langs->trans("BANKIMPORT_Setup_AccountModes"), '', '');
+print '<div class="opacitymedium">'.$langs->trans("BANKIMPORT_Setup_AccountModes_Help").'</div><br>';
+if ($modeAccounts === null) {
+    print '<div class="error">'.$langs->trans("BANKIMPORT_ModeRefused_".AccountModeStore::UNREADABLE).'</div>';
+} else {
+    $unsetCount = count(array_filter($modeAccounts, function ($a) {
+        return $a['mode'] === \BankImport\Reconcile\AccountModePolicy::MODE_UNSET;
+    }));
+    if ($unsetCount > 0) {
+        print '<div class="warning">'.$langs->trans("BANKIMPORT_Setup_AccountModes_Unset", $unsetCount).'</div>';
+    }
+    print '<table class="noborder centpercent">';
+    print '<tr class="liste_titre">';
+    print '<td>'.$langs->trans("BANKIMPORT_Setup_Account").'</td>';
+    print '<td>'.$langs->trans("BANKIMPORT_Setup_CurrentMode").'</td>';
+    print '<td>'.$langs->trans("BANKIMPORT_Setup_NewMode").'</td>';
+    print '</tr>';
+    foreach ($modeAccounts as $modeAccount) {
+        print '<tr class="oddeven">';
+        print '<td>'.dol_escape_htmltag($modeAccount['ref'].' - '.$modeAccount['label']).'</td>';
+        print '<td>'.$langs->trans("BANKIMPORT_Mode_".$modeAccount['mode']).'</td>';
+        print '<td>';
+        if (empty($modeAccount['targets'])) {
+            print '<span class="opacitymedium">'.$langs->trans("BANKIMPORT_Setup_NoChangePossible").'</span>';
+        } else {
+            print '<form method="post" action="'.$_SERVER["PHP_SELF"].'">';
+            print '<input type="hidden" name="token" value="'.newToken().'">';
+            print '<input type="hidden" name="action" value="setmode">';
+            print '<input type="hidden" name="accountid" value="'.((int) $modeAccount['id']).'">';
+            print '<select name="mode">';
+            foreach ($modeAccount['targets'] as $target) {
+                print '<option value="'.dol_escape_htmltag($target).'">'.$langs->trans("BANKIMPORT_Mode_".$target).'</option>';
+            }
+            print '</select> ';
+            print '<input type="submit" class="button smallpaddingimp" value="'.$langs->trans("BANKIMPORT_Setup_ChangeMode").'">';
+            print '</form>';
+        }
+        print '</td>';
+        print '</tr>';
+    }
+    print '</table>';
+}
 
 // Help section
 print '<br>';
