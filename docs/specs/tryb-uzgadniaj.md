@@ -329,7 +329,7 @@ Zachowanie modułu:
 
 ## 11. Rejestr dowodów i decyzji: PROPOZYCJA schematu
 
-**To jest propozycja do decyzji właściciela (P6). Tej nocy schemat się nie zmienia.** (Stan 2026-12-19: po W-1 tabele `llx_bankimport_account_mode` i `llx_bankimport_mode_log` zbudowane w przyroście 2A, §27; dowody, źródła i nagłówki wyciągów w 2C według W-4 i W-5, §29: `llx_bankimport_evidence` bez `fk_account`, `msg_id` i `storage_path`, nowe `llx_bankimport_stmt_source` i `llx_bankimport_stmt_header` zamiast rozszerzenia `llx_bankimport_statement`, bez tabel wpisów i szczegółów; decyzje według §25.4.) Każda tabela wymaga osobnego przyrostu `deep` z instalacją na jednorazowym Dolibarrze.
+**To jest propozycja do decyzji właściciela (P6). Tej nocy schemat się nie zmienia.** (Stan 2026-12-19: po W-1 tabele `llx_bankimport_account_mode` i `llx_bankimport_mode_log` zbudowane w przyroście 2A, §27; dowody, źródła i nagłówki wyciągów w 2C według W-4 i W-5, §29: `llx_bankimport_evidence` bez `fk_account`, `msg_id` i `storage_path`, nowe `llx_bankimport_stmt_source` i `llx_bankimport_stmt_header` zamiast rozszerzenia `llx_bankimport_statement`, bez tabel wpisów i szczegółów; decyzje w 2D według W-5 B, §30: `llx_bankimport_decision`, `llx_bankimport_decision_bank` zamiast `fk_entry`/`fk_entry_detail`, `llx_bankimport_decision_line`.) Każda tabela wymaga osobnego przyrostu `deep` z instalacją na jednorazowym Dolibarrze.
 
 Stan przed 2C: `llx_bankimport_statement` (salda OPBD i CLBD na wyciąg, klucz unikalny rachunek + waluta + `electronic_seq_nb`; `sql/llx_bankimport_statement.sql`) i `llx_bankimport_line_ref` (klucze dopasowania 1:1 z linią, `sql/llx_bankimport_line_ref.sql`). Tryb `import` nadal nie archiwizuje oryginału (plik tymczasowy w `DOL_DATA_ROOT/bankimport/temp`, `import.php:83`); archiwum trybu `reconcile` jest od 2C (§29).
 
@@ -1857,7 +1857,7 @@ Dowód Red poprawek (przed kodem): `vendor/bin/phpunit --filter 'StatementRegist
 
 ## 30. Przyrost 2D: rejestr decyzji (2026-12-19, tryb max, `deep`)
 
-**Status: w toku** (sesja zadaniowa linii BankImport, polecenie sesji głównej; W-0, W-1, W-5 przyjęte przez właściciela 2026-12-19, §25.7). Zakres: kryteria 2D-1…2D-6 z §25.4, UZG-61, UZG-62, decyzje z §7.6, unieważnienie wyzwalaczem i przy nieaktualnej migawce, przeliczenie decyzji po zmianie przepisu tożsamości (N-1), aktualizacja z `v0.0.18` i `78ab994`. Bez punktu wejścia HTTP (ekran i uprawnienie `reconcile` to 2E, W-6), bez 2E i D6-3, bez podbicia wersji, bez nowych zależności. Gałąź `claude/d3cz2-2d`.
+**Status: zrobiony 2026-12-19, obie bramki** (sesja zadaniowa linii BankImport, polecenie sesji głównej; W-0, W-1, W-5 przyjęte przez właściciela 2026-12-19, §25.7). Zakres: kryteria 2D-1…2D-6 z §25.4, UZG-61, UZG-62, decyzje z §7.6, unieważnienie wyzwalaczem i przy nieaktualnej migawce, przeliczenie decyzji po zmianie przepisu tożsamości (N-1), aktualizacja z `v0.0.18` i `78ab994`. Bez punktu wejścia HTTP (ekran i uprawnienie `reconcile` to 2E, W-6), bez 2E i D6-3, bez podbicia wersji, bez nowych zależności. Gałąź `claude/d3cz2-2d`.
 
 ### 30.1 Model
 
@@ -1893,3 +1893,82 @@ Właściciel kazał trudne pytania zlecać Fable. Projekt §30.1–§30.3 (przed
 | F-8 | średnia | instrukcje wyzwalacza w punkcie zapisu (`SAVEPOINT`), jedno `INSERT … SELECT` | zrobione; PostgreSQL nie jest w harnessie, więc 2D-2 sprawdzone tylko na MariaDB; istniejące `DELETE` z `line_ref` w tym samym wyzwalaczu ma tę samą ekspozycję na PostgreSQL (bez zmian, poza zakresem) |
 | F-9 | niska | ponowne użycie identyfikatora linii po restarcie starszego MySQL przy nieudanym wyzwalaczu „ożywia” decyzję | zostawione (D2D-j) |
 | F-10 | niska | linie doczytane po identyfikatorze po końcu okna trafiają do list w drodze albo braków, gdy ich decyzja jest nieaktualna albo jest odrzuceniem | zostawione (D2D-k); mostek bez wpływu |
+
+### 30.5 Krok 1: czysta logika, schemat, klej (J)
+
+- `Reconcile\DecisionHistory`: wiersze pierwotne i kończące, stan na chwilę (`effective()`), kto może być zakończony (`endRefusal()`), historia w złym kształcie = wyjątek, nie zgadywanie.
+- `Reconcile\RecordedDecision`: decyzja z rejestru (strona banku: tożsamość, przepis, współrzędne, migawka ze skrótem treści szczegółu; linie z migawką).
+- `Reconcile\BankPositions`: pozycje przeliczenia ze współrzędnymi (ta sama reguła co w silniku: `ReconcileEngine::entryExclusion()`), `translate()` decyzji na przypisania silnika (§30.2).
+- `PriorAssignment::$resolved`; silnik: decyzja nierozstrzygnięta = `stale_assignment` bez zastosowania; przyczyna po stronie Dolibarra w `attribute` = `ledger_line` (`ReconcileEngine::STALE_LEDGER_LINE`; zmiana oczekiwania jednego istniejącego testu UZG-37 z `null` na `ledger_line`).
+- `ReconcileService::run(…, decisions)`: klucze plików z wejścia (w kleju identyfikatory dowodów), `BankPositions`, przełożenie wszystkich decyzji (`assignments`), decyzje nieumieszczone (`unplaced`), do silnika tylko dotyczące przeliczenia, linie decyzji spoza okna przez `LedgerSource::linesById()`.
+- SQL: `llx_bankimport_decision`, `llx_bankimport_decision_bank`, `llx_bankimport_decision_line` z kluczami; bez kluczy obcych i bez klucza unikalnego na `fk_decision_revoked` (`RegisterSchemaTest`).
+- Klej: `DecisionRegister` (`record()`, `revoke()`, `result()`, `history()`, `effective()`, `invalidateLine()`), `EvidenceRegistry::contents()` (pliki zakresu z archiwum), `DolibarrLedger::run()` i `linesById()` (zawsze z `fk_account`), wspólna cecha `RegisterSql` (zapytania, blokada wiersza rachunku, chwila, log błędu) dla obu rejestrów; wyzwalacz woła `invalidateLine()` w `try/catch (\Throwable)`.
+- Dowód Red (przed kodem): `vendor/bin/phpunit --filter 'DecisionHistoryTest|BankPositionsTest|ReconcileServiceDecisionsTest|test_2d3'` Tests: 36, Errors: 22, Failures: 14 (`Class … BankPositions not found` ×9, `RecordedDecision` ×15, `DecisionHistory` ×10, silnik bez `resolved` ×1); po klasach czystych przed zmianą usługi 2 porażki (`proposed` zamiast `confirmed`, brak `stale_assignment`); schemat: `--filter RegisterSchemaTest` Tests: 10, Errors: 5 (`Class "BankImport\DecisionRegister" not found`); inwentarz zapisu: `test_every_modifying_query_is_inventoried` z 4 nowymi zapisami przed dopisaniem.
+
+### 30.6 Krok 2: harness (I)
+
+- `tests/Integration/DecisionRegisterTest.php` (12 testów) i `tests/harness/decision-race.php` (jedna strona wyścigu: czeka na plik startu, zapisuje decyzję, wynik plikiem zapisanym obok i przemianowanym). `UpgradeTest` dostaje krok 2D (decyzja `explained` po aktualizacji, odczyt, cofnięcie, migawka finansowa bez zmian); `HarnessFixtures::MODULE_TABLES` wypisuje trzy nowe tabele.
+- Uczciwie: klej powstał przed testami integracyjnymi (jak w 2C). Red: na harnessie bez nowych tabel (moduł nieaktywowany ponownie) Tests: 12, Errors: 1, Failures: 10. Mutacje po zazielenieniu, każda wyłapana i cofnięta: M1 bez `FOR UPDATE` (test blokady i wyścig dwóch procesów), M2 wyzwalacz bez unieważnienia (2D-2), M3 walidator widzi unieważnione (zmieniona linia), M4 utrwalanie każdej nieaktualności (2D-3), M5 `linesById()` bez `fk_account` (2D-4, obca linia), M6 bez odmowy starego przepisu (2D-3), M7 bez kontroli pozycji wykluczonej, M8 bez kontroli linii podanej dwa razy (pierwsza wersja przypadku `[l60, l60]` mutację przepuszczała, bo i tak łamała liczność; wzmocniona do `[l60, l60, l40]`).
+
+### 30.7 Kryteria i dowody
+
+| Id | Dowód | Wynik |
+| --- | --- | --- |
+| 2D-1, UZG-61 | `DecisionHistoryTest` (J: stan na chwilę, kolejność wierszy bez znaczenia, kto może być zakończony, podwójne zakończenie); `test_2d1_*` (I: wiersz decyzji niezmieniony po cofnięciu, cofnięcie nowym wierszem, strona banku zostaje, stan na trzy chwile); `WritePathChokePointTest::test_2d_decision_register_only_appends_to_its_own_tables` (K: tylko `INSERT`, tylko własne tabele) | zielone |
+| 2D-2, UZG-62 | `test_2d2_deleting_a_line_invalidates_its_decision` (usunięcie przez `AccountLine::delete()`: `invalidate` / `line_deleted`; linia bez decyzji niczego nie zmienia); `test_2d2_deletion_succeeds_even_when_the_register_fails` (ukryta tabela decyzji: linia i tak usunięta, transakcja rdzenia zamknięta, potem `stale_assignment` z `ledger_line` i unieważnienie przy następnym zapisie) — tylko MariaDB (F-8) | zielone |
+| §7.4 nieaktualna migawka | `test_changed_line_makes_the_decision_stale_and_the_next_write_ends_it` (odczyt nic nie zapisuje; nowa decyzja bierze linię nieaktualnej) | zielone |
+| 2D-3, N-1 | `BankPositionsTest` (J: współrzędne, nakładające się eksporty, inny przepis po współrzędnych, niezgodna migawka i skrót treści szczegółu, dwie pozycje w jednej tożsamości, poza zakresem), `ReconcileServiceDecisionsTest::test_2d3_*`, `ReconcileEngineAssignmentTest::test_2d3_*`; `test_2d3_decisions_of_another_recipe_*` (I: decyzja zapisana „pod poprzednim przepisem” obowiązuje dla tej samej pozycji, niezgodna = `stale_assignment`, wiążąca decyzja odmówiona do cofnięcia nierozstrzygniętej). Przepis n+1 symulowany wierszami przepisanymi na inną wersję i tożsamość: stała `RECIPE` jest jedna, a dla rejestru to ta sama sytuacja | zielone |
+| 2D-4 | `test_2d4_*` (nieaktualna i nieproponowana propozycja, kwota, znak, suma grupy, pozycja spoza zakresu, wykluczona, obca linia, liczność, linia dwa razy, notatka; odmowa nic nie zapisuje; poprawne `accept`, `manual_group`, `explained`) | zielone |
+| 2D-5, R9 | `test_2d5_a_second_decision_*` (ta sama linia, ta sama pozycja), `test_2d5_a_write_waits_for_the_account_lock` (druga sesja trzyma wiersz rachunku: zapis odmawia po czasie oczekiwania, nic nie zapisane), `test_2d5_two_processes_at_once_leave_one_decision` (4 rundy dwóch procesów: jedna decyzja, druga `competing_assignment`; bez blokady upada) | zielone |
+| 2D-6 | `test_2d6_*` (`FinancialSnapshot` i inne tabele modułu bez zmian, brak IBAN w tabelach decyzji), `test_refusals_*` (inny zakres, pusty zakres, inny podmiot, otwarta transakcja, tryb `unset`); R2-B3 (a): `test_r2b3_*`. **Uprawnienie i token: 2E** (D2D-i) | zielone |
+| aktualizacja | `upgrade.sh v0.0.18` i `upgrade.sh 78ab994`: nowe tabele po wyłączeniu i włączeniu modułu, puste, istniejące bez zmian, decyzja po aktualizacji | zielone |
+
+### 30.8 Decyzje sesji [do potwierdzenia]
+
+- **D2D-a** Trzy tabele: decyzja, strona banku (osobna tabela, bo `manual_group` łączy kilka pozycji z jedną linią), linie. Odrzucona alternatywa: §11 (`fk_entry` w decyzji; wymaga tabel wpisów, W-5).
+- **D2D-b** Koniec decyzji to nowy wiersz `revoke` (człowiek) albo `invalidate` z powodem (moduł); cofnięcia się nie cofa (nowa decyzja zamiast tego). Odrzucona alternatywa: kolumna „obowiązuje” zmieniana w miejscu.
+- **D2D-c** Unieważnienie przy nieaktualnej migawce zapisuje tylko udany `record()` i tylko dla przyczyny po stronie Dolibarra (F-3); odczyt nigdy nie pisze; odmowa wycofuje także unieważnienia. Odrzucone: zapis przy odczycie; utrwalanie każdej `stale_assignment`.
+- **D2D-d** Tożsamość decyzji innego przepisu: współrzędne w zakresie z migawką; poza zakresem zostaje stara tożsamość („gdzie indziej”); decyzje wiążące odmawiane, dopóki taka decyzja nie da się umieścić (F-4). Odrzucona alternatywa: osobna operacja przepisania tożsamości (dopisanie nowych decyzji) — do rozważenia w N-B, gdy przepis naprawdę się zmieni.
+- **D2D-e** `accept` tylko dla pary proponowanej; `reject` dla pary proponowanej albo dwóch stron jednej grupy niejednoznacznej (odrzucenie kandydatki rozstrzyga niejednoznaczność). Odrzucona alternatywa: `reject` dowolnej pary (zbędne zapisy) albo tylko proponowanej (nie da się rozwiązać grupy bez `manual_pair`).
+- **D2D-f** Zakres przeliczenia wybiera wywołujący (lista dowodów rachunku; ekran 2E). Odrzucona alternatywa: zawsze całe archiwum rachunku (okres całej historii, koszt rośnie bez końca).
+- **D2D-g** Do silnika tylko decyzje dotyczące przeliczenia, ich linie spoza okna doczytywane; walidator R9 widzi wszystkie (F-1).
+- **D2D-h** Wyzwalacz bez blokady rachunku, w punkcie zapisu, jednym `INSERT … SELECT`, w `try/catch`; `fk_user` = kto usunął linię. Siatką bezpieczeństwa jest wykrycie braku linii przy przeliczeniu.
+- **D2D-i** Bez punktu wejścia HTTP i bez sprawdzania uprawnień w rejestrze (jak D2A-d); część „uprawnienie i token” kryterium 2D-6 przechodzi do 2E razem z uprawnieniem `reconcile` (W-6). R2-B3 (b)–(d) wymagają silnych identyfikatorów linii (E13), więc w 2D tylko (a); pełne R2-B3 w 2G.
+- **D2D-j** (F-9) Ponowne użycie identyfikatora linii przy nieudanym wyzwalaczu może „ożywić” decyzję; zostawione (migawka bez `datec`).
+- **D2D-k** (F-10) Linie decyzji doczytane spoza okna mogą trafić do list w drodze albo braków; zostawione, mostek bez wpływu.
+- **D2D-l** Notatka do 255 znaków (dłuższa odmawiana, nie obcinana), obowiązkowa dla `explained`; to tekst człowieka — moduł sam nie zapisuje w niej numeru rachunku, ekran 2E może o tym przypominać.
+- **D2D-m** Wiersze decyzji w podmiocie bieżącym (jak D2C-j).
+- **D2D-n** Pozycja wykluczona przez silnik (wpis niezaksięgowany, w innej walucie, zerowy) nie może być stroną żadnej decyzji (`excluded_bank_item`, G2D-1).
+- Bez punktu w `ChangeLog.md`: rejestr nie ma jeszcze punktu wejścia (2E); po aktualizacji jedyną zmianą są trzy puste tabele.
+
+### 30.9 Bramki
+
+Bramka 1 (sesja; od repozytorium na zewnątrz): brak zapisu do tabel rdzenia (inwentarz, migawki), brak podwójnych linii nie dotyczy, parser bez zmian, rachunek, waluta i podmiot przez `DolibarrLedger::open()`, `AccountMatch` i `linesById()` z `fk_account`, brak HTTP (uprawnienia i CSRF w 2E), SQL z rzutowanymi liczbami i `escape()`, brak IBAN w tabelach i logach (logowany jest błąd bazy i identyfikator linii). Poprawione w bramce 1: jedno miejsce otwarcia rachunku (`open()`), stała punktu zapisu wyzwalacza, wspólna cecha `RegisterSql` zamiast kopii pomocników SQL.
+
+Bramka 2 (jeden recenzent Opus, tylko odczyt, `git diff 78ab994` z drzewem roboczym): 0 wysokich, 3 średnie.
+
+| Nr | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2D-1 | średnia | `BankPositions` powielał regułę pozycji silnika i z nią się rozjeżdżał (szczegóły wpisu wykluczonego) | poprawione z testem: `ReconcileEngine::entryExclusion()` wspólne; `record()` odmawia pozycji wykluczonej (`excluded_bank_item`, D2D-n); mutacje wyłapane |
+| G2D-2 | średnia | wyjątek z rejestru w wyzwalaczu przerwałby usunięcie linii | poprawione: `try/catch (\Throwable)` z logiem |
+| G2D-3 | średnia | wyzwalacz ładował cały stos klas uzgadniania przy każdym usunięciu linii | poprawione: `DecisionRegister` na górze ładuje tylko `DecisionHistory` i `RegisterSql`, resztę `open()` |
+| G2D-4 | niska | `history()` powielał odczyt historii | poprawione: jeden czytnik |
+| G2D-5 | niska | `record()` i `result()` powielały przebieg zakresu | poprawione: `runScope()` |
+| G2D-6 | niska | `LEVEL_*` powielone; `REASON_STALE` wpisane | `LEVEL_*` aliasy silnika; `REASON_STALE` zostaje wpisane (wyzwalacz nie ładuje silnika), równość pilnowana testem |
+| G2D-7 | niska | `TYPES` wypisane ręcznie | poprawione: `[...PRIMARY_TYPES, ...ENDING_TYPES]` |
+| G2D-8 | niska | chwila SQL wpisana w wyzwalaczu | poprawione: `RegisterSql::sqlNow()`; kopie w `AccountModeStore` i `BankImport` poza zakresem |
+| G2D-9 | niska | `outdatedOutsideScope()` przekładał decyzje drugi raz | poprawione: `ReconcileOutcome::$unplaced` |
+| G2D-10 | niska | linia podana dwa razy omijała kontrolę liczności | poprawione z testem i mutacją |
+| G2D-11 | niska | `array_merge` w pętli | poprawione |
+| G2D-12 | niska | liczby bez nazw w teście wyścigu, nieatomowy zapis wyniku, sprzątanie poza `finally` | poprawione |
+| G2D-13 | info | akapit między znacznikami `@property-read` | poprawione |
+| G2D-14 | info | `contents()` otwiera rachunek drugi raz w `record()` | zostawione: dwa odczyty po kluczu na zapis |
+| G2D-15 | info | test „tylko dopisywanie” widzi słowo na początku literału | opisane w teście |
+
+### 30.10 Kontrole
+
+`vendor/bin/phpunit` (PHP 8.3) 666 zielonych, 9 pomijanych (schematy ISO, §26.4); `tests/harness/run-integration.sh` na świeżym harnessie (Dolibarr 24.0.4, MariaDB 11.4, PHP 8.5) 81 zielonych, deprecacje tylko znane (§23.5, §27.8); `tests/harness/upgrade.sh v0.0.18` i `upgrade.sh 78ab994` zielone; `php -l` całego repozytorium (bez `vendor`) na `php:8.0-cli` czysto; `bash -n` skryptów harnessu czysto. Nieuruchomione: PostgreSQL (brak w harnessie; F-8), zestaw `ebics/` (bez zmian; CI), formater i analiza statyczna (brak w `composer.json`), shellcheck. Wersja 0.0.18 bez zmian.
+
+### 30.11 Następny krok
+
+2E (ekran wyniku, uprawnienie `reconcile` W-6, opis pozycji W-7, punkt wejścia decyzji z tokenem i przebudowy D2C-o) w nowej sesji. Do decyzji właściciela: D2D-a…n; pytanie N-B (przepis tożsamości) bez zmian — mechanizm przeliczenia gotowy (2D-3).

@@ -83,8 +83,8 @@ final class ReconcileService
             }
         }
         $continuity = StatementChecks::continuity($ofAccount);
-        $refused = static fn(string $code, ?array $link = null, ?MatchRules $rules = null, ?BankPositions $positions = null, array $assignments = []): ReconcileOutcome
-            => new ReconcileOutcome($code, $files, $checked, $continuity, $link, $rules, null, $positions, $assignments);
+        $refused = static fn(string $code, ?array $link = null, ?MatchRules $rules = null, ?BankPositions $positions = null, array $assignments = [], array $unplaced = []): ReconcileOutcome
+            => new ReconcileOutcome($code, $files, $checked, $continuity, $link, $rules, null, $positions, $assignments, $unplaced);
 
         if ($usable[CanonicalDocument::TYPE_STATEMENT] === []) {
             return $refused(self::REFUSED_NO_USABLE_STATEMENT);
@@ -96,9 +96,15 @@ final class ReconcileService
         foreach ($linked->statements as $position => $statement) {
             $sources[$position]['statement'] = $statement;
         }
-        $positions = BankPositions::of((string) $account->accountId, $sources);
+        $positions = BankPositions::of((string) $account->accountId, $account->currency, $sources);
         $translated = array_map(static fn(RecordedDecision $decision): array => $positions->translate($decision), $decisions);
         $assignments = array_merge([], ...array_column($translated, 'assignments'));
+        $unplaced = [];
+        foreach ($translated as $index => $translation) {
+            if (!$translation['inScope'] || !$translation['assignments'][0]->resolved) {
+                $unplaced[] = $decisions[$index]->decisionId;
+            }
+        }
 
         [$periodFrom, $periodTo] = self::period($linked->statements);
         if ($periodFrom === null) {
@@ -110,7 +116,7 @@ final class ReconcileService
             if ($e->getMessage() !== MatchRules::INVALID_SETTINGS) {
                 throw $e;
             }
-            return $refused(MatchRules::INVALID_SETTINGS, $link, null, $positions, $assignments);
+            return $refused(MatchRules::INVALID_SETTINGS, $link, null, $positions, $assignments, $unplaced);
         }
 
         try {
@@ -121,7 +127,7 @@ final class ReconcileService
             }
             $balance = $ledger->balanceAt($rules->periodTo);
         } catch (\RuntimeException $e) {
-            return $refused(LedgerSource::UNREADABLE, $link, $rules, $positions, $assignments);
+            return $refused(LedgerSource::UNREADABLE, $link, $rules, $positions, $assignments, $unplaced);
         }
 
         try {
@@ -129,9 +135,9 @@ final class ReconcileService
         } catch (\InvalidArgumentException $e) {
             // MatchInput::MIXED_ACCOUNTS: wyciągi zgodne z rachunkiem, ale zapisane różnie
             // (np. wielkość liter IBAN); DUPLICATE_LEDGER_LINE_ID: strona Dolibarra niespójna.
-            return $refused($e->getMessage(), $link, $rules, $positions, $assignments);
+            return $refused($e->getMessage(), $link, $rules, $positions, $assignments, $unplaced);
         }
-        return new ReconcileOutcome(null, $files, $checked, $continuity, $link, $rules, ReconcileEngine::match($input), $positions, $assignments);
+        return new ReconcileOutcome(null, $files, $checked, $continuity, $link, $rules, ReconcileEngine::match($input), $positions, $assignments, $unplaced);
     }
 
     /**
@@ -153,7 +159,7 @@ final class ReconcileService
             if (!$translated[$index]['inScope'] && array_intersect_key(array_flip($lineIds), $loaded) === []) {
                 continue;
             }
-            $relevant = array_merge($relevant, $translated[$index]['assignments']);
+            $relevant[] = $translated[$index]['assignments'];
             foreach ($lineIds as $lineId) {
                 if (!isset($loaded[$lineId])) {
                     $missing[$lineId] = $lineId;
@@ -161,7 +167,7 @@ final class ReconcileService
             }
         }
         sort($missing);
-        return [$relevant, array_values($missing)];
+        return [array_merge([], ...$relevant), array_values($missing)];
     }
 
     /**

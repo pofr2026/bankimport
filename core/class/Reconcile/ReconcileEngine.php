@@ -261,10 +261,19 @@ final class ReconcileEngine
 
     private function exclusionReason(CanonicalEntry $entry): ?string
     {
+        return self::entryExclusion($entry, $this->input->accountCurrency);
+    }
+
+    /**
+     * Powód wykluczenia wpisu z parowania (R7, R3, kwota zerowa) albo null. Jedna reguła dla silnika
+     * i dla BankPositions: szczegóły wpisu wykluczonego nie są pozycjami.
+     */
+    public static function entryExclusion(CanonicalEntry $entry, string $accountCurrency): ?string
+    {
         if (!$entry->isBooked()) {
             return self::REASON_NOT_BOOKED;
         }
-        if ($entry->currency !== $this->input->accountCurrency) {
+        if ($entry->currency !== $accountCurrency) {
             return self::REASON_CURRENCY_MISMATCH;
         }
         return $entry->amountMinor === 0 ? self::REASON_ZERO_AMOUNT : null;

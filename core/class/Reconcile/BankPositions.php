@@ -6,13 +6,15 @@ require_once __DIR__ . '/CanonicalHash.php';
 require_once __DIR__ . '/CanonicalStatement.php';
 require_once __DIR__ . '/EntryIdentity.php';
 require_once __DIR__ . '/PriorAssignment.php';
+require_once __DIR__ . '/ReconcileEngine.php';
 require_once __DIR__ . '/RecordedDecision.php';
 
 /**
  * Pozycje banku jednego przeliczenia z ich współrzędnymi źródła (docs/specs/tryb-uzgadniaj.md
  * §30.2; W-5 B, N-1, 2D-3). Pozycje są te same co w silniku: każdy wpis i każdy szczegół paczki
- * (wpisu z więcej niż jednym szczegółem, §9.2), tożsamości z EntryIdentity dla tego samego klucza
- * rachunku. Ten sam wpis w kilku plikach (nakładające się eksporty) ma jedną tożsamość
+ * (wpisu z więcej niż jednym szczegółem, §9.2, niewykluczonego regułą ReconcileEngine::entryExclusion()),
+ * tożsamości z EntryIdentity dla tego samego klucza rachunku. Szczegół bez kwoty nie jest pozycją,
+ * którą decyzja może związać (silnik wyklucza go jako kwotę zerową), więc go tu nie ma. Ten sam wpis w kilku plikach (nakładające się eksporty) ma jedną tożsamość
  * i współrzędne pierwszego pliku; at() znajduje go pod współrzędnymi każdego z nich.
  *
  * translate() przekłada zapisaną decyzję na przypisania silnika: przy bieżącym przepisie
@@ -35,11 +37,12 @@ final class BankPositions
     }
 
     /**
-     * @param string $accountKey klucz rachunku tożsamości (jak w silniku: identyfikator rachunku Dolibarra)
+     * @param string $accountKey      klucz rachunku tożsamości (jak w silniku: identyfikator rachunku Dolibarra)
+     * @param string $accountCurrency waluta rachunku (wykluczenie wpisu w innej walucie)
      * @param list<array{file: int, statementIndex: int, statement: CanonicalStatement}> $sources wyciągi
      *        biorące udział w przeliczeniu, po dopięciu camt.054, w kolejności plików
      */
-    public static function of(string $accountKey, array $sources): self
+    public static function of(string $accountKey, string $accountCurrency, array $sources): self
     {
         $positions = new self();
         foreach ($sources as $source) {
@@ -47,7 +50,7 @@ final class BankPositions
             foreach (EntryIdentity::forStatement($accountKey, $statement) as $position => $identities) {
                 $entry = $statement->entries[$position];
                 $positions->add($identities['entry'], RecordedDecision::LEVEL_ENTRY, $source, $entry, null, (int) $entry->amountMinor);
-                if (count($entry->details) <= 1) {
+                if (count($entry->details) <= 1 || ReconcileEngine::entryExclusion($entry, $accountCurrency) !== null) {
                     continue;
                 }
                 foreach ($identities['details'] as $detailPosition => $identity) {

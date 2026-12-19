@@ -28,4 +28,6 @@ while (!is_file($start) && microtime(true) < $deadline) {
     usleep(RACE_POLL_MICROSECONDS);
 }
 $result = (new \BankImport\DecisionRegister($db))->record((int) $account, array((int) $evidence), $type, array($identity), array((int) $line), '', $user);
-file_put_contents($out, json_encode($result));
+// Written beside and renamed: the test polls for the file and must never read half of it.
+file_put_contents($out . '.tmp', json_encode($result));
+rename($out . '.tmp', $out);

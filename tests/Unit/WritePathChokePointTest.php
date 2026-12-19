@@ -146,7 +146,8 @@ final class WritePathChokePointTest extends TestCase
 
     /**
      * 2D-1 (UZG-61): rejestr decyzji tylko dopisuje — żadnego UPDATE ani DELETE — i tylko do swoich
-     * trzech tabel; nie woła metod zapisu rdzenia ani writePlan().
+     * trzech tabel; nie woła metod zapisu rdzenia ani writePlan(). Wzorzec widzi słowo na początku
+     * literału SQL (tak są pisane wszystkie zapytania modułu); zapytanie sklejone inaczej by mu umknęło.
      */
     public function test_2d_decision_register_only_appends_to_its_own_tables(): void
     {

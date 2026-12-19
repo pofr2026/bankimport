@@ -21,13 +21,12 @@ final class DecisionHistory
 
     public const PRIMARY_TYPES = PriorAssignment::TYPES;
     public const ENDING_TYPES = [self::TYPE_REVOKE, self::TYPE_INVALIDATE];
-    public const TYPES = [
-        PriorAssignment::TYPE_ACCEPT, PriorAssignment::TYPE_REJECT, PriorAssignment::TYPE_MANUAL_PAIR,
-        PriorAssignment::TYPE_MANUAL_GROUP, PriorAssignment::TYPE_EXPLAINED, self::TYPE_REVOKE, self::TYPE_INVALIDATE,
-    ];
+    public const TYPES = [...self::PRIMARY_TYPES, ...self::ENDING_TYPES];
 
     /** Powody unieważnienia: linia usunięta (wyzwalacz) albo nieaktualna migawka linii (przeliczenie). */
     public const REASON_LINE_DELETED = 'line_deleted';
+    // Równe ReconcileEngine::CONFLICT_STALE_ASSIGNMENT (DecisionHistoryTest pilnuje); wpisane, a nie
+    // wzięte z silnika, bo wyzwalacz usunięcia linii ładuje tę klasę i nie powinien ładować silnika.
     public const REASON_STALE = 'stale_assignment';
     public const REASONS = [self::REASON_LINE_DELETED, self::REASON_STALE];
 

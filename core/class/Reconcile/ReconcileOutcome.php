@@ -14,11 +14,12 @@ require_once __DIR__ . '/PriorAssignment.php';
  * silnika. Odmowa zachowuje wszystko, co policzono przed nią (np. kontrole wyciągów).
  * Bez numerów rachunku (UZG-63).
  *
+ * Pozycje banku ze współrzędnymi, przełożenie każdej podanej decyzji na przypisania silnika i lista
+ * decyzji, których nie da się umieścić w przeliczeniu, są dla kleju rejestru decyzji (§30.2, §30.3);
+ * nie wchodzą do toArray().
+ *
  * @property-read string  $status     STATUS_COMPUTED albo STATUS_REFUSED
  * @property-read ?string $refusal    kod odmowy; null, gdy policzono
- * Pozycje banku ze współrzędnymi i przełożenie każdej podanej decyzji na przypisania silnika są
- * dla kleju rejestru decyzji (§30.2, §30.3); nie wchodzą do toArray().
- *
  * @property-read list<array{file: int, messageType: ?string, errors: list<array<string, int|string>>}> $files
  * @property-read list<array{file: int, messageType: string, statementId: string, blocking: bool, checks: list<array<string, mixed>>}> $statements
  * @property-read list<array<string, mixed>> $continuity rekordy StatementChecks::continuity()
@@ -27,6 +28,8 @@ require_once __DIR__ . '/PriorAssignment.php';
  * @property-read ?MatchResult $match
  * @property-read ?BankPositions $positions pozycje banku przeliczenia; null przy odmowie przed dopięciem
  * @property-read list<PriorAssignment> $assignments przełożenie każdej podanej decyzji (także spoza przeliczenia)
+ * @property-read list<int> $unplaced decyzje, których żadnej pozycji nie ma w przeliczeniu albo których
+ *                pozycji nie da się wskazać jednoznacznie
  */
 final class ReconcileOutcome
 {
@@ -45,6 +48,7 @@ final class ReconcileOutcome
     private ?MatchResult $match;
     private ?BankPositions $positions;
     private array $assignments;
+    private array $unplaced;
 
     public function __construct(
         ?string $refusal,
@@ -55,7 +59,8 @@ final class ReconcileOutcome
         ?MatchRules $rules,
         ?MatchResult $match,
         ?BankPositions $positions = null,
-        array $assignments = []
+        array $assignments = [],
+        array $unplaced = []
     ) {
         $this->status = $refusal === null ? self::STATUS_COMPUTED : self::STATUS_REFUSED;
         $this->refusal = $refusal;
@@ -67,6 +72,7 @@ final class ReconcileOutcome
         $this->match = $match;
         $this->positions = $positions;
         $this->assignments = $assignments;
+        $this->unplaced = $unplaced;
     }
 
     /** Odmowa przed odczytem plików (rachunek, tryb, konfiguracja sprawdzane przez klej). */

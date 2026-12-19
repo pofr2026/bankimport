@@ -11,13 +11,9 @@ use BankImport\Reconcile\ReconcileEngine;
 use BankImport\Reconcile\ReconcileOutcome;
 use BankImport\Reconcile\RecordedDecision;
 
+// Only what the bank-line delete trigger needs (invalidateLine()); the reconcile classes are loaded
+// by open(), which every other operation passes first.
 require_once __DIR__ . '/Reconcile/DecisionHistory.php';
-require_once __DIR__ . '/Reconcile/EntryIdentity.php';
-require_once __DIR__ . '/Reconcile/ManualDecisionValidator.php';
-require_once __DIR__ . '/Reconcile/PriorAssignment.php';
-require_once __DIR__ . '/Reconcile/ReconcileEngine.php';
-require_once __DIR__ . '/Reconcile/RecordedDecision.php';
-require_once __DIR__ . '/EvidenceRegistry.php';
 require_once __DIR__ . '/RegisterSql.php';
 
 /**
@@ -68,6 +64,8 @@ final class DecisionRegister
 
     /** A bank identity of the request is not a position of the scope. */
     public const ERROR_UNKNOWN_BANK_ITEM = 'unknown_bank_item';
+    /** A bank position of the request is excluded by the engine (not booked, other currency, zero amount). */
+    public const ERROR_EXCLUDED_BANK_ITEM = 'excluded_bank_item';
     /** A line id of the request is not a line of the account. */
     public const ERROR_UNKNOWN_LEDGER_LINE = 'unknown_ledger_line';
     /** `accept`: the pair is no longer proposed; `reject`: neither proposed nor in one ambiguous group. */
@@ -108,12 +106,11 @@ final class DecisionRegister
             return self::refused($ledger);
         }
 
-        $contents = (new EvidenceRegistry($this->db))->contents($accountId, $evidenceIds);
-        $decisions = is_string($contents) ? null : $this->effectiveDecisions($accountId, null);
-        if (is_string($contents) || $decisions === null) {
-            return $this->rollback(is_string($contents) ? $contents : AccountModeStore::UNREADABLE);
+        $run = $this->runScope($ledger, $accountId, $evidenceIds);
+        if (is_string($run)) {
+            return $this->rollback($run);
         }
-        $outcome = $ledger->run($contents, $decisions);
+        [$outcome, $decisions] = $run;
         if ($outcome->status !== ReconcileOutcome::STATUS_COMPUTED) {
             return $this->rollback((string) $outcome->refusal);
         }
@@ -137,26 +134,34 @@ final class DecisionRegister
         ));
 
         $binding = in_array($type, PriorAssignment::BINDING_TYPES, true);
-        if ($binding && $this->outdatedOutsideScope($decisions, $outcome, $invalidated)) {
+        if ($binding && self::outdatedOutsideScope($decisions, $outcome->unplaced, $invalidated)) {
             return $this->rollback(self::REFUSED_RECIPE_OUTDATED);
         }
         $account = $ledger->account();
+        $excluded = array_column($outcome->match->excluded, 'bankIdentity');
         $positions = array();
         $errors = array();
         foreach ($bankIdentities as $identity) {
             $position = $outcome->positions->find((string) $identity);
             if ($position === null) {
                 $errors[self::ERROR_UNKNOWN_BANK_ITEM] = self::ERROR_UNKNOWN_BANK_ITEM;
-                continue;
+            } elseif (in_array($position['identity'], $excluded, true)) {
+                $errors[self::ERROR_EXCLUDED_BANK_ITEM] = self::ERROR_EXCLUDED_BANK_ITEM;
+            } else {
+                $positions[] = $position;
             }
-            $positions[] = $position;
+        }
+        $lineIds = array_map('intval', $lineIds);
+        if (count($lineIds) !== count(array_unique($lineIds))) {
+            // The validator sees line objects; a line asked twice would reach it once.
+            $errors[ManualDecisionValidator::ERROR_INVALID_CARDINALITY] = ManualDecisionValidator::ERROR_INVALID_CARDINALITY;
         }
         try {
-            $lines = $ledger->linesById(array_map('intval', $lineIds));
+            $lines = $ledger->linesById($lineIds);
         } catch (\RuntimeException $e) {
             return $this->rollback(AccountModeStore::UNREADABLE);
         }
-        if (count($lines) !== count(array_unique(array_map('intval', $lineIds)))) {
+        if (count($lines) !== count(array_unique($lineIds))) {
             $errors[self::ERROR_UNKNOWN_LEDGER_LINE] = self::ERROR_UNKNOWN_LEDGER_LINE;
         }
         if ($errors === array()) {
@@ -231,51 +236,27 @@ final class DecisionRegister
      */
     public function result(int $accountId, array $evidenceIds): ReconcileOutcome
     {
-        require_once __DIR__ . '/DolibarrLedger.php';
-        $ledger = DolibarrLedger::open($this->db, $accountId);
+        $ledger = $this->open($accountId);
         if (is_string($ledger)) {
             return ReconcileOutcome::refused($ledger);
         }
-        $contents = (new EvidenceRegistry($this->db))->contents($accountId, $evidenceIds);
-        if (is_string($contents)) {
-            return ReconcileOutcome::refused($contents);
-        }
-        $decisions = $this->effectiveDecisions($accountId, null);
-        if ($decisions === null) {
-            return ReconcileOutcome::refused(AccountModeStore::UNREADABLE);
-        }
-        return $ledger->run($contents, $decisions);
+        $run = $this->runScope($ledger, $accountId, $evidenceIds);
+        return is_string($run) ? ReconcileOutcome::refused($run) : $run[0];
     }
 
     /**
      * The account's history (2D-1), oldest first.
      *
      * @return list<array{id: int, type: string, target: ?int, reason: ?string, note: ?string, user: int, date: string}>|string
-     *         rows, or a refusal
+     *         rows (DecisionHistory input plus reason, note and user), or a refusal
      */
     public function history(int $accountId)
     {
-        require_once __DIR__ . '/DolibarrLedger.php';
-        $ledger = DolibarrLedger::open($this->db, $accountId);
+        $ledger = $this->open($accountId);
         if (is_string($ledger)) {
             return $ledger;
         }
-        $rows = $this->select(
-            'SELECT rowid, decision_type, fk_decision_revoked, reason, note, fk_user, date_decision FROM '
-            . MAIN_DB_PREFIX . self::DECISION_TABLE . ' WHERE fk_account = ' . $accountId . ' ORDER BY rowid'
-        );
-        if ($rows === null) {
-            return AccountModeStore::UNREADABLE;
-        }
-        return array_map(static fn($row): array => array(
-            'id'     => (int) $row->rowid,
-            'type'   => (string) $row->decision_type,
-            'target' => $row->fk_decision_revoked === null ? null : (int) $row->fk_decision_revoked,
-            'reason' => $row->reason === null ? null : (string) $row->reason,
-            'note'   => $row->note === null ? null : (string) $row->note,
-            'user'   => (int) $row->fk_user,
-            'date'   => (string) $row->date_decision,
-        ), $rows);
+        return $this->historyRows($accountId) ?? AccountModeStore::UNREADABLE;
     }
 
     /**
@@ -286,8 +267,7 @@ final class DecisionRegister
      */
     public function effective(int $accountId, ?string $asOf = null)
     {
-        require_once __DIR__ . '/DolibarrLedger.php';
-        $ledger = DolibarrLedger::open($this->db, $accountId);
+        $ledger = $this->open($accountId);
         if (is_string($ledger)) {
             return $ledger;
         }
@@ -316,7 +296,7 @@ final class DecisionRegister
         $sql = 'INSERT INTO ' . MAIN_DB_PREFIX . self::DECISION_TABLE
             . ' (entity, fk_account, decision_type, fk_decision_revoked, reason, note, fk_user, date_decision)'
             . " SELECT d.entity, d.fk_account, '" . DecisionHistory::TYPE_INVALIDATE . "', d.rowid, '" . DecisionHistory::REASON_LINE_DELETED . "', NULL, "
-            . (int) $user->id . ", '" . $db->idate(dol_now()) . "'"
+            . (int) $user->id . ', ' . self::sqlNow($db)
             . ' FROM ' . MAIN_DB_PREFIX . self::DECISION_TABLE . ' AS d'
             . ' JOIN ' . MAIN_DB_PREFIX . self::LINE_TABLE . ' AS l ON l.fk_decision = d.rowid'
             . ' WHERE l.fk_bank = ' . $fkBank . ' AND d.decision_type IN (' . $primary . ')'
@@ -347,8 +327,7 @@ final class DecisionRegister
         if (!empty($this->db->transaction_opened)) {
             return EvidenceRegistry::REFUSED_INSIDE_TRANSACTION;
         }
-        require_once __DIR__ . '/DolibarrLedger.php';
-        $ledger = DolibarrLedger::open($this->db, $accountId);
+        $ledger = $this->open($accountId);
         if (is_string($ledger)) {
             return $ledger;
         }
@@ -358,6 +337,24 @@ final class DecisionRegister
             return AccountModeStore::UNREADABLE;
         }
         return $ledger;
+    }
+
+    /**
+     * The account's Dolibarr side, or a DolibarrLedger::open() refusal (current entity, reconcile mode).
+     * The reconcile classes are loaded here, not at the top: the delete trigger loads this file for
+     * invalidateLine() alone, and the register's constants are read where Dolibarr is not loaded.
+     *
+     * @return DolibarrLedger|string
+     */
+    private function open(int $accountId)
+    {
+        require_once __DIR__ . '/Reconcile/EntryIdentity.php';
+        require_once __DIR__ . '/Reconcile/ManualDecisionValidator.php';
+        require_once __DIR__ . '/Reconcile/ReconcileEngine.php';
+        require_once __DIR__ . '/Reconcile/RecordedDecision.php';
+        require_once __DIR__ . '/EvidenceRegistry.php';
+        require_once __DIR__ . '/DolibarrLedger.php';
+        return DolibarrLedger::open($this->db, $accountId);
     }
 
     /**
@@ -392,21 +389,20 @@ final class DecisionRegister
 
     /**
      * Whether an effective decision written under another identity recipe cannot be placed in the
-     * scope (outside it, or its snapshot no longer matches).
+     * scope (outside it, or its snapshot no longer matches; ReconcileOutcome::$unplaced).
      *
      * @param list<RecordedDecision> $decisions
+     * @param list<int>              $unplaced
      * @param array<int, int>        $invalidated
      */
-    private function outdatedOutsideScope(array $decisions, ReconcileOutcome $outcome, array $invalidated): bool
+    private static function outdatedOutsideScope(array $decisions, array $unplaced, array $invalidated): bool
     {
         foreach ($decisions as $decision) {
-            if (isset($invalidated[$decision->decisionId])
-                || !in_array(true, array_map(static fn(array $item): bool => $item['recipe'] !== EntryIdentity::RECIPE, $decision->bankItems), true)) {
+            if (isset($invalidated[$decision->decisionId]) || !in_array($decision->decisionId, $unplaced, true)) {
                 continue;
             }
-            $translated = $outcome->positions->translate($decision);
-            foreach ($translated['assignments'] as $assignment) {
-                if (!$translated['inScope'] || !$assignment->resolved) {
+            foreach ($decision->bankItems as $item) {
+                if ($item['recipe'] !== EntryIdentity::RECIPE) {
                     return true;
                 }
             }
@@ -414,17 +410,39 @@ final class DecisionRegister
         return false;
     }
 
-    /** @return list<array{id: int, type: string, target: ?int, date: string}>|null */
+    /**
+     * One reconcile run of the scope with the account's effective decisions.
+     *
+     * @param list<int> $evidenceIds
+     * @return array{0: ReconcileOutcome, 1: list<RecordedDecision>}|string the run and the decisions, or a refusal
+     */
+    private function runScope(DolibarrLedger $ledger, int $accountId, array $evidenceIds)
+    {
+        $contents = (new EvidenceRegistry($this->db))->contents($accountId, $evidenceIds);
+        if (is_string($contents)) {
+            return $contents;
+        }
+        $decisions = $this->effectiveDecisions($accountId, null);
+        if ($decisions === null) {
+            return AccountModeStore::UNREADABLE;
+        }
+        return array($ledger->run($contents, $decisions), $decisions);
+    }
+
+    /** @return list<array{id: int, type: string, target: ?int, reason: ?string, note: ?string, user: int, date: string}>|null */
     private function historyRows(int $accountId): ?array
     {
         $rows = $this->select(
-            'SELECT rowid, decision_type, fk_decision_revoked, date_decision FROM ' . MAIN_DB_PREFIX . self::DECISION_TABLE
-            . ' WHERE fk_account = ' . $accountId . ' ORDER BY rowid'
+            'SELECT rowid, decision_type, fk_decision_revoked, reason, note, fk_user, date_decision FROM '
+            . MAIN_DB_PREFIX . self::DECISION_TABLE . ' WHERE fk_account = ' . $accountId . ' ORDER BY rowid'
         );
         return $rows === null ? null : array_map(static fn($row): array => array(
             'id'     => (int) $row->rowid,
             'type'   => (string) $row->decision_type,
             'target' => $row->fk_decision_revoked === null ? null : (int) $row->fk_decision_revoked,
+            'reason' => $row->reason === null ? null : (string) $row->reason,
+            'note'   => $row->note === null ? null : (string) $row->note,
+            'user'   => (int) $row->fk_user,
             'date'   => (string) $row->date_decision,
         ), $rows);
     }

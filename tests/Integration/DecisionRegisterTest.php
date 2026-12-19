@@ -42,6 +42,9 @@ final class DecisionRegisterTest extends TestCase
     /** Liczba rund wyścigu dwóch procesów (2D-5) i sekundy czekania na wynik każdego z nich. */
     private const RACE_ROUNDS = 4;
     private const RACE_TIMEOUT_SECONDS = 30;
+    /** Mikrosekundy na start obu procesów przed sygnałem startu i odstęp sprawdzania ich wyników. */
+    private const RACE_SETTLE_MICROSECONDS = 500000;
+    private const RACE_POLL_MICROSECONDS = 50000;
 
     private static function register(): DecisionRegister
     {
@@ -53,7 +56,7 @@ final class DecisionRegisterTest extends TestCase
      * Rachunek w trybie `reconcile` z wczytanym wyciągiem stycznia (wpisy według $entries) i liniami
      * Dolibarra (kwota => data).
      *
-     * @param list<array{0: string, 1: string}> $entries kwota ze znakiem, data księgowania
+     * @param list<array{0: string, 1: string, 2?: string}> $entries kwota ze znakiem, data księgowania, status (BOOK)
      * @param list<array{0: string, 1: string}> $lines   kwota ze znakiem, data operacji
      * @return array{account: int, evidence: int, identities: list<string>, lines: list<int>, content: string}
      */
@@ -63,9 +66,11 @@ final class DecisionRegisterTest extends TestCase
         $account = LedgerFixture::reconcileAccount($db, $user);
         $opening = '1000.00';
         $built = [];
-        foreach ($entries as $i => [$amount, $date]) {
+        foreach ($entries as $i => $entry) {
+            [$amount, $date] = $entry;
             $negative = $amount[0] === '-';
-            $built[] = ['amount' => ltrim($amount, '-'), 'cd' => $negative ? 'DBIT' : 'CRDT', 'bookingDate' => $date, 'ref' => 'D2-' . $account . '-' . $i];
+            $built[] = ['amount' => ltrim($amount, '-'), 'cd' => $negative ? 'DBIT' : 'CRDT', 'bookingDate' => $date, 'ref' => 'D2-' . $account . '-' . $i,
+                'status' => $entry[2] ?? 'BOOK'];
         }
         $content = (new CamtFixtureBuilder())->messageId('MSG-2D-' . $account)->statement([
             'id' => 'STMT-2D-' . $account, 'seq' => '1', 'from' => '2026-01-01', 'to' => '2026-01-31',
@@ -318,6 +323,7 @@ final class DecisionRegisterTest extends TestCase
             'unknown bank'   => [['manual_pair', [str_repeat('a', 64)], [$l55]], [DecisionRegister::ERROR_UNKNOWN_BANK_ITEM]],
             'foreign line'   => [['manual_pair', [$e50], [$other['lines'][0]]], [DecisionRegister::ERROR_UNKNOWN_LEDGER_LINE]],
             'cardinality'    => [['manual_pair', [$e50, $e100], [$l55]], [ManualDecisionValidator::ERROR_INVALID_CARDINALITY]],
+            'same line twice'=> [['manual_group', [$e100], [$l60, $l60, $l40]], [ManualDecisionValidator::ERROR_INVALID_CARDINALITY]],
         ];
         foreach ($refusals as $case => [[$type, $identities, $lines], $errors]) {
             $result = self::record($s, $type, $identities, $lines);
@@ -337,6 +343,11 @@ final class DecisionRegisterTest extends TestCase
             array_map(static fn(array $p): array => [$p['bankIdentity'], $p['ledgerLineId'], $p['state']], $outcome->match->pairs));
         $explained = array_values(array_filter($outcome->match->missingInLedger, static fn(array $m): bool => $m['bankIdentity'] === $e50));
         $this->assertSame([ReconcileEngine::FLAG_EXPLAINED], $explained[0]['flags']);
+
+        // Pozycja wykluczona przez silnik (wpis niezaksięgowany) nie może być stroną decyzji (G2D-1).
+        $pending = self::scenario([['33.00', '2026-01-05', 'PDNG'], ['12.00', '2026-01-06']], [['33.00', '2026-01-05']]);
+        $this->assertSame([DecisionRegister::ERROR_EXCLUDED_BANK_ITEM], self::record($pending, 'explained', [$pending['identities'][0]], [], 'czeka na księgowanie')['errors']);
+        $this->assertSame([DecisionRegister::ERROR_EXCLUDED_BANK_ITEM], self::record($pending, 'manual_pair', [$pending['identities'][0]], [$pending['lines'][0]])['errors']);
 
         // Propozycja, która przestała być aktualna (linia zmieniona po wyświetleniu), jest odrzucana.
         $late = self::scenario([['33.00', '2026-01-05']], [['33.00', '2026-01-05']]);
@@ -416,31 +427,34 @@ final class DecisionRegisterTest extends TestCase
         $this->assertTrue(mkdir($dir));
         $php = PHP_BINARY . ' -d auto_prepend_file=' . escapeshellarg(dirname(__DIR__) . '/harness/dolibarr.php') . ' '
             . escapeshellarg(dirname(__DIR__) . '/harness/decision-race.php');
-        for ($round = 0; $round < self::RACE_ROUNDS; $round++) {
-            $s = self::scenario([['45.00', '2026-01-09'], ['45.00', '2026-01-09']], [['45.00', '2026-01-09']]);
-            $start = $dir . '/start-' . $round;
-            $outs = [];
-            foreach ($s['identities'] as $side => $identity) {
-                $outs[$side] = $dir . '/out-' . $round . '-' . $side;
-                $args = [$s['account'], $s['evidence'], 'manual_pair', $identity, $s['lines'][0], $start, $outs[$side]];
-                exec($php . ' ' . implode(' ', array_map('escapeshellarg', array_map('strval', $args))) . ' > /dev/null 2>&1 &');
+        try {
+            for ($round = 0; $round < self::RACE_ROUNDS; $round++) {
+                $s = self::scenario([['45.00', '2026-01-09'], ['45.00', '2026-01-09']], [['45.00', '2026-01-09']]);
+                $start = $dir . '/start-' . $round;
+                $outs = [];
+                foreach ($s['identities'] as $side => $identity) {
+                    $outs[$side] = $dir . '/out-' . $round . '-' . $side;
+                    $args = [$s['account'], $s['evidence'], 'manual_pair', $identity, $s['lines'][0], $start, $outs[$side]];
+                    exec($php . ' ' . implode(' ', array_map('escapeshellarg', array_map('strval', $args))) . ' > /dev/null 2>&1 &');
+                }
+                usleep(self::RACE_SETTLE_MICROSECONDS);
+                touch($start);
+                $deadline = microtime(true) + self::RACE_TIMEOUT_SECONDS;
+                while ((!is_file($outs[0]) || !is_file($outs[1])) && microtime(true) < $deadline) {
+                    usleep(self::RACE_POLL_MICROSECONDS);
+                }
+                $results = array_map(static fn(string $out): array => (array) json_decode((string) @file_get_contents($out), true), $outs);
+                $decided = array_values(array_filter($results, static fn(array $r): bool => ($r['decision'] ?? null) !== null));
+                $refused = array_values(array_filter($results, static fn(array $r): bool => ($r['errors'] ?? null) === [ManualDecisionValidator::ERROR_COMPETING_ASSIGNMENT]));
+                $this->assertCount(1, $decided, 'round ' . $round . ': ' . json_encode($results));
+                $this->assertCount(1, $refused, 'round ' . $round . ': ' . json_encode($results));
+                $this->assertCount(1, self::decisionRows($s['account']), 'round ' . $round);
+                $this->assertCount(1, self::rows(DecisionRegister::LINE_TABLE, 'fk_bank = ' . $s['lines'][0]), 'round ' . $round);
             }
-            usleep(500000); // obie strony czekają na start
-            touch($start);
-            $deadline = microtime(true) + self::RACE_TIMEOUT_SECONDS;
-            while ((!is_file($outs[0]) || !is_file($outs[1])) && microtime(true) < $deadline) {
-                usleep(50000);
-            }
-            $results = array_map(static fn(string $out): array => (array) json_decode((string) @file_get_contents($out), true), $outs);
-            $decided = array_values(array_filter($results, static fn(array $r): bool => ($r['decision'] ?? null) !== null));
-            $refused = array_values(array_filter($results, static fn(array $r): bool => ($r['errors'] ?? null) === [ManualDecisionValidator::ERROR_COMPETING_ASSIGNMENT]));
-            $this->assertCount(1, $decided, 'round ' . $round . ': ' . json_encode($results));
-            $this->assertCount(1, $refused, 'round ' . $round . ': ' . json_encode($results));
-            $this->assertCount(1, self::decisionRows($s['account']), 'round ' . $round);
-            $this->assertCount(1, self::rows(DecisionRegister::LINE_TABLE, 'fk_bank = ' . $s['lines'][0]), 'round ' . $round);
+        } finally {
+            array_map('unlink', glob($dir . '/*') ?: []);
+            rmdir($dir);
         }
-        array_map('unlink', glob($dir . '/*') ?: []);
-        rmdir($dir);
     }
 
     /** Odmowy rachunku i zakresu: nic nie jest zapisywane. */

@@ -79,10 +79,15 @@ class InterfaceLineRef extends DolibarrTriggers
 		}
 
 		// Reconcile mode (docs/specs/tryb-uzgadniaj.md §30.3, UZG-62): decisions holding the line end with
-		// an 'invalidate' row. Best effort like the cleanup below; loaded only for this event, so other
-		// events do not pull in the reconcile classes.
-		require_once __DIR__.'/../class/DecisionRegister.php';
-		\BankImport\DecisionRegister::invalidateLine($this->db, $fkBank, $user);
+		// an 'invalidate' row. Best effort like the cleanup below; loaded only for this event, and
+		// DecisionRegister itself loads only what invalidateLine() needs.
+		try {
+			require_once __DIR__.'/../class/DecisionRegister.php';
+			\BankImport\DecisionRegister::invalidateLine($this->db, $fkBank, $user);
+		} catch (\Throwable $e) {
+			// Nothing of the module may abort the core's deletion (2D-2): an exception would leave runTrigger.
+			dol_syslog("InterfaceLineRef: decision invalidation failed for fk_bank=".$fkBank.": ".get_class($e), LOG_WARNING);
+		}
 
 		// BEST-EFFORT: must NEVER return < 0 here — a negative return rolls back AccountLine::delete()
 		// and would BLOCK the native bank-line deletion. On our own failure we log and report 0 (no-op),

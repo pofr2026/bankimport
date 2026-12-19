@@ -76,6 +76,7 @@ final class ReconcileServiceDecisionsTest extends TestCase
         $this->assertSame([self::FILE], array_column($outcome->files, 'file'), 'klucz pliku z wejścia, nie pozycja na liście');
         $this->assertSame(self::FILE, $outcome->positions->find(self::identity(1))['file']);
         $this->assertSame([9], array_map(static fn(PriorAssignment $a): int => $a->decisionId, $outcome->assignments));
+        $this->assertSame([], $outcome->unplaced);
     }
 
     /** 2D-3: decyzja zapisana pod innym przepisem obowiązuje dalej dla tej samej pozycji. */
@@ -103,6 +104,7 @@ final class ReconcileServiceDecisionsTest extends TestCase
         $this->assertSame([9], array_column($outcome->match->conflicts, 'decisionId'));
         $this->assertSame([41], $outcome->match->conflicts[0]['ledgerLineIds']);
         $this->assertSame([[self::identity(0), 41, 'proposed', null]], self::pairs($outcome), 'decyzja nie obowiązuje; silnik proponuje od nowa');
+        $this->assertSame([9], $outcome->unplaced);
     }
 
     public function test_decision_outside_the_scope_keeps_its_line_taken(): void
@@ -114,6 +116,7 @@ final class ReconcileServiceDecisionsTest extends TestCase
 
         $this->assertSame([43], array_column($outcome->match->reconciledElsewhere, 'ledgerLineId'));
         $this->assertSame([], $outcome->match->conflicts);
+        $this->assertSame([9], $outcome->unplaced);
     }
 
     /** §7.6: linia decyzji `manual_pair` poza oknem dat jest doczytywana; jej brak w oknie to nie usunięcie. */

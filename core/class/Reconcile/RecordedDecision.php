@@ -5,6 +5,7 @@ namespace BankImport\Reconcile;
 require_once __DIR__ . '/ImmutableProperties.php';
 require_once __DIR__ . '/CalendarDate.php';
 require_once __DIR__ . '/PriorAssignment.php';
+require_once __DIR__ . '/ReconcileEngine.php';
 
 /**
  * Obowiązująca decyzja tak, jak zapisano ją w rejestrze (docs/specs/tryb-uzgadniaj.md §30.1;
@@ -28,8 +29,8 @@ final class RecordedDecision
 {
     use ImmutableProperties;
 
-    public const LEVEL_ENTRY = 'entry';
-    public const LEVEL_DETAIL = 'detail';
+    public const LEVEL_ENTRY = ReconcileEngine::LEVEL_ENTRY;
+    public const LEVEL_DETAIL = ReconcileEngine::LEVEL_DETAIL;
 
     public const INVALID = 'invalid_recorded_decision';
 

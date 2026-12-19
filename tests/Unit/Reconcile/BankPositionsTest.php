@@ -36,7 +36,7 @@ final class BankPositionsTest extends TestCase
     private static function positions(): BankPositions
     {
         $overlap = B::statement([['amount' => 12000, 'date' => '2026-01-05', 'ref' => 'B-1']], ['id' => 'STMT-OVERLAP']);
-        return BankPositions::of(self::key(), [
+        return BankPositions::of(self::key(), B::CURRENCY, [
             ['file' => 40, 'statementIndex' => 0, 'statement' => self::january()],
             ['file' => 41, 'statementIndex' => 2, 'statement' => $overlap],
         ]);
@@ -98,7 +98,7 @@ final class BankPositionsTest extends TestCase
     {
         // Silnik traktuje wpis z jednym szczegółem jak wpis bez paczki (§9.2): szczegół nie jest pozycją.
         $statement = B::statement([['amount' => 3000, 'date' => '2026-01-20', 'details' => [['amount' => 3000, 'ref' => 'D-9']]]]);
-        $positions = BankPositions::of(self::key(), [['file' => 1, 'statementIndex' => 0, 'statement' => $statement]]);
+        $positions = BankPositions::of(self::key(), B::CURRENCY, [['file' => 1, 'statementIndex' => 0, 'statement' => $statement]]);
 
         $this->assertNull($positions->at(1, 0, 0, 0));
         $this->assertNotNull($positions->at(1, 0, 0, null));
@@ -195,6 +195,27 @@ final class BankPositionsTest extends TestCase
             $this->assertTrue($translated['inScope'], $recipe);
             $this->assertFalse($translated['assignments'][0]->resolved, $recipe);
         }
+    }
+
+    /**
+     * Gate 2 (G2D-1): ta sama reguła co w silniku — szczegóły paczki wykluczonej (niezaksięgowanej,
+     * w innej walucie, o kwocie zerowej) nie są pozycjami; sam wpis jest (silnik go wyklucza z powodem).
+     */
+    public function test_details_of_an_excluded_batch_are_not_positions(): void
+    {
+        $details = [['amount' => 5000, 'ref' => 'D-1'], ['amount' => 2500, 'ref' => 'D-2']];
+        $statement = B::statement([
+            ['amount' => 7500, 'date' => '2026-01-14', 'status' => 'PDNG', 'details' => $details],
+            ['amount' => 7500, 'date' => '2026-01-15', 'currency' => 'EUR', 'details' => $details],
+            ['amount' => 7500, 'date' => '2026-01-16', 'details' => $details],
+        ]);
+        $positions = BankPositions::of(self::key(), B::CURRENCY, [['file' => 1, 'statementIndex' => 0, 'statement' => $statement]]);
+
+        foreach ([0, 1] as $excluded) {
+            $this->assertNotNull($positions->at(1, 0, $excluded, null), 'entry ' . $excluded);
+            $this->assertNull($positions->at(1, 0, $excluded, 0), 'detail of excluded entry ' . $excluded);
+        }
+        $this->assertNotNull($positions->at(1, 0, 2, 0));
     }
 
     /** @dataProvider malformedDecisions */

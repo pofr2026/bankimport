@@ -49,7 +49,17 @@ trait RegisterSql
     /** The current moment as an SQL literal. */
     private function now(): string
     {
-        return "'" . $this->db->idate(dol_now()) . "'";
+        return self::sqlNow($this->db);
+    }
+
+    /**
+     * The current moment as an SQL literal, for static callers (the delete trigger).
+     *
+     * @param \DoliDB $db
+     */
+    private static function sqlNow($db): string
+    {
+        return "'" . $db->idate(dol_now()) . "'";
     }
 
     private function logError(string $what): void
