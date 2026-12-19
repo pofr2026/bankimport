@@ -2183,3 +2183,29 @@ Bramka 2: jeden recenzent Opus, tylko odczyt, niezatwierdzony diff: 0 wysokich, 
 
 2G (odbiór D4 na harnessie: R2-B1…R2-B4 w pełnym przebiegu, UZG-63) w nowej sesji, poziom `deep`. Do decyzji właściciela: D2F-a…h. Hook na natywnym ekranie (§10 pkt 7) poza v1.
 
+
+## 33. Przyrost 2G: odbiór D4 na harnessie (2026-12-19, tryb max, `deep`)
+
+**Status: w toku** (sesja zadaniowa linii BankImport, polecenie sesji głównej; W-0…W-10 przyjęte 2026-12-19, §25.7). Zakres: R2-B1…R2-B4 (§15) w całości na jednorazowym Dolibarrze 24.0.4 z danymi fikcyjnymi, UZG-63 po pełnym przebiegu, UZG-69 część I. Elementy, których nie da się dowieść bez silnych identyfikatorów linii (E13, K1) albo bez danych rzeczywistych (N1, kopia S2), są wypisane w §33.4 jako „po E13” / „po N1”, z powodem; nie są zielone. Poza zakresem: D6-3, E13, podbicie wersji (0.0.18), nowe zależności. Gałąź `claude/d3cz2-2g`.
+
+### 33.1 Projekt
+
+- **Jeden przebieg przez HTTP, jak człowiek** (`ReconcileAcceptanceTest`, W-8): administrator ustawia tryb rachunku na stronie ustawień (`unset → reconcile`, nie szwem testu), wczytuje camt.053 i camt.054 ekranem, ogląda wynik, podejmuje decyzje (przyjęcie, para ręczna, odrzucenie w grupie niejednoznacznej, wyjaśnienie, przyjęcie wszystkich, cofnięcie), wczytuje ten sam plik ponownie, otwiera odsyłacz do natywnej listy bez naciskania „Uzgodnij”, a na końcu potwierdza natywnie. Dane Dolibarra (rachunek, linie) zakłada fikstura API przed migawką „przed”: to stan zastany, nie działanie modułu.
+- **Migawki szersze niż `FinancialSnapshot`:** R2-B1 mówi „zmieniły się wyłącznie tabele `llx_bankimport_*` i katalog dokumentów modułu”, więc obok migawki finansowej test porównuje sumę kontrolną **każdej** tabeli bazy (lista z `SHOW TABLES`, nie wypisana ręcznie) i drzewo katalogu dokumentów Dolibarra (ścieżka, rozmiar, SHA-256). Dozwolona różnica: tabele z przedrostkiem `bankimport_` i pliki pod `bankimport/`; każdy inny wyjątek musi być nazwany w teście z powodem (np. zapis sesji logowania rdzenia) i wypisany w §33.3.
+- **R2-B4 (e) w tym samym przebiegu:** po natywnym „Uzgodnij” różnica migawki finansowej to tylko wiersze `bank`, `bank[rappro=1]`, `bank[num_releve]` (jak 2F-5), a ekran modułu pokazuje „potwierdzone natywnie: n z m”.
+- **R2-B2:** linia dodana przez człowieka natywnym ekranem „płatność różna” rdzenia (`compta/bank/various_payment/card.php`, domyślny sposób ręcznego dodania linii w 24.0.4; stary formularz listy wymaga `BANK_USE_OLD_VARIOUS_PAYMENT`). Migawka przed i po dodaniu pokazuje zapis rdzenia (linia, `payment_various`, `bank_url`); od tej chwili przeliczenie, drugi eksport i decyzje nie zmieniają już niczego poza `bankimport_*`.
+- **UZG-63:** ten sam pełny przebieg (wspólna metoda testu, bez kopii kroków) pod przechwyceniem logu debug żądań WWW (`HttpDebugLog`), z losowym fikcyjnym IBAN rachunku i kontrahenta w każdym uruchomieniu; przeszukiwane: wszystkie tabele `llx_bankimport_*` (lista z bazy), notatki linii rachunku (`llx_bank.note`), log debug i każda strona przebiegu, w zapisie zwartym, grupami i samym BBAN. Archiwum dowodu jest oryginałem pliku bajt w bajt (UZG-60) i z założenia zawiera IBAN; jest poza UZG-63 (katalog dokumentów modułu, nie tabela, log ani notatka).
+- **R2-B3:** przez ekran: (a) dwie linie tej samej kwoty i jeden wpis — grupa niejednoznaczna, brak pary, nic nie wybrane; para ręczna przez ekran zostawia drugą linię w brakach. (b) nadpłata 120 wobec linii 100 — bez silnych identyfikatorów linii (D2B-g) brak pary, obie strony w brakach (§9.1, wiersz 2), ale **bez** nazwanego konfliktu `strong_id_attribute_mismatch`, który wymaga RF na linii (po E13). (c) wariant możliwy bez E13: ten sam `AcctSvcrRef` na dwóch pozycjach banku — konflikt `strong_id_duplicate_bank` z atrybutem, obie pozycje otwarte, linie w brakach; wariant „na dwóch liniach” po E13. (d) wspólny `EndToEndId` na wpisie, dwie linie tej samej kwoty — wynik obserwowalny (grupa niejednoznaczna, nie konflikt) na harnessie, ale ścieżka zawężania P13 identyfikatorem linii nie jest tu wykonywana (linie bez identyfikatorów), więc część P13 po E13.
+- **R2-B4 (a)–(d)** po pełnym przebiegu na tym samym rachunku (z dowodami i decyzjami w rejestrze): podgląd importu i spreparowany `commit` — odmowa z komunikatem, zero nowych linii; (b)–(d) zostają dowiedzione istniejącymi testami (§33.3), bez kopii.
+
+### 33.2 Kryteria akceptacji
+
+| Id | Kryterium | Weryfikacja |
+| --- | --- | --- |
+| 2G-1 | R2-B1: pełny przebieg z §33.1 przez HTTP; `FinancialSnapshot` bez zmian (wszystkie tabele z §15, podzbiory `rappro = 1` i `num_releve`, salda, największy `rowid`); każda inna tabela bazy bez zmian poza `bankimport_*` i nazwanymi wyjątkami; w katalogu dokumentów zmiany tylko pod `bankimport/` | E |
+| 2G-2 | R2-B4 (e) w tym samym przebiegu: natywne „Uzgodnij” zmienia tylko flagi zaznaczonych linii; ekran „potwierdzone natywnie: n z m” | E |
+| 2G-3 | R2-B4 (a): po pełnym przebiegu podgląd importu i spreparowany `commit` na rachunku `reconcile` — odmowa z czytelnym komunikatem, zero nowych linii; (b) dla `unset` jak (a) (D4-8 z asercją komunikatu także przy `commit`) | E |
+| 2G-4 | R2-B2: brak przed uzupełnieniem; linia dodana natywnym ekranem; przeliczenie tego samego dowodu daje propozycję pary, brak znika; nakładający się eksport z tym samym wpisem nie tworzy drugiej pozycji ani drugiej pary; wcześniejsza decyzja obowiązuje; moduł nie utworzył linii | E |
+| 2G-5 | R2-B3 (a), (b) i (d) w części obserwowalnej, (c) w wariancie pozycji banku — jak §33.1; w każdym przypadku brak pary, obie strony widoczne, nic nie usunięte | E |
+| 2G-6 | UZG-63 po pełnym przebiegu: brak numeru rachunku i IBAN kontrahenta w tabelach `bankimport_*`, notatkach linii, logu debug i na stronach | E |
+| 2G-7 | Macierz odbioru R2-B1…R2-B4 w §33.3 wskazuje test każdego przypadku; elementy „po E13” i „po N1” wypisane z powodem w §33.4 | przegląd |
