@@ -21,11 +21,23 @@ final class LedgerFixture
      */
     public static function reconcileAccount($db, \User $user, string $iban = CamtFixtureBuilder::IBAN): int
     {
+        $id = self::account($db, $user, $iban);
+        AccountModeFixture::set($db, $id, AccountModePolicy::MODE_RECONCILE);
+        return $id;
+    }
+
+    /**
+     * Rachunek bieżącego podmiotu opisany fikcyjnym IBAN, bez wybranego trybu (`unset`): tryb ustawia
+     * potem test, np. stroną ustawień jak administrator (2G, §33).
+     *
+     * @param \DoliDB $db
+     */
+    public static function account($db, \User $user, string $iban = CamtFixtureBuilder::IBAN): int
+    {
         $id = HarnessFixtures::createBankAccount($db, $user);
         if (!$db->query('UPDATE ' . MAIN_DB_PREFIX . "bank_account SET iban_prefix = '" . $db->escape($iban) . "' WHERE rowid = " . $id)) {
             throw new \RuntimeException('Fixture IBAN not set: ' . $db->lasterror());
         }
-        AccountModeFixture::set($db, $id, AccountModePolicy::MODE_RECONCILE);
         return $id;
     }
 

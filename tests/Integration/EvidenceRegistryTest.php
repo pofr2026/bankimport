@@ -39,16 +39,6 @@ final class EvidenceRegistryTest extends TestCase
     }
 
     /** Fikcyjny IBAN z poprawną sumą kontrolną, inny w każdym wywołaniu (test szuka dokładnie jego). */
-    private static function fictionalIban(): string
-    {
-        $bban = '99999' . str_pad((string) random_int(0, 999999999999), 12, '0', STR_PAD_LEFT);
-        $remainder = 0;
-        foreach (str_split($bban . '1217' . '00') as $digit) { // C = 12, H = 17
-            $remainder = ($remainder * 10 + (int) $digit) % 97;
-        }
-        return 'CH' . str_pad((string) (98 - $remainder), 2, '0', STR_PAD_LEFT) . $bban;
-    }
-
     /** @param array<string, mixed> $overrides */
     private static function month(string $currency, array $overrides = [], string $messageId = 'MSG-2C-1'): string
     {
@@ -424,7 +414,7 @@ final class EvidenceRegistryTest extends TestCase
     public function test_uzg63_no_account_number_from_the_file_in_any_module_table_or_the_debug_log(): void
     {
         global $db, $user;
-        $iban = self::fictionalIban();
+        $iban = CamtFixtureBuilder::fictionalIban();
         $account = LedgerFixture::reconcileAccount($db, $user, $iban);
         $currency = self::currency($account);
         $spaced = trim(chunk_split($iban, 4, ' '));

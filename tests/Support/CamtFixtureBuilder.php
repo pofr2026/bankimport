@@ -318,6 +318,21 @@ final class CamtFixtureBuilder
         return $negative ? -$cents : $cents;
     }
 
+    /**
+     * Fikcyjny szwajcarski IBAN z poprawną sumą kontrolną (ISO 13616, mod 97), inny przy każdym
+     * wywołaniu, z nieistniejącym numerem rozliczeniowym 99999: wyszukanie numeru w zrzucie bazy albo
+     * logu (UZG-63) nie trafia przypadkiem w stałą innego testu.
+     */
+    public static function fictionalIban(): string
+    {
+        $bban = '99999' . str_pad((string) random_int(0, 999999999999), 12, '0', STR_PAD_LEFT);
+        $remainder = 0;
+        foreach (str_split($bban . '1217' . '00') as $digit) { // C = 12, H = 17
+            $remainder = ($remainder * 10 + (int) $digit) % 97;
+        }
+        return 'CH' . str_pad((string) (98 - $remainder), 2, '0', STR_PAD_LEFT) . $bban;
+    }
+
     public static function decimal(int $cents): string
     {
         return ($cents < 0 ? '-' : '') . intdiv(abs($cents), 100) . '.' . str_pad((string) (abs($cents) % 100), 2, '0', STR_PAD_LEFT);
