@@ -233,7 +233,8 @@ class CamtParserRejectionTest extends TestCase
         $xml = (new CamtFixtureBuilder('camt.053', '08'))->statement([
             'opening' => '0.00', 'closing' => '1.00',
             'summary' => ['creditSum' => '10.001', 'net' => 'x'],
-            'entries' => [['amount' => '10.00', 'cd' => 'CRDT', 'details' => [['amount' => '10.000']]]],
+            // Szczegół z cyfrą niezerową ponad wykładnik (W-9: same zera końcowe są poprawne).
+            'entries' => [['amount' => '10.00', 'cd' => 'CRDT', 'details' => [['amount' => '10.001']]]],
         ])->toXml();
         $xml = str_replace('<Amt Ccy="CHF">1.00</Amt>', '<Amt Ccy="CHF">1.0.0</Amt>', $xml);
 
