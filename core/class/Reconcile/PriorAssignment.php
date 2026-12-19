@@ -13,10 +13,15 @@ require_once __DIR__ . '/CalendarDate.php';
  * Decyzję „kilka pozycji banku z jedną linią” klej podaje jako kilka obiektów z tym samym
  * `decisionId` i tą samą linią.
  *
+ * `resolved` = false: klej nie umiał wskazać pozycji banku decyzji jednoznacznie (zapis pod innym
+ * przepisem tożsamości, §30.2, 2D-3); silnik zgłasza wtedy `stale_assignment` i niczego z decyzji
+ * nie stosuje.
+ *
  * @property-read int    $decisionId
  * @property-read string $type         jedna z TYPES
  * @property-read string $bankIdentity tożsamość wpisu albo szczegółu z EntryIdentity
  * @property-read list<array{id: int, amountMinorSnapshot: int, operationDateSnapshot: string}> $ledgerLines
+ * @property-read bool   $resolved
  */
 final class PriorAssignment
 {
@@ -40,12 +45,13 @@ final class PriorAssignment
     private string $bankIdentity;
     /** @var list<array{id: int, amountMinorSnapshot: int, operationDateSnapshot: string}> */
     private array $ledgerLines;
+    private bool $resolved;
 
     /**
      * @param list<array{id: int, amountMinorSnapshot: int, operationDateSnapshot: string}> $ledgerLines
      * @throws \InvalidArgumentException dla nieznanego typu albo niepełnej migawki linii
      */
-    public function __construct(int $decisionId, string $type, string $bankIdentity, array $ledgerLines = [])
+    public function __construct(int $decisionId, string $type, string $bankIdentity, array $ledgerLines = [], bool $resolved = true)
     {
         if (!in_array($type, self::TYPES, true)) {
             throw new \InvalidArgumentException('unknown_decision_type');
@@ -68,6 +74,7 @@ final class PriorAssignment
         $this->type = $type;
         $this->bankIdentity = $bankIdentity;
         $this->ledgerLines = $lines;
+        $this->resolved = $resolved;
     }
 
     public function isBinding(): bool
@@ -89,6 +96,7 @@ final class PriorAssignment
             'type'         => $this->type,
             'bankIdentity' => $this->bankIdentity,
             'ledgerLines'  => $this->ledgerLines,
+            'resolved'     => $this->resolved,
         ];
     }
 }

@@ -11,6 +11,7 @@ use BankImport\Reconcile\MatchRules;
 use BankImport\Reconcile\Money;
 use BankImport\Reconcile\ReconcileOutcome;
 use BankImport\Reconcile\ReconcileService;
+use BankImport\Reconcile\RecordedDecision;
 
 require_once DOL_DOCUMENT_ROOT . '/compta/bank/class/account.class.php';
 require_once __DIR__ . '/AccountModeStore.php';
@@ -22,6 +23,7 @@ require_once __DIR__ . '/Reconcile/MatchRules.php';
 require_once __DIR__ . '/Reconcile/Money.php';
 require_once __DIR__ . '/Reconcile/ReconcileOutcome.php';
 require_once __DIR__ . '/Reconcile/ReconcileService.php';
+require_once __DIR__ . '/Reconcile/RecordedDecision.php';
 
 /**
  * Strona Dolibarra trybu „uzgadniaj” (docs/specs/tryb-uzgadniaj.md §7.1, §8, §12.1, §28): klej
@@ -77,11 +79,22 @@ final class DolibarrLedger implements LedgerSource
         if (!$ledger instanceof self) {
             return ReconcileOutcome::refused($ledger);
         }
+        return $ledger->run($contents);
+    }
+
+    /**
+     * Jedno przeliczenie tego rachunku z obowiązującymi decyzjami (§30.2); reguły ze stałych modułu.
+     *
+     * @param array<int, string>     $contents  treści plików według klucza pliku (ReconcileService::run())
+     * @param list<RecordedDecision> $decisions
+     */
+    public function run(array $contents, array $decisions = array()): ReconcileOutcome
+    {
         $settings = array();
         foreach (MatchRules::SETTINGS as $name) {
             $settings[$name] = getDolGlobalString($name);
         }
-        return ReconcileService::run($ledger->ledgerAccount, $ledger, $contents, $settings);
+        return ReconcileService::run($this->ledgerAccount, $this, $contents, $settings, $decisions);
     }
 
     /**
@@ -136,9 +149,25 @@ final class DolibarrLedger implements LedgerSource
 
     public function lines(string $from, string $to): array
     {
+        return $this->select("dateo >= '" . $this->db->escape($from) . "' AND dateo <= '" . $this->db->escape($to) . "'");
+    }
+
+    public function linesById(array $ids): array
+    {
+        $ids = array_map('intval', $ids);
+        return $ids === array() ? array() : $this->select('rowid IN (' . implode(', ', $ids) . ')');
+    }
+
+    /**
+     * Linie tylko tego rachunku (warunek `fk_account` zawsze, także dla odczytu po identyfikatorze:
+     * linia przeniesiona na inny rachunek przestaje należeć do decyzji tego rachunku).
+     *
+     * @return list<LedgerLine>
+     */
+    private function select(string $condition): array
+    {
         $sql = 'SELECT rowid, amount, dateo, rappro, num_releve FROM ' . MAIN_DB_PREFIX . 'bank'
-            . ' WHERE fk_account = ' . $this->ledgerAccount->accountId
-            . " AND dateo >= '" . $this->db->escape($from) . "' AND dateo <= '" . $this->db->escape($to) . "'"
+            . ' WHERE fk_account = ' . $this->ledgerAccount->accountId . ' AND ' . $condition
             . ' ORDER BY rowid';
         $resql = $this->db->query($sql);
         if (!$resql) {

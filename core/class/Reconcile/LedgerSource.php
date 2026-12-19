@@ -23,6 +23,16 @@ interface LedgerSource
     public function lines(string $from, string $to): array;
 
     /**
+     * Linie tego rachunku o podanych identyfikatorach, niezależnie od daty (linie decyzji spoza okna,
+     * §30.2). Identyfikatora linii, której nie ma albo która należy do innego rachunku, nie ma w wyniku.
+     *
+     * @param list<int> $ids
+     * @return list<LedgerLine>
+     * @throws \RuntimeException z komunikatem UNREADABLE
+     */
+    public function linesById(array $ids): array;
+
+    /**
      * Saldo rachunku w Dolibarrze na koniec dnia $date, w jednostkach minimalnych ze znakiem.
      *
      * @throws \RuntimeException z komunikatem UNREADABLE

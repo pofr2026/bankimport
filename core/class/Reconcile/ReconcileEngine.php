@@ -50,6 +50,14 @@ final class ReconcileEngine
     public const CONFLICT_STALE_ASSIGNMENT     = 'stale_assignment';
     /** Dwie obowiązujące decyzje sięgają po tę samą pozycję albo linię; późniejsza nie jest stosowana. */
     public const CONFLICT_COMPETING_ASSIGNMENT = 'competing_assignment';
+    /**
+     * Przyczyna `stale_assignment` po stronie Dolibarra (pole `attribute`): linii decyzji nie ma, należy
+     * do innego rachunku albo zmieniła kwotę lub datę (§7.5). Tylko taka nieaktualność jest faktem
+     * trwałym, który rejestr utrwala unieważnieniem (§30.3); pozostałe przyczyny (`attribute` null:
+     * pozycja banku w konflikcie, paczka się nie sumuje, pozycja nierozstrzygnięta) zależą od zakresu
+     * przeliczenia i mogą minąć.
+     */
+    public const STALE_LEDGER_LINE = 'ledger_line';
     /** Ta sama tożsamość w dwóch wyciągach, ale z inną kwotą, datą albo walutą. */
     public const CONFLICT_IDENTITY_MISMATCH    = 'identity_attribute_mismatch';
 
@@ -299,7 +307,8 @@ final class ReconcileEngine
             $consistent = true;
             foreach ($parts as $part) {
                 $identities[$part->bankIdentity] = $part->bankIdentity;
-                $consistent = $consistent && $part->type === $type;
+                // Pozycji nie wskazano jednoznacznie (§30.2): decyzja jak niespójna, nic się z niej nie stosuje.
+                $consistent = $consistent && $part->type === $type && $part->resolved;
                 foreach ($part->ledgerLines as $line) {
                     $consistent = $consistent && ($snapshots[$line['id']] ?? $line) === $line;
                     $snapshots[$line['id']] = $line;
@@ -351,7 +360,7 @@ final class ReconcileEngine
                 || $line->amountMinor !== $snapshot['amountMinorSnapshot']
                 || $line->operationDate !== $snapshot['operationDateSnapshot']
             ) {
-                $this->conflicts[] = $stale;
+                $this->conflicts[] = self::conflict(self::CONFLICT_STALE_ASSIGNMENT, $identities, $lineIds, self::STALE_LEDGER_LINE, null, $decisionId);
                 return;
             }
             $lineSum += $line->amountMinor;

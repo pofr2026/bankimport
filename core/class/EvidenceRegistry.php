@@ -72,6 +72,8 @@ final class EvidenceRegistry
      * not undo their rows, so they refuse instead.
      */
     public const REFUSED_INSIDE_TRANSACTION = 'inside_transaction';
+    /** contents(): an id that is not evidence registered for the account. */
+    public const REFUSED_UNKNOWN_EVIDENCE = 'unknown_evidence';
     /** The archive directory cannot be determined or written. */
     public const REFUSED_ARCHIVE_UNWRITABLE = 'archive_unwritable';
 
@@ -346,6 +348,50 @@ final class EvidenceRegistry
     }
 
     /**
+     * Archived files of the account for a reconcile run with decisions (docs/specs/tryb-uzgadniaj.md
+     * §30.2): every id must be evidence registered for the account, and every file must still hash to
+     * its name.
+     *
+     * @param list<int> $evidenceIds
+     * @return array<int, string>|string contents by evidence id in the order given, or a refusal
+     */
+    public function contents(int $accountId, array $evidenceIds)
+    {
+        $account = $this->open($accountId);
+        if (is_string($account)) {
+            return $account;
+        }
+        $ids = array_values(array_unique(array_map('intval', $evidenceIds)));
+        if ($ids === array()) {
+            return self::REFUSED_UNKNOWN_EVIDENCE;
+        }
+        $rows = $this->select(
+            'SELECT DISTINCT e.rowid, e.sha256 FROM ' . MAIN_DB_PREFIX . self::EVIDENCE_TABLE . ' AS e'
+            . ' JOIN ' . MAIN_DB_PREFIX . self::SOURCE_TABLE . ' AS s ON s.fk_evidence = e.rowid'
+            . ' WHERE s.fk_account = ' . $accountId . ' AND e.rowid IN (' . implode(', ', $ids) . ')'
+        );
+        if ($rows === null) {
+            return AccountModeStore::UNREADABLE;
+        }
+        $shas = array();
+        foreach ($rows as $row) {
+            $shas[(int) $row->rowid] = (string) $row->sha256;
+        }
+        $contents = array();
+        foreach ($ids as $id) {
+            if (!isset($shas[$id])) {
+                return self::REFUSED_UNKNOWN_EVIDENCE;
+            }
+            $content = $this->archived($shas[$id]);
+            if (!is_string($content)) {
+                return self::REFUSED_ARCHIVE_MISMATCH;
+            }
+            $contents[$id] = $content;
+        }
+        return $contents;
+    }
+
+    /**
      * @return LedgerAccount|string the account, or a DolibarrLedger::open() refusal
      */
     private function open(int $accountId)
@@ -470,10 +516,9 @@ final class EvidenceRegistry
      */
     private function planFromArchive(string $sha, LedgerAccount $account)
     {
-        $path = $this->archiveDirectory() . '/' . $sha;
-        $content = is_file($path) ? file_get_contents($path) : false;
-        if ($content === false || hash('sha256', $content) !== $sha) {
-            return $this->archiveProblem('archived file missing or changed: ' . $sha);
+        $content = $this->archived($sha);
+        if ($content === null) {
+            return self::REFUSED_ARCHIVE_MISMATCH;
         }
         $document = CamtParser::parse($content)->document;
         if ($document === null) {
@@ -490,6 +535,18 @@ final class EvidenceRegistry
             return $e->getMessage();
         }
         return $headers;
+    }
+
+    /** The archived file, or null (logged) when it is missing or does not hash to its name. */
+    private function archived(string $sha): ?string
+    {
+        $path = $this->archiveDirectory() . '/' . $sha;
+        $content = is_file($path) ? file_get_contents($path) : false;
+        if ($content === false || hash('sha256', $content) !== $sha) {
+            $this->archiveProblem('archived file missing or changed: ' . $sha);
+            return null;
+        }
+        return $content;
     }
 
     /**

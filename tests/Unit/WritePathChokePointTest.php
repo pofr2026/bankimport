@@ -61,6 +61,8 @@ final class WritePathChokePointTest extends TestCase
      * UPDATE) i wiersz historii (INSERT). EvidenceRegistry (2C) pisze tylko do tabel rejestru:
      * dowód, źródło i nagłówek (INSERT), przebudowa nagłówków (DELETE), poprawka odcisku źródła
      * i wartości oryginału w miejsce kopii (UPDATE); test_2c_register_writes_only_its_own_tables pilnuje, że do żadnej innej.
+     * DecisionRegister (2D) tylko dopisuje do tabel decyzji: decyzja, jej strona banku i linie,
+     * unieważnienie z wyzwalacza (INSERT); test_2d_decision_register_only_appends_to_its_own_tables.
      */
     private const ALLOWED_SQL_WRITES = [
         'core/class/AccountModeStore.php::change::INSERT' => 2,
@@ -69,6 +71,9 @@ final class WritePathChokePointTest extends TestCase
         'core/class/BankImport.class.php::persistStatementBalances::INSERT' => 1,
         'core/class/BankImport.class.php::updateImportKey::UPDATE' => 1,
         'core/class/BankImport.class.php::writeLineRef::INSERT' => 1,
+        'core/class/DecisionRegister.php::insertDecision::INSERT' => 1,
+        'core/class/DecisionRegister.php::insertSides::INSERT' => 2,
+        'core/class/DecisionRegister.php::invalidateLine::INSERT' => 1,
         'core/class/EvidenceRegistry.php::insertEvidence::INSERT' => 1,
         'core/class/EvidenceRegistry.php::insertHeader::INSERT' => 1,
         'core/class/EvidenceRegistry.php::insertSource::INSERT' => 1,
@@ -137,6 +142,26 @@ final class WritePathChokePointTest extends TestCase
         )), $writes, 'every write of the register is inventoried');
         $this->assertSame($writes, $ownTable, 'and names one of its own tables');
         $this->assertSame([], self::calls(self::REGISTER, $source, '/->\s*(' . self::CORE_WRITE_METHODS . '|writePlan)\s*\(/'));
+    }
+
+    /**
+     * 2D-1 (UZG-61): rejestr decyzji tylko dopisuje — żadnego UPDATE ani DELETE — i tylko do swoich
+     * trzech tabel; nie woła metod zapisu rdzenia ani writePlan().
+     */
+    public function test_2d_decision_register_only_appends_to_its_own_tables(): void
+    {
+        $file = 'core/class/DecisionRegister.php';
+        $source = (string) file_get_contents(self::ROOT . '/' . $file);
+        $this->assertSame(0, preg_match_all('/[\'"]\s*(UPDATE|DELETE\s+FROM|REPLACE|TRUNCATE)\b/i', $source), 'append-only');
+        $writes = preg_match_all('/[\'"]\s*INSERT\s+INTO\s*[\'"]/i', $source);
+        $ownTable = preg_match_all('/[\'"]\s*INSERT\s+INTO\s*[\'"]\s*\.\s*MAIN_DB_PREFIX\s*\.\s*self::(DECISION|BANK|LINE)_TABLE\b/i', $source);
+        $this->assertSame(array_sum(array_filter(
+            self::ALLOWED_SQL_WRITES,
+            static fn(string $key): bool => strpos($key, $file) === 0,
+            ARRAY_FILTER_USE_KEY
+        )), $writes, 'every write of the decision register is inventoried');
+        $this->assertSame($writes, $ownTable, 'and names one of its own tables');
+        $this->assertSame([], self::calls($file, $source, '/->\s*(' . self::CORE_WRITE_METHODS . '|writePlan)\s*\(/'));
     }
 
     public function test_the_inventory_recognises_new_write_paths(): void

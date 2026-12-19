@@ -3,6 +3,7 @@
 namespace BankImport\Reconcile;
 
 require_once __DIR__ . '/AccountMatch.php';
+require_once __DIR__ . '/BankPositions.php';
 require_once __DIR__ . '/CamtDetailLinker.php';
 require_once __DIR__ . '/CamtParser.php';
 require_once __DIR__ . '/CanonicalDocument.php';
@@ -12,6 +13,7 @@ require_once __DIR__ . '/MatchInput.php';
 require_once __DIR__ . '/MatchRules.php';
 require_once __DIR__ . '/ReconcileEngine.php';
 require_once __DIR__ . '/ReconcileOutcome.php';
+require_once __DIR__ . '/RecordedDecision.php';
 require_once __DIR__ . '/StatementChecks.php';
 
 /**
@@ -27,6 +29,11 @@ require_once __DIR__ . '/StatementChecks.php';
  * wyciąg camt.053; wtedy strona Dolibarra jest czytana raz, w oknie wynikającym z reguł.
  * Linie i saldo to dwa odczyty bez wspólnej transakcji: linia dopisana między nimi daje
  * chwilową różnicę mostka, którą usuwa następne przeliczenie (bez bufora, §7.5).
+ *
+ * Zapisane decyzje (§30.2) przekłada BankPositions; do silnika idą tylko te, które dotyczą
+ * przeliczenia (pozycja banku w zakresie albo linia w oknie dat), a ich linie spoza okna są
+ * doczytywane po identyfikatorze: decyzja `manual_pair` może łączyć linię spoza okna (§7.6),
+ * a brak linii w odczycie silnik uznaje za usunięcie (`stale_assignment`).
  */
 final class ReconcileService
 {
@@ -34,20 +41,24 @@ final class ReconcileService
     public const REFUSED_NO_USABLE_STATEMENT = 'no_usable_statement';
 
     /**
-     * @param list<string>          $contents treści plików camt.053 i camt.054 w kolejności podania
-     * @param array<string, string> $settings surowe teksty stałych modułu (MatchRules::SETTINGS)
+     * @param array<int, string>     $contents  treści plików camt.053 i camt.054 w kolejności podania; klucz
+     *                                         to klucz pliku w wyniku i we współrzędnych decyzji (w kleju
+     *                                         identyfikator dowodu)
+     * @param array<string, string>  $settings  surowe teksty stałych modułu (MatchRules::SETTINGS)
+     * @param list<RecordedDecision> $decisions obowiązujące decyzje rachunku
      */
-    public static function run(LedgerAccount $account, LedgerSource $ledger, array $contents, array $settings): ReconcileOutcome
+    public static function run(LedgerAccount $account, LedgerSource $ledger, array $contents, array $settings, array $decisions = []): ReconcileOutcome
     {
         $files = [];
         $checked = [];
         $usable = [CanonicalDocument::TYPE_STATEMENT => [], CanonicalDocument::TYPE_NOTIFICATION => []];
         $ofAccount = [];
-        foreach (array_values($contents) as $file => $content) {
+        $sources = [];
+        foreach ($contents as $file => $content) {
             $parsed = CamtParser::parse($content);
             $document = $parsed->document;
             $files[] = ['file' => $file, 'messageType' => $document === null ? null : $document->messageType, 'errors' => $parsed->errors];
-            foreach ($document === null ? [] : $document->statements as $statement) {
+            foreach ($document === null ? [] : $document->statements as $statementIndex => $statement) {
                 $records = StatementChecks::run($statement);
                 $accountMatch = AccountMatch::check($statement, $account->currency, $account->iban, $account->accountNumber);
                 $records[] = $accountMatch;
@@ -65,12 +76,15 @@ final class ReconcileService
                 }
                 if (!$blocking) {
                     $usable[$document->messageType][] = $statement;
+                    if ($isStatement) {
+                        $sources[] = ['file' => $file, 'statementIndex' => $statementIndex];
+                    }
                 }
             }
         }
         $continuity = StatementChecks::continuity($ofAccount);
-        $refused = static fn(string $code, ?array $link = null, ?MatchRules $rules = null): ReconcileOutcome
-            => new ReconcileOutcome($code, $files, $checked, $continuity, $link, $rules, null);
+        $refused = static fn(string $code, ?array $link = null, ?MatchRules $rules = null, ?BankPositions $positions = null, array $assignments = []): ReconcileOutcome
+            => new ReconcileOutcome($code, $files, $checked, $continuity, $link, $rules, null, $positions, $assignments);
 
         if ($usable[CanonicalDocument::TYPE_STATEMENT] === []) {
             return $refused(self::REFUSED_NO_USABLE_STATEMENT);
@@ -78,6 +92,13 @@ final class ReconcileService
         $linked = CamtDetailLinker::link($usable[CanonicalDocument::TYPE_STATEMENT], $usable[CanonicalDocument::TYPE_NOTIFICATION]);
         // Wyciągi po dopięciu idą do silnika; w wyniku zostaje tylko raport dopięcia.
         $link = array_diff_key($linked->toArray(), ['statements' => true]);
+        // Dopięcie zachowuje kolejność wyciągów, więc współrzędne idą za nimi pozycja w pozycję.
+        foreach ($linked->statements as $position => $statement) {
+            $sources[$position]['statement'] = $statement;
+        }
+        $positions = BankPositions::of((string) $account->accountId, $sources);
+        $translated = array_map(static fn(RecordedDecision $decision): array => $positions->translate($decision), $decisions);
+        $assignments = array_merge([], ...array_column($translated, 'assignments'));
 
         [$periodFrom, $periodTo] = self::period($linked->statements);
         if ($periodFrom === null) {
@@ -89,24 +110,58 @@ final class ReconcileService
             if ($e->getMessage() !== MatchRules::INVALID_SETTINGS) {
                 throw $e;
             }
-            return $refused(MatchRules::INVALID_SETTINGS, $link);
+            return $refused(MatchRules::INVALID_SETTINGS, $link, null, $positions, $assignments);
         }
 
         try {
             $lines = $ledger->lines($rules->ledgerFrom(), $rules->ledgerTo());
+            [$relevant, $missing] = self::relevantDecisions($translated, $decisions, $lines);
+            if ($missing !== []) {
+                $lines = array_merge($lines, $ledger->linesById($missing));
+            }
             $balance = $ledger->balanceAt($rules->periodTo);
         } catch (\RuntimeException $e) {
-            return $refused(LedgerSource::UNREADABLE, $link, $rules);
+            return $refused(LedgerSource::UNREADABLE, $link, $rules, $positions, $assignments);
         }
 
         try {
-            $input = new MatchInput($account->entity, $account->accountId, $account->currency, $linked->statements, $lines, [], $rules, $balance);
+            $input = new MatchInput($account->entity, $account->accountId, $account->currency, $linked->statements, $lines, $relevant, $rules, $balance);
         } catch (\InvalidArgumentException $e) {
             // MatchInput::MIXED_ACCOUNTS: wyciągi zgodne z rachunkiem, ale zapisane różnie
             // (np. wielkość liter IBAN); DUPLICATE_LEDGER_LINE_ID: strona Dolibarra niespójna.
-            return $refused($e->getMessage(), $link, $rules);
+            return $refused($e->getMessage(), $link, $rules, $positions, $assignments);
         }
-        return new ReconcileOutcome(null, $files, $checked, $continuity, $link, $rules, ReconcileEngine::match($input));
+        return new ReconcileOutcome(null, $files, $checked, $continuity, $link, $rules, ReconcileEngine::match($input), $positions, $assignments);
+    }
+
+    /**
+     * Przypisania decyzji dotyczących przeliczenia (pozycja banku w zakresie albo linia wczytana
+     * w oknie) i identyfikatory ich linii, których nie ma w oknie.
+     *
+     * @param list<array{assignments: list<PriorAssignment>, inScope: bool}> $translated
+     * @param list<RecordedDecision> $decisions
+     * @param list<LedgerLine>       $lines
+     * @return array{0: list<PriorAssignment>, 1: list<int>}
+     */
+    private static function relevantDecisions(array $translated, array $decisions, array $lines): array
+    {
+        $loaded = array_flip(array_map(static fn(LedgerLine $line): int => $line->id, $lines));
+        $relevant = [];
+        $missing = [];
+        foreach ($decisions as $index => $decision) {
+            $lineIds = $decision->ledgerLineIds();
+            if (!$translated[$index]['inScope'] && array_intersect_key(array_flip($lineIds), $loaded) === []) {
+                continue;
+            }
+            $relevant = array_merge($relevant, $translated[$index]['assignments']);
+            foreach ($lineIds as $lineId) {
+                if (!isset($loaded[$lineId])) {
+                    $missing[$lineId] = $lineId;
+                }
+            }
+        }
+        sort($missing);
+        return [$relevant, array_values($missing)];
     }
 
     /**

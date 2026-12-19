@@ -2,7 +2,11 @@
 
 namespace BankImport\Tests\Unit;
 
+use BankImport\DecisionRegister;
 use BankImport\EvidenceRegistry;
+use BankImport\Reconcile\DecisionHistory;
+use BankImport\Reconcile\EntryIdentity;
+use BankImport\Reconcile\RecordedDecision;
 use BankImport\Reconcile\CanonicalDocument;
 use BankImport\Reconcile\StatementRegister;
 use PHPUnit\Framework\TestCase;
@@ -77,9 +81,62 @@ final class RegisterSchemaTest extends TestCase
         $this->assertStringNotContainsString('EvidenceRegistry', $descriptor);
     }
 
+    /** 2D (§30.1): historia decyzji tylko dopisywana, bez klucza unikalnego na celu wiersza kończącego. */
+    public function test_decision_table_holds_the_append_only_history(): void
+    {
+        $sql = $this->sqlOf(DecisionRegister::DECISION_TABLE);
+        foreach (['rowid', 'entity', 'fk_account', 'decision_type', 'fk_decision_revoked', 'reason', 'note', 'fk_user', 'date_decision'] as $column) {
+            $this->assertColumn($sql, $column);
+        }
+        $this->assertTextHolds($sql, 'decision_type', max(array_map('strlen', DecisionHistory::TYPES)));
+        $this->assertTextHolds($sql, 'reason', max(array_map('strlen', DecisionHistory::REASONS)));
+        $this->assertTextFits($sql, 'note', DecisionRegister::NOTE_MAX_LENGTH);
+        $keys = $this->keysOf(DecisionRegister::DECISION_TABLE);
+        $this->assertMatchesRegularExpression('/ADD INDEX \w+\s*\(\s*fk_account\s*\)/', $keys);
+        $this->assertMatchesRegularExpression('/ADD INDEX \w+\s*\(\s*fk_decision_revoked\s*\)/', $keys);
+        $this->assertStringNotContainsString('UNIQUE', $keys, 'a revocation and an invalidation of one decision may both be written');
+    }
+
+    /** 2D (§30.1, W-5 B): strona banku jako tożsamość z wersją przepisu, współrzędne i migawka. */
+    public function test_decision_bank_table_holds_identity_coordinates_and_snapshot(): void
+    {
+        $sql = $this->sqlOf(DecisionRegister::BANK_TABLE);
+        foreach (['rowid', 'fk_decision', 'identity', 'identity_recipe', 'level', 'fk_evidence', 'statement_index', 'entry_index',
+            'detail_index', 'amount_minor', 'currency', 'booking_date', 'detail_hash'] as $column) {
+            $this->assertColumn($sql, $column);
+        }
+        $this->assertMatchesRegularExpression('/^\s*identity\s+char\(64\)\s+NOT NULL/m', $sql);
+        $this->assertMatchesRegularExpression('/^\s*detail_hash\s+char\(64\)/m', $sql);
+        $this->assertTextHolds($sql, 'identity_recipe', strlen(EntryIdentity::RECIPE));
+        $this->assertTextHolds($sql, 'level', max(strlen(RecordedDecision::LEVEL_ENTRY), strlen(RecordedDecision::LEVEL_DETAIL)));
+        $this->assertMatchesRegularExpression('/^\s*amount_minor\s+bigint\b/m', $sql, 'minor units');
+        $this->assertMatchesRegularExpression('/ADD UNIQUE INDEX \w+\s*\(\s*fk_decision\s*,\s*identity\s*\)/', $this->keysOf(DecisionRegister::BANK_TABLE));
+    }
+
+    public function test_decision_line_table_holds_the_line_snapshot_found_by_line(): void
+    {
+        $sql = $this->sqlOf(DecisionRegister::LINE_TABLE);
+        foreach (['rowid', 'fk_decision', 'fk_bank', 'amount_minor_snapshot', 'dateo_snapshot'] as $column) {
+            $this->assertColumn($sql, $column);
+        }
+        $this->assertMatchesRegularExpression('/^\s*amount_minor_snapshot\s+bigint\b/m', $sql);
+        $keys = $this->keysOf(DecisionRegister::LINE_TABLE);
+        $this->assertMatchesRegularExpression('/ADD UNIQUE INDEX \w+\s*\(\s*fk_decision\s*,\s*fk_bank\s*\)/', $keys);
+        $this->assertMatchesRegularExpression('/ADD INDEX \w+\s*\(\s*fk_bank\s*\)/', $keys);
+    }
+
+    public function test_no_decision_table_has_a_column_for_the_account_number_or_a_foreign_key(): void
+    {
+        foreach (DecisionRegister::TABLES as $table) {
+            $this->assertDoesNotMatchRegularExpression(self::FORBIDDEN_COLUMNS, $this->sqlOf($table), $table);
+            $statements = preg_replace('/--.*$/m', '', $this->sqlOf($table) . $this->keysOf($table));
+            $this->assertDoesNotMatchRegularExpression('/FOREIGN\s+KEY|REFERENCES/i', $statements, $table);
+        }
+    }
+
     public function test_harness_lists_the_register_tables_among_the_module_tables(): void
     {
-        foreach ([EvidenceRegistry::EVIDENCE_TABLE, EvidenceRegistry::SOURCE_TABLE, EvidenceRegistry::HEADER_TABLE] as $table) {
+        foreach (array_merge([EvidenceRegistry::EVIDENCE_TABLE, EvidenceRegistry::SOURCE_TABLE, EvidenceRegistry::HEADER_TABLE], DecisionRegister::TABLES) as $table) {
             $this->assertContains($table, \BankImport\Tests\Support\Integration\HarnessFixtures::MODULE_TABLES);
         }
     }

@@ -24,7 +24,8 @@
 require_once DOL_DOCUMENT_ROOT.'/core/triggers/dolibarrtriggers.class.php';
 
 /**
- * Deletes a line's keystone matching-keys row when the underlying llx_bank line is deleted.
+ * Deletes a line's keystone matching-keys row when the underlying llx_bank line is deleted, and ends
+ * the reconcile-mode decisions that hold the line (DecisionRegister::invalidateLine()).
  *
  * llx_bankimport_line_ref is keyed on fk_bank with no FK-cascade (Dolibarr convention), so deleting an
  * llx_bank line would otherwise leave a stale row. Such a row is INERT for matching — the engine reads
@@ -50,7 +51,7 @@ class InterfaceLineRef extends DolibarrTriggers
 
 		$this->name = preg_replace('/^Interface/i', '', get_class($this));
 		$this->family = "bankimport";
-		$this->description = "Keeps the bankimport line_ref side-table free of orphans on bank-line deletion.";
+		$this->description = "Keeps the bankimport line_ref side-table free of orphans and ends reconcile decisions on bank-line deletion.";
 		$this->version = self::VERSIONS['prod'];
 		$this->picto = 'bank-import-logo@bankimport';
 		$this->errors = [];
@@ -76,6 +77,12 @@ class InterfaceLineRef extends DolibarrTriggers
 		if ($fkBank <= 0) {
 			return 0;
 		}
+
+		// Reconcile mode (docs/specs/tryb-uzgadniaj.md §30.3, UZG-62): decisions holding the line end with
+		// an 'invalidate' row. Best effort like the cleanup below; loaded only for this event, so other
+		// events do not pull in the reconcile classes.
+		require_once __DIR__.'/../class/DecisionRegister.php';
+		\BankImport\DecisionRegister::invalidateLine($this->db, $fkBank, $user);
 
 		// BEST-EFFORT: must NEVER return < 0 here — a negative return rolls back AccountLine::delete()
 		// and would BLOCK the native bank-line deletion. On our own failure we log and report 0 (no-op),

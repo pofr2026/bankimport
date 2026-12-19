@@ -5,6 +5,8 @@ namespace BankImport\Reconcile;
 require_once __DIR__ . '/ImmutableProperties.php';
 require_once __DIR__ . '/MatchRules.php';
 require_once __DIR__ . '/MatchResult.php';
+require_once __DIR__ . '/BankPositions.php';
+require_once __DIR__ . '/PriorAssignment.php';
 
 /**
  * Wynik jednego przeliczenia ReconcileService (docs/specs/tryb-uzgadniaj.md §28): co z każdym
@@ -14,12 +16,17 @@ require_once __DIR__ . '/MatchResult.php';
  *
  * @property-read string  $status     STATUS_COMPUTED albo STATUS_REFUSED
  * @property-read ?string $refusal    kod odmowy; null, gdy policzono
+ * Pozycje banku ze współrzędnymi i przełożenie każdej podanej decyzji na przypisania silnika są
+ * dla kleju rejestru decyzji (§30.2, §30.3); nie wchodzą do toArray().
+ *
  * @property-read list<array{file: int, messageType: ?string, errors: list<array<string, int|string>>}> $files
  * @property-read list<array{file: int, messageType: string, statementId: string, blocking: bool, checks: list<array<string, mixed>>}> $statements
  * @property-read list<array<string, mixed>> $continuity rekordy StatementChecks::continuity()
  * @property-read ?array{linked: list<array<string, mixed>>, unlinked: list<array<string, mixed>>, conflicts: list<array<string, mixed>>} $link
  * @property-read ?MatchRules  $rules
  * @property-read ?MatchResult $match
+ * @property-read ?BankPositions $positions pozycje banku przeliczenia; null przy odmowie przed dopięciem
+ * @property-read list<PriorAssignment> $assignments przełożenie każdej podanej decyzji (także spoza przeliczenia)
  */
 final class ReconcileOutcome
 {
@@ -36,6 +43,8 @@ final class ReconcileOutcome
     private ?array $link;
     private ?MatchRules $rules;
     private ?MatchResult $match;
+    private ?BankPositions $positions;
+    private array $assignments;
 
     public function __construct(
         ?string $refusal,
@@ -44,7 +53,9 @@ final class ReconcileOutcome
         array $continuity,
         ?array $link,
         ?MatchRules $rules,
-        ?MatchResult $match
+        ?MatchResult $match,
+        ?BankPositions $positions = null,
+        array $assignments = []
     ) {
         $this->status = $refusal === null ? self::STATUS_COMPUTED : self::STATUS_REFUSED;
         $this->refusal = $refusal;
@@ -54,6 +65,8 @@ final class ReconcileOutcome
         $this->link = $link;
         $this->rules = $rules;
         $this->match = $match;
+        $this->positions = $positions;
+        $this->assignments = $assignments;
     }
 
     /** Odmowa przed odczytem plików (rachunek, tryb, konfiguracja sprawdzane przez klej). */

@@ -2,6 +2,7 @@
 
 namespace BankImport\Tests\Unit\Reconcile;
 
+use BankImport\Reconcile\PriorAssignment;
 use BankImport\Reconcile\ReconcileEngine;
 use BankImport\Tests\Support\MatchInputBuilder as B;
 use PHPUnit\Framework\TestCase;
@@ -62,7 +63,7 @@ class ReconcileEngineAssignmentTest extends TestCase
         $statement = B::statement([['amount' => 12000, 'date' => '2026-01-05']]);
         $identity = B::identity($statement, 0);
         $accept = B::assignment(9, 'accept', $identity, [[41, 12000, '2026-01-05']]);
-        $stale = [['type' => 'stale_assignment', 'bankIdentities' => [$identity], 'ledgerLineIds' => [41], 'attribute' => null, 'deltaMinor' => null, 'decisionId' => 9]];
+        $stale = [['type' => 'stale_assignment', 'bankIdentities' => [$identity], 'ledgerLineIds' => [41], 'attribute' => 'ledger_line', 'deltaMinor' => null, 'decisionId' => 9]];
 
         $amountChanged = ReconcileEngine::match(B::input([$statement], [B::line(41, 12500, '2026-01-05')], ['assignments' => [$accept]]));
         $this->assertSame($stale, $amountChanged->conflicts);
@@ -231,5 +232,27 @@ class ReconcileEngineAssignmentTest extends TestCase
         $backward = ReconcileEngine::match(B::input([$statement], array_reverse($lines), ['assignments' => array_reverse($assignments)]))->toArray();
 
         $this->assertSame($forward, $backward);
+    }
+
+    /**
+     * 2D-3 (§30.2): decyzja, której pozycji klej nie umiał wskazać jednoznacznie po zmianie przepisu
+     * tożsamości, nie obowiązuje: `stale_assignment`, obie strony otwarte, nic z niej nie zastosowane.
+     */
+    public function test_2d3_unresolved_decision_is_stale_and_applies_nothing(): void
+    {
+        $statement = B::statement([['amount' => 12000, 'date' => '2026-01-05']]);
+        $identity = B::identity($statement, 0);
+        $lines = [B::line(41, 12000, '2026-01-05')];
+        foreach (['manual_pair', 'reject', 'explained'] as $type) {
+            $snapshots = $type === 'explained' ? [] : [['id' => 41, 'amountMinorSnapshot' => 12000, 'operationDateSnapshot' => '2026-01-05']];
+            $unresolved = new PriorAssignment(9, $type, $identity, $snapshots, false);
+
+            $result = ReconcileEngine::match(B::input([$statement], $lines, ['assignments' => [$unresolved]]));
+
+            $this->assertSame([['stale_assignment', 9]], array_map(static fn(array $c): array => [$c['type'], $c['decisionId']], $result->conflicts), $type);
+            $this->assertSame([[$identity, 41, 'proposed']], array_map(static fn(array $p): array => [$p['bankIdentity'], $p['ledgerLineId'], $p['state']], $result->pairs), $type);
+            $this->assertSame([], $result->missingInLedger, $type . ': bez oznaczenia explained');
+        }
+        $this->assertTrue((new PriorAssignment(9, 'accept', $identity))->resolved, 'domyślnie rozstrzygnięta');
     }
 }

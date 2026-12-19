@@ -12,7 +12,7 @@ use BankImport\Reconcile\LedgerSource;
  */
 final class InMemoryLedger implements LedgerSource
 {
-    /** @var list<array{string, string, string}> wywołania: ['lines', od, do] albo ['balanceAt', dzień, ''] */
+    /** @var list<array{string, string, string}> wywołania: ['lines', od, do], ['linesById', identyfikatory, ''] albo ['balanceAt', dzień, ''] */
     public array $calls = [];
 
     /** @param list<LedgerLine> $lines */
@@ -30,6 +30,15 @@ final class InMemoryLedger implements LedgerSource
             $this->lines,
             static fn(LedgerLine $line): bool => $line->operationDate >= $from && $line->operationDate <= $to
         ));
+    }
+
+    public function linesById(array $ids): array
+    {
+        $this->calls[] = ['linesById', implode(',', $ids), ''];
+        if ($this->broken) {
+            throw new \RuntimeException(LedgerSource::UNREADABLE);
+        }
+        return array_values(array_filter($this->lines, static fn(LedgerLine $line): bool => in_array($line->id, $ids, true)));
     }
 
     public function balanceAt(string $date): int

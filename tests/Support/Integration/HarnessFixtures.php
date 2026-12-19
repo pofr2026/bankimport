@@ -19,6 +19,7 @@ final class HarnessFixtures
     public const MODULE_TABLES = [
         'bankimport_statement', 'bankimport_line_ref', AccountModeStore::TABLE, AccountModeStore::LOG_TABLE,
         'bankimport_evidence', 'bankimport_stmt_source', 'bankimport_stmt_header',
+        'bankimport_decision', 'bankimport_decision_bank', 'bankimport_decision_line',
     ];
 
     /** Entity id no harness object uses: an account there stands for "another company" (UZG-05). */
