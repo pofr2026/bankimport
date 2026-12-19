@@ -73,6 +73,51 @@ class MoneyTest extends TestCase
         Money::toMinor($decimal, $currency);
     }
 
+    /** @return array<string, array{string, string, int}> */
+    public static function signedAmounts(): array
+    {
+        return [
+            'uznanie'                  => ['120.5', 'CHF', 12050],
+            'obciążenie'               => ['-120.5', 'CHF', -12050],
+            'zero'                     => ['0', 'CHF', 0],
+            'ujemne zero'              => ['-0', 'CHF', 0],
+            'waluta bez groszy'        => ['-1500', 'JPY', -1500],
+            'zera końcowe'             => ['-7.100', 'CHF', -710],
+            'D25 największa ujemna'    => ['-9999999999.99', 'CHF', -999999999999],
+            'D25 największa dodatnia'  => ['9999999999.99', 'CHF', 999999999999],
+        ];
+    }
+
+    /** 2B-2: kwota linii Dolibarra (zapis dziesiętny ze znakiem po zaokrągleniu) → jednostki minimalne. */
+    #[DataProvider('signedAmounts')]
+    public function test_2b2_to_minor_signed_converts_signed_decimal_text_exactly(string $decimal, string $currency, int $expected): void
+    {
+        $this->assertSame($expected, Money::toMinorSigned($decimal, $currency));
+    }
+
+    /** @return array<string, array{string}> */
+    public static function invalidSignedAmounts(): array
+    {
+        return [
+            'pusty'            => [''],
+            'sam minus'        => ['-'],
+            'podwójny minus'   => ['--1'],
+            'plus'             => ['+1'],
+            'spacja po znaku'  => ['- 1'],
+            'wykładnik'        => ['-1e5'],
+            'za dużo cyfr'     => ['-10000000000.00'],
+            'cyfra ponad wykładnik' => ['-1.005'],
+        ];
+    }
+
+    #[DataProvider('invalidSignedAmounts')]
+    public function test_2b2_to_minor_signed_rejects_anything_but_one_optional_minus(string $decimal): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('invalid_amount');
+        Money::toMinorSigned($decimal, 'CHF');
+    }
+
     public function test_exponent_defaults_to_two_with_named_exceptions(): void
     {
         $this->assertSame(2, Money::exponent('CHF'));

@@ -102,6 +102,19 @@ final class Money
         return (int) ($integer . str_pad($fraction, $exponent, '0'));
     }
 
+    /**
+     * Jak toMinor(), ale z jednym opcjonalnym minusem na początku: zapis kwoty ze znakiem,
+     * np. kwota linii Dolibarra po zaokrągleniu funkcją Dolibarra (2B-2, §12.1). `-0` to zero.
+     *
+     * @throws \InvalidArgumentException jak toMinor(), także dla znaku innego niż jeden minus
+     */
+    public static function toMinorSigned(string $decimal, string $currency): int
+    {
+        $negative = strncmp($decimal, '-', 1) === 0;
+        $minor = self::toMinor($negative ? substr($decimal, 1) : $decimal, $currency);
+        return $negative ? -$minor : $minor;
+    }
+
     /** Czy kwota w jednostkach minimalnych mieści się w zakresie, w którym sumy są dokładne. */
     public static function isInRange(int $minor): bool
     {

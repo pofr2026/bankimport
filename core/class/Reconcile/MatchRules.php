@@ -25,6 +25,26 @@ final class MatchRules
     public const DEFAULT_DAYS_AFTER = 5;
     public const DEFAULT_TRANSIT_DAYS = self::DEFAULT_DAYS_AFTER;
 
+    /**
+     * Nazwy stałych Dolibarra modułu, z których klej czyta reguły (2B-7, E17). Brak stałej albo
+     * pusty tekst = wartość domyślna; `transitDays` bez własnej wartości równa się `daysAfter` (§8).
+     */
+    public const SETTING_DAYS_BEFORE  = 'BANKIMPORT_RECONCILE_DAYS_BEFORE';
+    public const SETTING_DAYS_AFTER   = 'BANKIMPORT_RECONCILE_DAYS_AFTER';
+    public const SETTING_TRANSIT_DAYS = 'BANKIMPORT_RECONCILE_TRANSIT_DAYS';
+    public const SETTINGS = [self::SETTING_DAYS_BEFORE, self::SETTING_DAYS_AFTER, self::SETTING_TRANSIT_DAYS];
+
+    /**
+     * [do potwierdzenia, D2B] Górna granica każdej z trzech wartości: rok. Szersze okno nie ma
+     * sensu przy uzgadnianiu wyciągów, a granica trzyma okno linii w rozsądnym zakresie dat.
+     */
+    public const MAX_SETTING_DAYS = 366;
+
+    /** Kod wyjątku dla wartości konfiguracji, która nie jest liczbą dni w granicach. */
+    public const INVALID_SETTINGS = 'invalid_settings';
+
+    private const SETTING_PATTERN = '/\A\d{1,3}\z/';
+
     private int $daysBefore;
     private int $daysAfter;
     private int $transitDays;
@@ -45,6 +65,53 @@ final class MatchRules
         $this->transitDays = $transitDays;
         $this->periodFrom = $periodFrom;
         $this->periodTo = $periodTo;
+    }
+
+    /**
+     * Reguły z surowych tekstów stałych modułu (nazwa z SETTINGS → wartość). Wartość zła nie jest
+     * po cichu zastępowana domyślną: przeliczenie z nieznanymi regułami się nie odbywa.
+     *
+     * @param array<string, string> $settings
+     * @throws \InvalidArgumentException INVALID_SETTINGS dla wartości spoza 0…MAX_SETTING_DAYS;
+     *         jak konstruktor dla okresu
+     */
+    public static function fromSettings(array $settings, string $periodFrom, string $periodTo): self
+    {
+        $daysBefore = self::setting($settings, self::SETTING_DAYS_BEFORE) ?? self::DEFAULT_DAYS_BEFORE;
+        $daysAfter = self::setting($settings, self::SETTING_DAYS_AFTER) ?? self::DEFAULT_DAYS_AFTER;
+        $transitDays = self::setting($settings, self::SETTING_TRANSIT_DAYS) ?? $daysAfter;
+        return new self($daysBefore, $daysAfter, $transitDays, $periodFrom, $periodTo);
+    }
+
+    /**
+     * Pierwszy dzień linii Dolibarra potrzebnych przeliczeniu: linia może poprzedzać
+     * księgowanie pierwszego dnia okresu o `daysBefore` (R6, §8).
+     */
+    public function ledgerFrom(): string
+    {
+        return CalendarDate::shift($this->periodFrom, -$this->daysBefore);
+    }
+
+    /**
+     * Ostatni dzień linii potrzebnych przeliczeniu: para z księgowaniem ostatniego dnia okresu
+     * sięga `daysAfter` dni dalej, a za nią jeszcze `transitDays` dni pozycji w drodze (§8).
+     */
+    public function ledgerTo(): string
+    {
+        return CalendarDate::shift($this->periodTo, $this->daysAfter + $this->transitDays);
+    }
+
+    /** @param array<string, string> $settings */
+    private static function setting(array $settings, string $name): ?int
+    {
+        $value = trim((string) ($settings[$name] ?? ''));
+        if ($value === '') {
+            return null;
+        }
+        if (preg_match(self::SETTING_PATTERN, $value) !== 1 || (int) $value > self::MAX_SETTING_DAYS) {
+            throw new \InvalidArgumentException(self::INVALID_SETTINGS);
+        }
+        return (int) $value;
     }
 
     /** @return array<string, int|string> */

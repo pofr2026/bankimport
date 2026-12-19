@@ -133,7 +133,7 @@ class ReconcilePurityContractTest extends TestCase
             $script = 'require ' . var_export($file, true) . ';'
                 . 'foreach (' . var_export($used, true) . ' as $c) {'
                 . ' $n = "BankImport\\\\Reconcile\\\\" . $c;'
-                . ' if (!class_exists($n, false) && !trait_exists($n, false)) { fwrite(STDERR, $c); exit(1); }'
+                . ' if (!class_exists($n, false) && !trait_exists($n, false) && !interface_exists($n, false)) { fwrite(STDERR, $c); exit(1); }'
                 . '}';
             $output = [];
             exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($script) . ' 2>&1', $output, $exitCode);

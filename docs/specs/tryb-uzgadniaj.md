@@ -239,7 +239,7 @@ Okres uzgodnienia to suma okresów (`FrToDt`) wczytanych wyciągów rachunku obj
 
 - **Pozycja w drodze (`in_transit`):** linia Dolibarra bez pary, której `dateo` leży w ostatnich `transitDays` dniach okresu albo po jego końcu (w zakresie wczytanym przez klej). Nie jest liczona jako brak. `transitDays` to konfiguracja, domyślnie równa `daysAfter` z R6 (nazwana stała domyślna). [do potwierdzenia]
 - Po wczytaniu następnego wyciągu przeliczenie obejmuje oba; pozycja w drodze paruje się zwykłą regułą R6 ponad granicą wyciągów albo, po upływie okna, staje się `missing_in_statement`.
-- Symetrycznie: wpis z początku okresu może mieć linię z datą sprzed okresu, dlatego klej wczytuje linie z zakresu [początek − `daysAfter`, koniec + `daysBefore` + `transitDays`].
+- Symetrycznie: wpis z początku okresu może mieć linię z datą sprzed okresu, dlatego klej wczytuje linie z zakresu [początek − `daysBefore`, koniec + `daysAfter` + `transitDays`] (poprawione w 2B, §28.1).
 - Linia już uzgodniona natywnie (`rappro = 1`) z numerem wyciągu innego okresu, bez pary w bieżącym, nie jest ani brakiem, ani pozycją w drodze; trafia na listę informacyjną `reconciled_elsewhere`.
 
 **Mostek sald** (dowód, że listy są kompletne) na dzień końca okresu D:
@@ -1642,3 +1642,18 @@ Bramka 2 (jeden recenzent Opus, tylko odczyt, diff `283c138`..drzewo robocze): 0
 ### 27.9 Następny krok
 
 2B (klej tylko do odczytu, §25.4) w nowej sesji. Kontrakt K1: tabela trybu istnieje (publiczne kolumny bez zmian względem K1 §1.5), karta K1 w `melody-meads-ops` mówi jeszcze „tabela jeszcze nie istnieje” — do aktualizacji przez sesję główną.
+
+## 28. Przyrost 2B: klej tylko do odczytu (2026-12-19, tryb max, `deep`)
+
+**Status: w toku** (sesja zadaniowa linii BankImport, polecenie sesji głównej; W-0 przyjęte 2026-12-19). Zakres: kryteria 2B-1…2B-7 z §25.4 oraz odłożone G2A-6 (`accountExists()` bez filtra podmiotu, §27.7). Bez zapisu, bez punktu wejścia HTTP, bez schematu; wersja modułu bez zmian (0.0.18).
+
+### 28.1 Krok 1: czysta orkiestracja (J)
+
+- `Money::toMinorSigned()`: zapis dziesiętny z jednym opcjonalnym minusem → jednostki minimalne (dla kwot Dolibarra po zaokrągleniu, 2B-2); reszta reguł jak `toMinor()`.
+- `CalendarDate::shift()`: przesunięcie daty o dni kalendarzowe samą arytmetyką kalendarza (bez zegara i strefy; `gmdate` jest w `Reconcile/` zakazane).
+- `MatchRules::fromSettings()`: reguły z surowych tekstów stałych modułu `BANKIMPORT_RECONCILE_DAYS_BEFORE`, `…_DAYS_AFTER`, `…_TRANSIT_DAYS` (`MatchRules::SETTINGS`); brak albo pusty tekst = wartość domyślna z `MatchRules`, `transitDays` bez własnej wartości = `daysAfter` (§8); wartość spoza 0…`MAX_SETTING_DAYS` (366) = odmowa `invalid_settings`, nie cicha wartość domyślna. `ledgerFrom()`/`ledgerTo()`: okno linii [początek − `daysBefore`, koniec + `daysAfter` + `transitDays`].
+- `LedgerSource` (interfejs strony Dolibarra: `lines(od, do)`, `balanceAt(dzień)`), `LedgerAccount` (podmiot, rachunek, waluta, IBAN i numer tylko w pamięci, zrzut bez numerów), `ReconcileOutcome` (wynik z `toArray()`).
+- `ReconcileService::run(LedgerAccount, LedgerSource, treści plików, ustawienia)`: parser każdego pliku; dla każdego wyciągu i awiza `StatementChecks::run()` plus `AccountMatch::check()` (`account_match` jest kontrolą blokującą §6, więc wyciąg obcego rachunku albo waluty nie bierze udziału w parowaniu, UZG-27); ciągłość z wyciągów tego rachunku; `CamtDetailLinker` na wyciągach i awizach bez blokady; okres z `FrToDt` (bez `FrToDt`: daty księgowania); reguły; linie i saldo raz, w oknie reguł; `MatchInput` i silnik. Odmowy: `no_usable_statement`, `invalid_settings`, `ledger_unreadable`, `mixed_accounts`; odmowa zachowuje kontrole policzone przed nią. Wynik nie zawiera numeru rachunku (UZG-63).
+- `ReconcilePurityContractTest` rozpoznaje teraz także interfejsy (pierwszy interfejs w `Reconcile/`); nowe klasy podlegają kontraktowi czystości bez wyjątków.
+- Dowód Red (`vendor/bin/phpunit --filter 'MoneyTest|CalendarDateTest|MatchRulesSettingsTest|ReconcileServiceTest'`, przed kodem): Tests: 91, Errors: 42, Failures: 9 — `Interface "BankImport\Reconcile\LedgerSource" not found` (17), `Call to undefined method …Money::toMinorSigned()` (8), `…CalendarDate::shift()` (8), `…MatchRules::fromSettings()` (5), `…ledgerFrom()`, `Undefined constant …MatchRules::SETTINGS` (2); porażki: odrzucenia `toMinorSigned` i przypadki `shift` z dostawców danych. Po kodzie: `vendor/bin/phpunit` 596 zielonych, 9 pomijanych.
+- Poprawka tekstu §8: okno wczytywanych linii to [początek − `daysBefore`, koniec + `daysAfter` + `transitDays`] (linia może poprzedzać księgowanie o `daysBefore`, R6); §8 miał zamienione `daysBefore` i `daysAfter`. Przy wartościach domyślnych 5/5 bez różnicy.

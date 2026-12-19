@@ -17,6 +17,10 @@ final class CalendarDate
 
     private const SECONDS_PER_DAY = 86400;
 
+    /** Stałe algorytmu shift(): 400-letnia era kalendarza gregoriańskiego liczona od 0000-03-01. */
+    private const DAYS_PER_ERA = 146097;
+    private const DAYS_FROM_ERA_START_TO_EPOCH = 719468;
+
     /** Czy tekst jest istniejącą datą kalendarzową w postaci `RRRR-MM-DD`. */
     public static function isValid(string $date): bool
     {
@@ -49,5 +53,26 @@ final class CalendarDate
         }
         [$year, $month, $day] = array_map('intval', explode('-', $date));
         return intdiv(gmmktime(0, 0, 0, $month, $day, $year), self::SECONDS_PER_DAY);
+    }
+
+    /**
+     * Data przesunięta o podaną liczbę dni kalendarzowych (ujemna: wstecz), np. granice okna
+     * linii wczytywanych przez klej (§8). Zamiana numeru dnia na datę samą arytmetyką
+     * kalendarza gregoriańskiego (algorytm „civil from days”, H. Hinnant), bez zegara i strefy.
+     *
+     * @throws \InvalidArgumentException dla tekstu, który nie jest poprawną datą
+     */
+    public static function shift(string $date, int $days): string
+    {
+        $z = self::dayNumber($date) + $days + self::DAYS_FROM_ERA_START_TO_EPOCH;
+        $era = intdiv($z >= 0 ? $z : $z - self::DAYS_PER_ERA + 1, self::DAYS_PER_ERA);
+        $dayOfEra = $z - $era * self::DAYS_PER_ERA;
+        $yearOfEra = intdiv($dayOfEra - intdiv($dayOfEra, 1460) + intdiv($dayOfEra, 36524) - intdiv($dayOfEra, self::DAYS_PER_ERA - 1), 365);
+        $dayOfYear = $dayOfEra - (365 * $yearOfEra + intdiv($yearOfEra, 4) - intdiv($yearOfEra, 100));
+        $monthFromMarch = intdiv(5 * $dayOfYear + 2, 153);
+        $day = $dayOfYear - intdiv(153 * $monthFromMarch + 2, 5) + 1;
+        $month = $monthFromMarch < 10 ? $monthFromMarch + 3 : $monthFromMarch - 9;
+        $year = $yearOfEra + $era * 400 + ($month <= 2 ? 1 : 0);
+        return sprintf('%04d-%02d-%02d', $year, $month, $day);
     }
 }
