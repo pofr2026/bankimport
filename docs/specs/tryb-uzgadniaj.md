@@ -1854,3 +1854,25 @@ Dowód Red poprawek (przed kodem): `vendor/bin/phpunit --filter 'StatementRegist
 ### 29.9 Następny krok
 
 2D (rejestr decyzji, §25.4) w nowej sesji: decyzja niesie współrzędne źródła z `llx_bankimport_stmt_source` (dowód, pozycja wyciągu, numer wpisu i szczegółu) i wersję przepisu tożsamości. D6-3 może ruszyć na `EvidenceRegistry::ingest()` z kanałem `ebics` (powiązanie z kontenerem po jego stronie, D2C-m). Punkt wejścia przebudowy (D2C-o) i ekran rejestru: 2E. Do decyzji właściciela: D2C-a…q; pytanie G2C-17 do N1.
+
+## 30. Przyrost 2D: rejestr decyzji (2026-12-19, tryb max, `deep`)
+
+**Status: w toku** (sesja zadaniowa linii BankImport, polecenie sesji głównej; W-0, W-1, W-5 przyjęte przez właściciela 2026-12-19, §25.7). Zakres: kryteria 2D-1…2D-6 z §25.4, UZG-61, UZG-62, decyzje z §7.6, unieważnienie wyzwalaczem i przy nieaktualnej migawce, przeliczenie decyzji po zmianie przepisu tożsamości (N-1), aktualizacja z `v0.0.18` i `78ab994`. Bez punktu wejścia HTTP (ekran i uprawnienie `reconcile` to 2E, W-6), bez 2E i D6-3, bez podbicia wersji, bez nowych zależności. Gałąź `claude/d3cz2-2d`.
+
+### 30.1 Model
+
+- **Decyzja** (`llx_bankimport_decision`, tylko dopisywanie): wiersz pierwotny (`accept`, `reject`, `manual_pair`, `manual_group`, `explained`, §7.6) albo wiersz kończący inny wiersz pierwotny tego rachunku: `revoke` (człowiek) i `invalidate` (moduł; powód `line_deleted` z wyzwalacza albo `stale_assignment` z przeliczenia). Kolumny: rachunek, podmiot, typ, `fk_decision_revoked` (cel wiersza kończącego), `reason`, `note` (obowiązkowy dla `explained`), kto i kiedy. Żaden wiersz nie jest zmieniany ani usuwany; stan na dowolną chwilę to wiersze pierwotne z datą nie późniejszą niż ta chwila, bez tych, które do tej chwili zakończono (`DecisionHistory`).
+- **Strona banku decyzji** (`llx_bankimport_decision_bank`, W-5 B): jedna pozycja banku na wiersz (decyzja `manual_group` z kilkoma pozycjami ma kilka wierszy): tożsamość z `EntryIdentity` i wersja przepisu, którym ją policzono; **współrzędne źródła** (dowód, pozycja wyciągu w pliku, `entryIndex` wpisu, `detailIndex` szczegółu albo brak) i **migawka strony banku** (poziom, kwota w jednostkach minimalnych, waluta, data księgowania).
+- **Linie decyzji** (`llx_bankimport_decision_line`): linia `llx_bank` z migawką kwoty (jednostki minimalne) i daty operacji (§7.5).
+- Bez tabel wpisów i szczegółów (W-5 B): pozycje banku są wyliczane z archiwum przy każdym przeliczeniu.
+
+### 30.2 Przeliczenie z decyzjami
+
+- Zakres przeliczenia to lista dowodów zarejestrowanych dla rachunku (`EvidenceRegistry::contents()`, pliki z archiwum ze sprawdzeniem skrótu); obowiązujące decyzje rachunku idą do `ReconcileService::run()` jako `RecordedDecision`.
+- Tożsamość pozycji decyzji: przy bieżącej wersji przepisu tożsamość zapisana; przy innej (N-1, 2D-3) pozycja wskazana współrzędnymi w plikach zakresu (`BankPositions`), z kontrolą migawki strony banku. Migawka niezgodna albo dwie pozycje decyzji wskazujące tę samą tożsamość: decyzja **nierozstrzygnięta**, silnik zgłasza `stale_assignment` i niczego z niej nie stosuje. Plik decyzji spoza zakresu: pozycja poza przeliczeniem, jak przy bieżącym przepisie (linia zajęta, `reconciledElsewhere`).
+- Do silnika idą tylko decyzje dotyczące przeliczenia (pozycja w zakresie albo linia w oknie dat); ich linie spoza okna są doczytywane po identyfikatorze (`LedgerSource::linesById()`), bo linia decyzji `manual_pair` może leżeć poza oknem (§7.6), a jej brak w odczycie silnik uznałby za usunięcie.
+
+### 30.3 Zapis
+
+- `DecisionRegister::record()` w jednej transakcji z blokadą wiersza rachunku (`FOR UPDATE`, jak `EvidenceRegistry`): obowiązujące decyzje, przeliczenie zakresu, unieważnienia `stale_assignment` dla decyzji, które przeliczenie uznało za nieaktualne, kontrola (`ManualDecisionValidator`, pozycje z zakresu, linie rachunku, dla `accept` para nadal proponowana, dla `reject` para proponowana albo w jednej grupie niejednoznacznej), zapis. Odmowa nie zapisuje niczego (także unieważnień).
+- `revoke()`: tylko obowiązujący wiersz pierwotny tego rachunku. Wyzwalacz `BANKACCOUNTLINE_DELETE`: dla każdej obowiązującej decyzji z usuniętą linią wiersz `invalidate` / `line_deleted`; nigdy nie zwraca błędu (usunięcie linii nie może zależeć od modułu, 2D-2), nie blokuje wiersza rachunku (zakleszczenie wycofałoby usunięcie); gdy mu się nie uda, przeliczenie i tak widzi brak linii (`stale_assignment`), a najbliższy zapis dopisuje unieważnienie.
