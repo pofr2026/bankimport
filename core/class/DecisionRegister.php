@@ -245,6 +245,24 @@ final class DecisionRegister
     }
 
     /**
+     * result() together with the history rows the run's decisions were read from (one account check, one
+     * read of the history), for the read facade's decision list (§36).
+     *
+     * @param list<int> $evidenceIds
+     * @return array{0: ReconcileOutcome, 1: list<array{id: int, type: string, target: ?int, reason: ?string, note: ?string, user: int, date: string}>}
+     *         the history is empty when the run is refused
+     */
+    public function resultWithHistory(int $accountId, array $evidenceIds): array
+    {
+        $ledger = $this->open($accountId);
+        if (is_string($ledger)) {
+            return array(ReconcileOutcome::refused($ledger), array());
+        }
+        $run = $this->runScope($ledger, $accountId, $evidenceIds);
+        return is_string($run) ? array(ReconcileOutcome::refused($run), array()) : array($run[0], $run[2]);
+    }
+
+    /**
      * The account's history (2D-1), oldest first.
      *
      * @return list<array{id: int, type: string, target: ?int, reason: ?string, note: ?string, user: int, date: string}>|string
@@ -414,7 +432,8 @@ final class DecisionRegister
      * One reconcile run of the scope with the account's effective decisions.
      *
      * @param list<int> $evidenceIds
-     * @return array{0: ReconcileOutcome, 1: list<RecordedDecision>}|string the run and the decisions, or a refusal
+     * @return array{0: ReconcileOutcome, 1: list<RecordedDecision>, 2: list<array<string, mixed>>}|string the run, the
+     *         decisions and the history rows they come from, or a refusal
      */
     private function runScope(DolibarrLedger $ledger, int $accountId, array $evidenceIds)
     {
@@ -422,11 +441,12 @@ final class DecisionRegister
         if (is_string($contents)) {
             return $contents;
         }
-        $decisions = $this->effectiveDecisions($accountId, null);
+        $history = $this->historyRows($accountId);
+        $decisions = $history === null ? null : $this->effectiveDecisions($accountId, null, $history);
         if ($decisions === null) {
             return AccountModeStore::UNREADABLE;
         }
-        return array($ledger->run($contents, $decisions), $decisions);
+        return array($ledger->run($contents, $decisions), $decisions, $history);
     }
 
     /** @return list<array{id: int, type: string, target: ?int, reason: ?string, note: ?string, user: int, date: string}>|null */
@@ -447,10 +467,13 @@ final class DecisionRegister
         ), $rows);
     }
 
-    /** @return list<RecordedDecision>|null */
-    private function effectiveDecisions(int $accountId, ?string $asOf): ?array
+    /**
+     * @param list<array<string, mixed>>|null $history historyRows() already read, or null to read them
+     * @return list<RecordedDecision>|null
+     */
+    private function effectiveDecisions(int $accountId, ?string $asOf, ?array $history = null): ?array
     {
-        $history = $this->historyRows($accountId);
+        $history = $history ?? $this->historyRows($accountId);
         if ($history === null) {
             return null;
         }

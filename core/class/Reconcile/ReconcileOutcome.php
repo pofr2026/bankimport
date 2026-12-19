@@ -6,6 +6,7 @@ require_once __DIR__ . '/ImmutableProperties.php';
 require_once __DIR__ . '/MatchRules.php';
 require_once __DIR__ . '/MatchResult.php';
 require_once __DIR__ . '/BankPositions.php';
+require_once __DIR__ . '/LedgerLine.php';
 require_once __DIR__ . '/PriorAssignment.php';
 
 /**
@@ -16,7 +17,8 @@ require_once __DIR__ . '/PriorAssignment.php';
  *
  * Pozycje banku ze współrzędnymi, przełożenie każdej podanej decyzji na przypisania silnika i lista
  * decyzji, których nie da się umieścić w przeliczeniu, są dla kleju rejestru decyzji (§30.2, §30.3);
- * nie wchodzą do toArray().
+ * linie Dolibarra podane silnikowi są dla kontraktu odczytu (`rappro`, ReadContract, §36). Nie wchodzą
+ * do toArray().
  *
  * @property-read string  $status     STATUS_COMPUTED albo STATUS_REFUSED
  * @property-read ?string $refusal    kod odmowy; null, gdy policzono
@@ -30,6 +32,7 @@ require_once __DIR__ . '/PriorAssignment.php';
  * @property-read list<PriorAssignment> $assignments przełożenie każdej podanej decyzji (także spoza przeliczenia)
  * @property-read list<int> $unplaced decyzje, których żadnej pozycji nie ma w przeliczeniu albo których
  *                pozycji nie da się wskazać jednoznacznie
+ * @property-read list<LedgerLine> $ledgerLines linie Dolibarra podane silnikowi; puste, gdy silnik nie liczył
  */
 final class ReconcileOutcome
 {
@@ -49,6 +52,8 @@ final class ReconcileOutcome
     private ?BankPositions $positions;
     private array $assignments;
     private array $unplaced;
+    /** @var list<LedgerLine> */
+    private array $ledgerLines;
 
     public function __construct(
         ?string $refusal,
@@ -60,7 +65,8 @@ final class ReconcileOutcome
         ?MatchResult $match,
         ?BankPositions $positions = null,
         array $assignments = [],
-        array $unplaced = []
+        array $unplaced = [],
+        array $ledgerLines = []
     ) {
         $this->status = $refusal === null ? self::STATUS_COMPUTED : self::STATUS_REFUSED;
         $this->refusal = $refusal;
@@ -73,6 +79,7 @@ final class ReconcileOutcome
         $this->positions = $positions;
         $this->assignments = $assignments;
         $this->unplaced = $unplaced;
+        $this->ledgerLines = array_values($ledgerLines);
     }
 
     /** Odmowa przed odczytem plików (rachunek, tryb, konfiguracja sprawdzane przez klej). */

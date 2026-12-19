@@ -2473,7 +2473,7 @@ Jeden recenzent Opus, tylko odczyt, na niezatwierdzonym diffie: 0 wysokich, 2 ś
 
 ## 36. Przyrost H2b: zgodne rozszerzenie kontraktu odczytu 1 (2026-12-19, tryb max, `deep`)
 
-**Status: w toku.** Polecenie sesji głównej (zgłoszenie EntryReview H2b); podstawa: decyzja właściciela H2 W1 (`AGENTS.md` „Decyzje właściciela”, 2026-12-19) i słowa właściciela z 19.12.2026 („budujemy narzędzia uniwersalne a nie pod nas”). Specyfikacja EntryReview H2 (§4.1) i raport `2026-12-19-h2b.md` nie były dostępne w tej sesji (dołączenie repozytorium odrzucone); projekt wynika z listy pól w poleceniu. Bez schematu, bez podbicia wersji (0.1.0), bez nowych zależności. Gałąź `claude/fasada-v1-rozszerzenie`.
+**Status: zrobiony 2026-12-19, obie bramki.** Polecenie sesji głównej (zgłoszenie EntryReview H2b); podstawa: decyzja właściciela H2 W1 (`AGENTS.md` „Decyzje właściciela”, 2026-12-19) i słowa właściciela z 19.12.2026 („budujemy narzędzia uniwersalne a nie pod nas”). Specyfikacja EntryReview H2 (§4.1) i raport `2026-12-19-h2b.md` nie były dostępne w tej sesji (dołączenie repozytorium odrzucone); projekt wynika z listy pól w poleceniu. Bez schematu, bez podbicia wersji (0.1.0), bez nowych zależności. Gałąź `claude/fasada-v1-rozszerzenie`.
 
 Przypadek użycia: moduł przeglądu zapisów (i każdy inny moduł tej samej instancji) dostaje z jednego przeliczenia nie tylko fakty pozycji banku (§35), ale też to, w jakim są stanie (para, brak, konflikt, wykluczona, wyjaśniona), skąd pochodzą (plik, wyciąg, wpis, szczegół), referencje z pliku potrzebne do podpowiedzi faktury (H2c), linie Dolibarra bez pozycji banku oraz decyzje ludzi, z których może się uczyć (H2d); a przed wywołaniem — listę rachunków i zakresów, o które w ogóle może zapytać.
 
@@ -2490,7 +2490,7 @@ Zasada zgodności: **kontrakt zostaje w wersji 1.** Każde istniejące pole kope
   - `exclusionReason` (`?string`, kod silnika przy `excluded`), `flags` (`list<string>`: flagi silnika, w tym `explained`, `strong_id_contradiction`, `strong_id_repeated_no_candidate`, `batch_details_unusable`);
   - `pairBasis` (`?string`: `strong_id`, `attributes`, `manual`) i `pairKind` (`?string`: `paired_decided` — para potwierdzona decyzją w rejestrze; `paired_native` — para proponowana, której wszystkie linie są uzgodnione natywnie w Dolibarrze (`rappro`); `paired_proposed` — pozostałe propozycje); `null` bez pary;
   - `decisionIds` (`list<int>`): obowiązujące decyzje, które dotyczą pozycji (każdego typu, także `reject` i `explained`), rosnąco;
-  - pola G-3 (H2c): `valueDate` (`?string`, `ValDt` wpisu), `reversal` (`bool`, `RvslInd` wpisu), `additionalInfo` (`?string`, `AddtlNtryInf` wpisu, tylko w pamięci), `structuredRef`, `structuredRefType` (`QRR`/`SCOR`), `invoiceRefToken`, `endToEndId` (`?string`). Szczegół: własne referencje, data waluty, storno i informacja dodatkowa wpisu. Wpis: referencje wspólne jego szczegółów regułą DH2-b (dokładnie jedna różna wartość wśród podanych, inaczej `null`; dla wpisu z jednym szczegółem to wartości tego szczegółu; `structuredRef` i `structuredRefType` jako para).
+  - pola G-3 (H2c): `valueDate` (`?string`, `ValDt` wpisu), `reversal` (`bool`, `RvslInd` wpisu), `additionalInfo` (`?string`, `AddtlNtryInf` wpisu, tylko w pamięci), `structuredRef`, `structuredRefType` (`QRR`/`SCOR`), `invoiceRefToken`, `endToEndId` (`?string`). Szczegół: własne referencje, data waluty, storno i informacja dodatkowa wpisu. Wpis: referencje wspólne **wszystkich** jego szczegółów (każdy szczegół podaje tę samą wartość, inaczej `null`; dla wpisu z jednym szczegółem to wartości tego szczegółu; `structuredRef` i `structuredRefType` jako para; DH2b-b).
 - **Linia Dolibarra** (`ledgerLines`, każda linia przeliczenia raz, rosnąco po identyfikatorze): `ledgerLineId`, `category` (`pair`, `ambiguous`, `conflict`, `missing` (brak na wyciągu), `in_transit`, `reconciled_elsewhere`, `excluded`), `amountMinor`, `operationDate`, `reconciledNatively` (`rappro`), `exclusionReason`, `flags`, `bankIdentities` (pozycje pary), `decisionIds`. Bez etykiety i notatki linii (konsument czyta je z Dolibarra).
 - **Konflikty i grupy niejednoznaczne** (`conflicts`, `ambiguous`): rekordy silnika bez zmian (`type`, `bankIdentities`, `ledgerLineIds`, `attribute`, `deltaMinor`, `decisionId`; `bankIdentities`, `ledgerLineIds`).
 - **Decyzje** (`decisions`, rosnąco po identyfikatorze): każda obowiązująca decyzja rachunku podana przeliczeniu: `decisionId`, `type`, `state` (`applied`; `conflict` — opisuje ją konflikt `stale_assignment` albo `competing_assignment`; `unplaced` — żadnej jej pozycji nie ma w zakresie albo nie da się jej wskazać), `bankIdentities` (tożsamości bieżącego przepisu), `ledgerLineIds`, `decidedAt`, `userId`, `note` (z historii rejestru; `null`, gdy historii nie podano).
@@ -2514,9 +2514,111 @@ Zasada zgodności: **kontrakt zostaje w wersji 1.** Każde istniejące pole kope
 ### 36.3 Decyzje sesji [do potwierdzenia]
 
 - **DH2b-a** `paired_native` = para proponowana przez silnik, której wszystkie linie są już uzgodnione natywnie w Dolibarrze (`rappro`), czyli potwierdzona przez człowieka w rdzeniu, nie w rejestrze. Para z decyzją jest zawsze `paired_decided`, także po natywnym uzgodnieniu. Odrzucona alternatywa: `paired_native` = każda propozycja silnika (dla uczenia H2d byłaby to nauka na własnych zgadywaniach silnika); dla niej zostaje osobny rodzaj `paired_proposed`.
-- **DH2b-b** Referencje wpisu paczki regułą wspólnej wartości DH2-b (jedna różna wartość albo `null`), a nie „pierwsza niepusta” ani zawsze `null`: wspólna referencja wszystkich szczegółów jest prawdziwa dla całego wpisu, a wpis z jednym szczegółem dostaje jego referencje (jak silne identyfikatory silnika, §9.2).
+- **DH2b-b** Referencje wpisu paczki tylko wtedy, gdy **każdy** szczegół podaje tę samą wartość; inaczej `null`. Wspólna referencja wszystkich szczegółów jest prawdziwa dla całego wpisu, a wpis z jednym szczegółem dostaje jego referencje (jak silne identyfikatory silnika, §9.2). Ostrzej niż rachunek kontrahenta DH2-b (tam szczegóły bez rachunku są pomijane): referencja faktury jednego szczegółu przypisana całej paczce wskazałaby fakturę o innej kwocie. Odrzucone alternatywy: reguła DH2-b także dla referencji; „pierwsza niepusta”; zawsze `null` dla paczki.
 - **DH2b-c** Szczegół dziedziczy `valueDate`, `reversal` i `additionalInfo` wpisu (ISO nie ma tych pól w `TxDtls` w używanym zakresie; data księgowania szczegółu już dziś jest datą wpisu). Odrzucona alternatywa: `null` dla szczegółu.
 - **DH2b-d** Lista decyzji niesie notatkę człowieka (`note`), datę i użytkownika z historii rejestru: wyjaśnienie (`explained`) bez notatki nie uczy niczego. Notatka jest tekstem użytkownika Dolibarra, nie z pliku; jest już w tabeli i na ekranie dla tego samego prawa. Odrzucona alternatywa: tylko typ i strony decyzji.
 - **DH2b-e** Linie w kontrakcie: wszystkie linie przeliczenia (także w parach), bez etykiety i notatki. Odrzucona alternatywa: tylko linie bez pozycji (konsument musiałby składać dwie listy, żeby znać stan każdej linii).
 - **DH2b-f** `accounts()` zwraca odmowę odczytu zakresu na poziomie rachunku (`refusal` rachunku), a nie całej listy: jeden nieczytelny rachunek nie ukrywa pozostałych.
 - **DH2b-g** Kategorie wpisu paczki `expanded` i szczegółu `in_entry` są częścią kontraktu, bo `BankPositions` (a więc `positions`) zawiera szczegóły każdej paczki, także gdy wynik pokazuje ją jako jeden wpis. Odrzucona alternatywa: pomijać takie pozycje (zmieniłoby to zawartość istniejącej listy, czyli kontrakt 1).
+- **DH2b-h** Pozycja wyjaśniona decyzją ma teraz flagę `explained`, kategorię `missing` i identyfikator decyzji w `decisionIds`; to zgodne uzupełnienie DH2-h (tam: nieodróżnialna od pozycji bez pary), bez zmiany pól §35.
+- **DH2b-i** `decisions` zawiera wszystkie obowiązujące decyzje rachunku, także spoza zakresu (stan `unplaced`), a ich identyfikatory są w `decisionIds` pozycji i linii, których dotyczą (G2H2b-14). Dla uczenia H2d pełna lista decyzji rachunku jest wartością; lista rośnie z historią rachunku. Odrzucona alternatywa: tylko decyzje dotyczące przeliczenia (konsument nie zobaczyłby decyzji z innych okresów bez osobnych wywołań).
+
+### 36.4 Implementacja
+
+- `Reconcile\ReadContract`: nowe pola pozycji po polach §35 (kolejność z `G3_FIELDS` dla pól G-3), listy `ledgerLines`, `conflicts`, `ambiguous`, `decisions` po `positions`; kategorie z list `MatchResult` (konflikty `ReconcileEngine::DECISION_CONFLICTS` pomijane), `expanded`/`in_entry` wyprowadzone jawnie (pozycja bez kategorii = `LogicException`, niezmiennik silnika), rodzaj pary, stan decyzji; `ReadContract::accounts()` dla fasady.
+- `Reconcile\CommonValue` (`of()`: wspólna wśród podanych, DH2-b; `ofAll()`: wspólna wszystkich, DH2b-b); `CounterpartyAccount::common()` przez `of()`.
+- `BankPositions`: fakty G-3 (wpis: data waluty, storno, `AddtlNtryInf`, referencje `ofAll()` szczegółów; szczegół: własne referencje i fakty wpisu), `entryIdentity()`, `__debugInfo()` bez faktów z pliku.
+- `ReconcileOutcome::$ledgerLines` (linie podane silnikowi, poza `toArray()`), ustawiane w `ReconcileService::run()`.
+- `DecisionRegister::resultWithHistory()` (jedno otwarcie rachunku, jeden odczyt historii dla przeliczenia i listy decyzji; `effectiveDecisions()` przyjmuje przeczytaną historię).
+- `AccountModeStore::inMode()` (bez celów zmiany trybu, które liczy tylko `accounts()` dla ustawień), użyte w `reconcile.php` i w `ReconcileReadApi::accounts()`.
+- Dokumentacja: `INSTALL.md` („Lesezugriff für andere Module”), `PERMISSIONS.md`, `ChangeLog.md` („Niewydane”).
+- Testy: `tests/Unit/Reconcile/ReadContractExtensionTest.php` (9), `CommonValueTest.php` (3), `CounterpartyHintsTest::test_h2w1_6_read_contract` (pola v1 jako przedrostek, wartości bez zmian), `tests/Integration/ReconcileReadApiTest.php` (+2, H2W1-9 rozszerzony o `accounts()` i `AddtlNtryInf`).
+
+### 36.5 Dowody Red i mutacje
+
+- Red jednostkowy (przed kodem produkcyjnym): `vendor/bin/phpunit --filter ReadContractExtensionTest` — Tests: 7, Errors: 2 (`array_column()` na `null` zamiast `ledgerLines`; nieznana właściwość `ReconcileOutcome::ledgerLines`), Failures: 5 (brak nowych pól koperty i pozycji). Po modelu i kontrakcie: 1 porażka z oczekiwanego powodu w `CounterpartyHintsTest` (przypięte klucze koperty v1) — test zmieniony na „pola v1 jako przedrostek z tymi samymi wartościami” (H2b-1).
+- Red integracyjny (stara fasada i kontrakt z `HEAD` podstawione na czas przebiegu): `run-integration.sh --filter ReconcileReadApiTest` — Tests: 5, Errors: 3 (`Call to undefined method …ReconcileReadApi::accounts()` ×2, `Undefined constant …ReadContract::PAIRED_NATIVE`).
+- Mutacje (każda wyłapana, cofnięta z kopii): M1 `paired_native` bez `rappro`; M2 konflikty decyzji zmieniają kategorię (najpierw przeżyła — dopisana asercja kategorii pary z konkurującą decyzją 50); M3 referencje paczki przez `of()` zamiast `ofAll()` (po bramce 2: paczka z referencją części szczegółów); M4 `unplaced` pominięty; M5 linie w `toArray()`; M6 bez `entryIdentity`; M7 storno zgubione; M8 dodatkowe pole koperty; M13 szczegół bez faktów wpisu; M14 zrzut `BankPositions` z faktami; M15 `accounts()` bez kontroli prawa (harness).
+
+### 36.6 Kryteria i dowody
+
+| Id | Dowód |
+| --- | --- |
+| H2b-1 | `ReadContractExtensionTest::test_h2b_1_*`, `CounterpartyHintsTest::test_h2w1_6_read_contract` (wartości v1 bez zmian); M8 |
+| H2b-2 | `test_h2b_2_*` (para, brak z `explained`, paczka rozwinięta i jej szczegóły, szczegół zerowy `excluded`, niezaksięgowany, paczka zwinięta, paczka bez kwot z `batch_details_unusable`, konflikt, niejednoznaczne, para z decyzją konkurującą); M2 |
+| H2b-3 | `test_h2b_3_*`; M6 |
+| H2b-4 | `test_h2b_4_*` (wpis z jednym szczegółem, storno, szczegół z faktami wpisu, paczka z różnymi, wspólnymi i częściowymi referencjami), `CommonValueTest` (3); M3, M7, M13 |
+| H2b-5 | `test_h2b_5_*` (każda linia raz; para, natywna, brak, gdzie indziej, w drodze, przed okresem, zerowa, konflikt, niejednoznaczne; konflikty i grupy jak w silniku) |
+| H2b-6 | `test_h2b_6_*` (rodzaje pary, `decisionIds` pozycji i linii, stany `applied`/`conflict`/`unplaced`, historia); M1, M4 |
+| H2b-7 | `ReconcileReadApiTest::test_h2b_7_accounts_*` (prawo, tylko `reconcile` bieżącego podmiotu, zakres jak `loaded()`, bez numeru, `InstanceSnapshot`), `test_h2b_7_positions_*` (`paired_native` po natywnym uzgodnieniu, `explained` z notatką, linia bez pozycji, `paired_decided`, `FinancialSnapshot`); `test_h2b_7_accounts_and_scopes_shape`; M15 |
+| H2b-8 | `test_h2w1_9_*` rozszerzony (`accounts()`, `AddtlNtryInf` poza tabelami, notatkami i logami), `test_h2b_8_*` (`toArray()` i zrzuty); M5, M14 |
+| H2b-9 | `test_h2b_9_*` (ekran i fasada przez `inMode()`), `test_h2b_7_accounts_*` (lista = `inMode()`), `WritePathChokePointTest::test_h2w1_10_*` (fasada bez SQL i zapisu) |
+
+### 36.7 Bramka 1 (sesja, od repozytorium na zewnątrz)
+
+Istniejące pola kontraktu bez zmian nazw, kolejności i wartości (H2b-1). Kategorie z tych samych list co ekran (`MatchResult`), niezmiennik „jedna kategoria” wymuszony jawnie. Brak nowego SQL poza istniejącym odczytem `AccountModeStore` (zapytanie przeniesione bez zmian do `rows()`); fasada bez SQL i zapisu, prawo przed każdym odczytem w obu metodach, rachunek bieżącego podmiotu przez `inMode()` i `DolibarrLedger::open()`. Prywatność: `AddtlNtryInf` i fakty z pliku tylko w pamięci, zrzut `BankPositions` bez nich; identyfikatory wyciągów w `accounts()` z rejestru (maskowane jak na ekranie, UZG-63); notatka decyzji jest tekstem użytkownika (DH2b-d). Ścieżka importu i ekran bez zmian zachowania (pełne zestawy zielone). Bez wysokich i średnich.
+
+### 36.8 Kontrole
+
+`vendor/bin/phpunit` (PHP 8.3) 772 zielonych, 9 pomijanych (760 + 12); `tests/harness/run-integration.sh` (Dolibarr 24.0.4, MariaDB 11.4, PHP 8.5, jako `www-data`) 129 zielonych (127 + 2), 0 deprecacji — oba po poprawkach bramki 2; `php -l` na `php:8.0-cli` każdego pliku PHP poza `vendor/`, `ebics/` i `docs/` czysto. Deskryptor, SQL, uprawnienia i wyzwalacze bez zmian, więc `upgrade.sh` nie dotyczy. Nieuruchomione: zestaw `ebics/` (bez zmian; CI), PostgreSQL (brak w harnessie), formater i analiza statyczna (brak w `composer.json`). Środowisko: obrazy harnessu z `mirror.gcr.io` (Docker Hub 429), `vendor/*/.git` usunięte (`proc_open` w kontenerze).
+
+### 36.9 Bramka 2
+
+Jeden recenzent Opus, tylko odczyt, na niezatwierdzonym diffie: 0 wysokich, 2 średnie, 10 niskich, 6 informacyjnych.
+
+| Id | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2H2b-1 | średnie | reguła `ofAll()` (DH2b-b) nietestowana; brak testu `CommonValue` | paczka z referencją części szczegółów, `CommonValueTest` (także para referencja–typ); M3 wyłapana |
+| G2H2b-2 | średnie | dziedziczenie faktów wpisu przez szczegół sprawdzane tylko na wartościach domyślnych | paczka z datą waluty, storno i `AddtlNtryInf`, asercja na szczególe; M13 |
+| G2H2b-3 | niskie | kolejność pól G-3 z kolejności wstawiania, nie ze stałej | budowa w kolejności `G3_FIELDS` |
+| G2H2b-4 | niskie | dwa otwarcia rachunku i dwa odczyty historii na wywołanie | `DecisionRegister::resultWithHistory()` |
+| G2H2b-5 | niskie | `inMode()` liczy cele zmiany trybu dla każdego rachunku | wspólny `rows()`; cele tylko w `accounts()` (ustawienia) |
+| G2H2b-6 | niskie | martwe gałęzie dla linii spoza wejścia | usunięte, niezmiennik w komentarzu |
+| G2H2b-7 | niskie | `expanded` jako cichy zapas dla „bez kategorii” | jawne wyprowadzenie, inaczej `LogicException` |
+| G2H2b-8 | niskie | zbędne `require_once PriorAssignment.php` | usunięte |
+| G2H2b-9 | niskie | nieaktualne zdania w opisie fasady | poprawione (teksty z pliku, „wszystkie listy puste”) |
+| G2H2b-10 | niskie | odwołanie do DH2-h zamiast DH2b-h | poprawione |
+| G2H2b-11 | niskie | brak przypadków flag innych niż `explained` i powodu szczegółu zerowego | `batch_details_unusable`, szczegół zerowy `excluded`, linie bez flag |
+| G2H2b-12 | info | powtórzona pusta koperta | wartości domyślne `envelope()` |
+| G2H2b-13 | info | utracony typ kształtu pozycji w `@return` | kształt pozycji, linii, konfliktu i decyzji |
+| G2H2b-14 | info | `decisions` z decyzjami spoza zakresu | DH2b-i [do potwierdzenia], zdanie w opisie klasy |
+| G2H2b-15 | info | kolejność DH2b; status i dokumenty stanu | poprawione |
+| G2H2b-16 | info | podwójna pusta linia w `ChangeLog.md` | poprawione |
+| G2H2b-17 | info | zrzut `BankPositions` z tekstami z pliku | `__debugInfo()` bez faktów; M14 |
+| G2H2b-18 | info | test „jednej reguły” po tekście źródła kruchy | zostaje obok dowodu integracyjnego (`$expected === $ids`) |
+
+### 36.10 Pola kontraktu 1 po rozszerzeniu (do K1 §4a)
+
+`ReconcileReadApi::positions(int $accountId, ?array $evidenceIds = null)`, `CONTRACT_VERSION` = 1. Pola §35 bez zmian; §36 dopisane po nich.
+
+| Pole | Od | Typ | Źródło i reguła |
+| --- | --- | --- | --- |
+| `contractVersion` | §35 | int | 1 |
+| `refusal` | §35 | ?string | `no_right`, `account_unavailable`, `not_reconcile_mode`, `unreadable`, kody rejestru i przeliczenia; wtedy wszystkie listy puste |
+| `positions[]` | §35 | lista | pozycje banku przeliczenia (plik, wyciąg, wpis, szczegół) |
+| `.bankIdentity`, `.level` | §35 | string | tożsamość `EntryIdentity`; `entry`/`detail` |
+| `.amountMinor`, `.currency`, `.bookingDate` | §35 | int, string, string | kwota ze znakiem w jednostkach minimalnych; data księgowania wpisu |
+| `.counterpartyName`, `.remittanceText` | §35 | string | z pliku, tylko w pamięci (W-7) |
+| `.counterpartyAccount` | §35 | ?{iban, otherId} | `RltdPties/{Dbtr\|Cdtr}Acct/Id` według kierunku; wpis: wspólny szczegółów, które go podają |
+| `.bankTransactionCode` | §35 | ?{domain, family, subFamily, proprietary, proprietaryIssuer} | `BkTxCd`; szczegół bez własnego: kod wpisu |
+| `.ledgerLineIds`, `.pairState` | §35 | list<int>, ?string | linie pary; `proposed`/`confirmed`/null |
+| `.entryIdentity` | §36 | ?string | wpis szczegółu; wpis: null |
+| `.source` | §36 | {evidenceId, statementIndex, entryIndex, detailIndex} | współrzędne pierwszego pliku przeliczenia |
+| `.detailHash` | §36 | ?string | `BankPositions::detailHash()`; wpis: null |
+| `.category` | §36 | string | `pair`, `ambiguous`, `conflict`, `missing`, `excluded`, `expanded`, `in_entry` |
+| `.exclusionReason` | §36 | ?string | `not_booked`, `currency_mismatch`, `zero_amount` |
+| `.flags` | §36 | list<string> | `explained`, `strong_id_contradiction`, `strong_id_repeated_no_candidate`, `batch_details_unusable` |
+| `.pairBasis` | §36 | ?string | `strong_id`, `attributes`, `manual` |
+| `.pairKind` | §36 | ?string | `paired_decided`, `paired_native` (`rappro` wszystkich linii propozycji), `paired_proposed` |
+| `.decisionIds` | §36 | list<int> | obowiązujące decyzje dotyczące pozycji |
+| `.valueDate`, `.reversal`, `.additionalInfo` | §36 (G-3) | ?string, bool, ?string | `ValDt`, `RvslInd`, `AddtlNtryInf` wpisu (szczegół: wpisu); `additionalInfo` tylko w pamięci |
+| `.structuredRef`, `.structuredRefType` | §36 (G-3) | ?string | `RmtInf/Strd/CdtrRefInf/Ref`, typ `QRR`/`SCOR`; wpis: wspólne wszystkich szczegółów (para) |
+| `.invoiceRefToken` | §36 (G-3) | ?string | Swico S1 `/10/`; wpis jak wyżej |
+| `.endToEndId` | §36 (G-3) | ?string | `Refs/EndToEndId`; wpis jak wyżej |
+| `ledgerLines[]` | §36 | lista | `ledgerLineId`, `category` (`pair`, `ambiguous`, `conflict`, `missing`, `in_transit`, `reconciled_elsewhere`, `excluded`), `amountMinor`, `operationDate`, `reconciledNatively`, `exclusionReason` (`zero_amount`, `before_period`, …), `flags`, `bankIdentities`, `decisionIds` |
+| `conflicts[]` | §36 | lista | `type`, `bankIdentities`, `ledgerLineIds`, `attribute`, `deltaMinor`, `decisionId` (jak silnik) |
+| `ambiguous[]` | §36 | lista | `bankIdentities`, `ledgerLineIds` |
+| `decisions[]` | §36 | lista | `decisionId`, `type`, `state` (`applied`, `conflict`, `unplaced`), `bankIdentities`, `ledgerLineIds`, `decidedAt`, `userId`, `note` |
+
+`ReconcileReadApi::accounts()` (§36): `{contractVersion, refusal, accounts[]}`; rachunek: `accountId`, `ref`, `label`, `refusal`, `evidence[]` (`evidenceId`, `loadedAt`, `messageType`, `channel`, `statements[]`: `statementId` maskowany, `dateFrom`, `dateTo`, `seq`).
+

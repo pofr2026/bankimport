@@ -7,6 +7,7 @@ use BankImport\EntryText;
 require_once __DIR__ . '/../EntryText.php';
 require_once __DIR__ . '/CanonicalHash.php';
 require_once __DIR__ . '/CanonicalStatement.php';
+require_once __DIR__ . '/CommonValue.php';
 require_once __DIR__ . '/CounterpartyAccount.php';
 require_once __DIR__ . '/BankTransactionCode.php';
 require_once __DIR__ . '/EntryIdentity.php';
@@ -37,10 +38,12 @@ final class BankPositions
     /** @var array<string, string> klucz współrzędnych → tożsamość */
     private array $byCoordinates = [];
     /**
-     * @var array<string, array{name: string, text: string, counterpartyAccount: ?CounterpartyAccount, bankTransactionCode: ?BankTransactionCode}>
-     *      tożsamość → fakty z pliku tylko w pamięci (opis W-7, rachunek kontrahenta i kod operacji W1)
+     * @var array<string, array<string, mixed>> tożsamość → fakty z pliku tylko w pamięci (opis W-7, rachunek
+     *      kontrahenta i kod operacji W1, pola G-3 §36); kształt jak facts()
      */
     private array $facts = [];
+    /** @var array<string, string> tożsamość szczegółu → tożsamość jego wpisu */
+    private array $entryOf = [];
 
     private function __construct()
     {
@@ -67,6 +70,7 @@ final class BankPositions
                     $detail = $entry->details[$detailPosition];
                     if ($detail->amountMinor !== null) {
                         $positions->add($identity, RecordedDecision::LEVEL_DETAIL, $source, $entry, $detail, $detail->amountMinor);
+                        $positions->entryOf[$identity] = $identities['entry'];
                     }
                 }
             }
@@ -105,16 +109,37 @@ final class BankPositions
     }
 
     /**
-     * Fakty pozycji z pliku tylko w pamięci, dla kontraktu odczytu innych modułów (W1, §35): opis jak
-     * description(), rachunek kontrahenta i kod operacji. Wpis: rachunek wspólny jego szczegółów
-     * (CounterpartyAccount::common(), DH2-b) i kod wpisu; szczegół: własny rachunek, własny kod albo
-     * kod wpisu (DH2-c). Null dla tożsamości spoza przeliczenia.
+     * Fakty pozycji z pliku tylko w pamięci, dla kontraktu odczytu innych modułów (W1, §35; G-3, §36): opis
+     * jak description(), rachunek kontrahenta, kod operacji i pola G-3. Wpis: rachunek wspólny szczegółów, które
+     * go podają (CommonValue::of(), DH2-b), referencje wspólne wszystkich szczegółów (CommonValue::ofAll(), DH2b-b;
+     * referencja strukturalna i jej typ jako para; wpis bez szczegółów nie ma referencji), kod wpisu;
+     * szczegół: własny rachunek, własne referencje, własny kod albo kod wpisu (DH2-c). Data waluty, storno
+     * i `AddtlNtryInf` zawsze z wpisu (DH2b-c). Null dla tożsamości spoza przeliczenia.
      *
-     * @return array{name: string, text: string, counterpartyAccount: ?CounterpartyAccount, bankTransactionCode: ?BankTransactionCode}|null
+     * @return array{name: string, text: string, counterpartyAccount: ?CounterpartyAccount, bankTransactionCode: ?BankTransactionCode,
+     *               valueDate: ?string, reversal: bool, additionalInfo: ?string, structuredRef: ?string, structuredRefType: ?string,
+     *               invoiceRefToken: ?string, endToEndId: ?string}|null
      */
     public function facts(string $identity): ?array
     {
         return $this->facts[$identity] ?? null;
+    }
+
+    /**
+     * Zrzut obiektu (`print_r`, `var_dump`) bez faktów z pliku (nazwa, tytuł, rachunek kontrahenta,
+     * `AddtlNtryInf`): tylko pozycje ze współrzędnymi.
+     *
+     * @return array{positions: list<array<string, mixed>>}
+     */
+    public function __debugInfo(): array
+    {
+        return ['positions' => $this->all()];
+    }
+
+    /** Tożsamość wpisu, do którego należy szczegół; null dla wpisu i tożsamości spoza przeliczenia. */
+    public function entryIdentity(string $identity): ?string
+    {
+        return $this->entryOf[$identity] ?? null;
     }
 
     /**
@@ -187,11 +212,18 @@ final class BankPositions
         if (isset($this->byIdentity[$identity])) {
             return;
         }
+        $entryFacts = [
+            'valueDate'      => $entry->valueDate,
+            'reversal'       => $entry->reversal,
+            'additionalInfo' => $entry->additionalInfo === '' ? null : $entry->additionalInfo,
+        ];
         if ($detail === null) {
             $text = EntryText::combine(array_map(
                 static fn(CanonicalDetail $d): array => ['text' => $d->remittanceText, 'name' => $d->counterpartyName],
                 $entry->details
             ), $entry->additionalInfo);
+            $common = static fn(callable $field) => CommonValue::ofAll(array_map($field, $entry->details));
+            $reference = $common(static fn(CanonicalDetail $d): ?array => $d->structuredRef === null ? null : [$d->structuredRef, $d->structuredRefType]);
             $this->facts[$identity] = [
                 'name'                => $text['owner'],
                 'text'                => $text['label'],
@@ -200,6 +232,11 @@ final class BankPositions
                     $entry->details
                 )),
                 'bankTransactionCode' => $entry->bankTransactionCode,
+            ] + $entryFacts + [
+                'structuredRef'     => $reference[0] ?? null,
+                'structuredRefType' => $reference[1] ?? null,
+                'invoiceRefToken'   => $common(static fn(CanonicalDetail $d): ?string => $d->invoiceRefToken),
+                'endToEndId'        => $common(static fn(CanonicalDetail $d): ?string => $d->endToEndId),
             ];
         } else {
             $this->facts[$identity] = [
@@ -207,6 +244,11 @@ final class BankPositions
                 'text'                => $detail->remittanceText,
                 'counterpartyAccount' => $detail->counterpartyAccount,
                 'bankTransactionCode' => $detail->bankTransactionCode ?? $entry->bankTransactionCode,
+            ] + $entryFacts + [
+                'structuredRef'     => $detail->structuredRef,
+                'structuredRefType' => $detail->structuredRefType,
+                'invoiceRefToken'   => $detail->invoiceRefToken,
+                'endToEndId'        => $detail->endToEndId,
             ];
         }
         $this->byIdentity[$identity] = [

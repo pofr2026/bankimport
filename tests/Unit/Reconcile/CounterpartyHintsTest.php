@@ -300,13 +300,15 @@ final class CounterpartyHintsTest extends TestCase
         $contract = ReadContract::of($outcome);
 
         $this->assertSame(1, ReadContract::VERSION);
-        $this->assertSame(['contractVersion', 'refusal', 'positions'], array_keys($contract));
+        // §36 (H2b-1): pola dopisane później idą po polach wersji 1; te nie zmieniają nazw, kolejności ani wartości.
+        $this->assertSame(['contractVersion', 'refusal', 'positions'], array_slice(array_keys($contract), 0, 3));
         $this->assertSame([ReadContract::VERSION, null], [$contract['contractVersion'], $contract['refusal']]);
         $this->assertCount(2, $contract['positions']);
         foreach ($contract['positions'] as $position) {
-            $this->assertSame(self::CONTRACT_FIELDS, array_keys($position));
+            $this->assertSame(self::CONTRACT_FIELDS, array_slice(array_keys($position), 0, count(self::CONTRACT_FIELDS)));
         }
-        [$paired, $missing] = $contract['positions'];
+        $v1 = static fn(array $position): array => array_slice($position, 0, count(self::CONTRACT_FIELDS));
+        [$paired, $missing] = array_map($v1, $contract['positions']);
         $this->assertSame([
             'bankIdentity'        => EntryIdentity::forStatement((string) B::ACCOUNT_ID, self::statement($xml))[0]['entry'],
             'level'               => 'entry',
@@ -322,14 +324,15 @@ final class CounterpartyHintsTest extends TestCase
         ], $paired);
         $this->assertSame([[], null, null], [$missing['ledgerLineIds'], $missing['pairState'], $missing['counterpartyAccount']]);
 
+        $envelope = static fn(array $contract): array => array_slice($contract, 0, 3);
         $this->assertSame(
             ['contractVersion' => ReadContract::VERSION, 'refusal' => AccountModePolicy::NOT_RECONCILE_MODE, 'positions' => []],
-            ReadContract::of(ReconcileOutcome::refused(AccountModePolicy::NOT_RECONCILE_MODE))
+            $envelope(ReadContract::of(ReconcileOutcome::refused(AccountModePolicy::NOT_RECONCILE_MODE)))
         );
         $this->assertSame(
             ['contractVersion' => ReadContract::VERSION, 'refusal' => AccountModeStore::ACCOUNT_UNAVAILABLE, 'positions' => []],
-            ReadContract::refused(AccountModeStore::ACCOUNT_UNAVAILABLE)
+            $envelope(ReadContract::refused(AccountModeStore::ACCOUNT_UNAVAILABLE))
         );
-        $this->assertSame(['contractVersion' => ReadContract::VERSION, 'refusal' => null, 'positions' => []], ReadContract::withoutPositions());
+        $this->assertSame(['contractVersion' => ReadContract::VERSION, 'refusal' => null, 'positions' => []], $envelope(ReadContract::withoutPositions()));
     }
 }

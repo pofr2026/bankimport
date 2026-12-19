@@ -150,7 +150,7 @@ final class ReconcileService
             // (np. wielkość liter IBAN); DUPLICATE_LEDGER_LINE_ID: strona Dolibarra niespójna.
             return $refused($e->getMessage(), $link, $rules, $positions, $assignments, $unplaced);
         }
-        return new ReconcileOutcome(null, $files, $checked, $continuity, $link, $rules, ReconcileEngine::match($input), $positions, $assignments, $unplaced);
+        return new ReconcileOutcome(null, $files, $checked, $continuity, $link, $rules, ReconcileEngine::match($input), $positions, $assignments, $unplaced, $lines);
     }
 
     /**

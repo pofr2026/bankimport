@@ -245,10 +245,8 @@ llxHeader('', $langs->trans('BANKIMPORT_Reconcile_Title'));
 print load_fiche_titre($langs->trans('BANKIMPORT_Reconcile_Title'));
 
 // Accounts of the current entity in reconcile mode (the mode is chosen by an administrator, §4.1).
-$modeAccounts = (new AccountModeStore($db))->accounts();
-$reconcileAccounts = array_values(array_filter((array) $modeAccounts, static function (array $a): bool {
-	return $a['mode'] === AccountModePolicy::MODE_RECONCILE;
-}));
+$modeAccounts = (new AccountModeStore($db))->inMode(AccountModePolicy::MODE_RECONCILE);
+$reconcileAccounts = (array) $modeAccounts;
 print '<form method="get" action="'.dol_buildpath(ReconcileScreen::PAGE_PATH, 1).'">';
 print $langs->trans('BANKIMPORT_Bank_account').' <select name="accountid">';
 print '<option value="0">&nbsp;</option>';

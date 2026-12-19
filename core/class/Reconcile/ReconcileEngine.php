@@ -60,6 +60,11 @@ final class ReconcileEngine
     public const STALE_LEDGER_LINE = 'ledger_line';
     /** Ta sama tożsamość w dwóch wyciągach, ale z inną kwotą, datą albo walutą. */
     public const CONFLICT_IDENTITY_MISMATCH    = 'identity_attribute_mismatch';
+    /**
+     * Konflikty, które opisują decyzję, a nie pozycje: ich pozycje i linie są otwarte i występują jeszcze
+     * raz w swojej zwykłej kategorii (MatchResult).
+     */
+    public const DECISION_CONFLICTS = [self::CONFLICT_STALE_ASSIGNMENT, self::CONFLICT_COMPETING_ASSIGNMENT];
 
     public const REASON_NOT_BOOKED        = 'not_booked';
     public const REASON_CURRENCY_MISMATCH = 'currency_mismatch';

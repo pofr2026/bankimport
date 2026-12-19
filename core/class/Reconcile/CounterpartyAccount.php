@@ -7,6 +7,7 @@ use BankImport\IbanPseudonymizer;
 
 require_once __DIR__ . '/../EntryText.php';
 require_once __DIR__ . '/../IbanPseudonymizer.php';
+require_once __DIR__ . '/CommonValue.php';
 require_once __DIR__ . '/ImmutableProperties.php';
 require_once __DIR__ . '/IsoText.php';
 
@@ -58,17 +59,7 @@ final class CounterpartyAccount
      */
     public static function common(array $accounts): ?self
     {
-        $found = null;
-        foreach ($accounts as $account) {
-            if ($account === null) {
-                continue;
-            }
-            if ($found !== null && $found->toArray() !== $account->toArray()) {
-                return null;
-            }
-            $found = $account;
-        }
-        return $found;
+        return CommonValue::of($accounts, static fn(self $account): array => $account->toArray());
     }
 
     /** @return array{iban: ?string, otherId: ?string} postać kontraktu odczytu (ReadContract) */

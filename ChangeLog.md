@@ -3,6 +3,7 @@
 
 ## Niewydane
 
+- For developers of other modules: the read-only interface `BankImport\Api\ReconcileReadApi` returns more, in the same contract version 1 (new fields come after the existing ones, which do not change): for each statement item its state (paired, ambiguous, conflict, missing in Dolibarr, excluded with the reason, batch shown by its details or detail of a batch shown as one item) with the matching hints (e.g. explained by a decision), where it comes from (file, statement, entry, detail), the value date, the reversal flag, the additional entry information, the structured reference with its type (QRR or SCOR), the invoice reference, the end-to-end id, how its pair was made (confirmed by a decision, reconciled in Dolibarr, or only proposed) and the decisions about it; every Dolibarr line of the run with its state (also missing in the statement, in transit, reconciled elsewhere); the conflicts, the ambiguous groups and the decisions in force with their state, date, user and note. A new `accounts()` lists the accounts in Reconcile mode with their loaded files, so a module knows what it may ask for. Same permission (*Reconcile bank statements*); still nothing written, and the texts from the files are never stored or logged by BankImport. See INSTALL.
 
 ## 0.1.0
 

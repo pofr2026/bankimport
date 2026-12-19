@@ -34,6 +34,8 @@ final class ReconcileReadApiTest extends TestCase
     private const OTHER_ID = 'FIKTIV-KONTO-4711';
     private const PROPRIETARY = 'FIKTIV-PRTRY-77';
     private const ISSUER = 'FIKTIVBANK';
+    /** `AddtlNtryInf` des zweiten Eintrags: nur im Speicher (H2b-8). */
+    private const ADDITIONAL_INFO = 'FIKTIV-ZUSATZ-0815';
 
     /**
      * Rachunek w trybie `reconcile` z linią 100.00 i wczytanym wyciągiem marca: uznanie 100.00 od
@@ -54,7 +56,7 @@ final class ReconcileReadApiTest extends TestCase
                     'bkTxCd' => '<Prtry><Cd>' . self::PROPRIETARY . '</Cd><Issr>' . self::ISSUER . '</Issr></Prtry>',
                     'details' => [['amount' => '100.00', 'cd' => 'CRDT', 'debtor' => 'Fikcja Kunde AG', 'debtorIban' => self::PAYER_IBAN]]],
                 ['amount' => '40.00', 'cd' => 'CRDT', 'bookingDate' => '2026-03-12', 'ref' => 'H2-' . $account . '-1',
-                    'details' => [['amount' => '40.00', 'cd' => 'CRDT', 'debtor' => 'Fikcja Zweite GmbH', 'debtorOtherId' => self::OTHER_ID]]],
+                    'additionalInfo' => self::ADDITIONAL_INFO, 'details' => [['amount' => '40.00', 'cd' => 'CRDT', 'debtor' => 'Fikcja Zweite GmbH', 'debtorOtherId' => self::OTHER_ID]]],
             ],
         ])->toXml();
         $ingest = (new EvidenceRegistry($db))->ingest($account, $content, EvidenceRegistry::CHANNEL_UPLOAD, $user);
@@ -159,6 +161,7 @@ final class ReconcileReadApiTest extends TestCase
         $result = [];
         $processLog = LedgerFixture::debugLog(static function () use (&$s, &$result, $db, $user): void {
             $s = self::scenario();
+            self::api()->accounts();
             $result = self::api()->positions($s['account']);
             $paid = self::byAmount($result, 10000);
             $decision = (new DecisionRegister($db))->record($s['account'], [$s['evidence']], PriorAssignment::TYPE_ACCEPT, [$paid['bankIdentity']], [$s['line']], '', $user);
@@ -166,6 +169,7 @@ final class ReconcileReadApiTest extends TestCase
             $result = self::api()->positions($s['account']);
         });
         $this->assertSame(['iban' => self::PAYER_IBAN, 'otherId' => null], self::byAmount($result, 10000)['counterpartyAccount'], 'the facade did read them');
+        $this->assertSame(self::ADDITIONAL_INFO, self::byAmount($result, 4000)['additionalInfo'], 'and the additional entry information');
         $http = HttpSession::loginAsHarnessAdmin();
         $page = '';
         $webLog = HttpDebugLog::capture(static function () use ($http, $s, &$page): void {
@@ -194,5 +198,99 @@ final class ReconcileReadApiTest extends TestCase
                 $this->assertFalse(strpos(CamtFixtureBuilder::compact($text), CamtFixtureBuilder::compact($secret)) !== false, $where . ': ' . $secret);
             }
         }
+        // H2b-8: `AddtlNtryInf` is shown on the screen since W-7, but stored and logged nowhere.
+        foreach (['module tables' => $tables, 'line notes' => $notes, 'process log' => $processLog, 'web log' => $webLog] as $where => $text) {
+            $this->assertFalse(strpos($text, self::ADDITIONAL_INFO) !== false, $where . ': additional information');
+        }
+    }
+
+    /**
+     * H2b-7: accounts() checks the right before reading anything and lists only the reconcile accounts of
+     * the current entity, each with its loaded files as the screen lists them (statement ids masked).
+     */
+    public function test_h2b_7_accounts_and_scopes_for_the_reconcile_right(): void
+    {
+        global $db, $user;
+        $s = self::scenario();
+        $unset = HarnessFixtures::createBankAccount($db, $user);
+        $foreign = HarnessFixtures::createForeignBankAccount($db, $user);
+        $withoutRight = self::api(self::nonAdmin(false));
+        $withRight = self::api(self::nonAdmin(true));
+        $instance = InstanceSnapshot::capture($db);
+
+        $this->assertSame(['contractVersion' => 1, 'refusal' => ReconcileReadApi::REFUSED_NO_RIGHT, 'accounts' => []], $withoutRight->accounts());
+        $result = $withRight->accounts();
+
+        $this->assertSame([1, null], [$result['contractVersion'], $result['refusal']]);
+        $ids = array_column($result['accounts'], 'accountId');
+        $this->assertContains($s['account'], $ids);
+        $this->assertNotContains($unset, $ids, 'not in reconcile mode');
+        $this->assertNotContains($foreign, $ids, 'another entity');
+        $expected = array_column((array) (new AccountModeStore($db))->inMode(AccountModePolicy::MODE_RECONCILE), 'id');
+        $this->assertSame($expected, $ids, 'the rule of the result screen');
+        $mine = array_values(array_filter($result['accounts'], static fn(array $a): bool => $a['accountId'] === $s['account']))[0];
+        $this->assertSame(['accountId', 'ref', 'label', 'refusal', 'evidence'], array_keys($mine));
+        $loaded = (new EvidenceRegistry($db))->loaded($s['account']);
+        $this->assertSame([[
+            'evidenceId' => $s['evidence'], 'loadedAt' => $loaded[0]['date'], 'messageType' => 'camt.053',
+            'channel' => EvidenceRegistry::CHANNEL_UPLOAD, 'statements' => $loaded[0]['statements'],
+        ]], $mine['evidence']);
+        $this->assertNull($mine['refusal']);
+        $this->assertFalse(strpos(json_encode($result), substr(CamtFixtureBuilder::IBAN, 4)) !== false, 'no account number');
+        $this->assertSame([], $instance->changesInsideTheModule(InstanceSnapshot::capture($db)));
+        $this->assertSame([], $instance->changesOutsideTheModule(InstanceSnapshot::capture($db)));
+    }
+
+    /**
+     * H2b-7: positions() with the §36 fields on a real Dolibarr: category, decision, decided and native
+     * pair kinds, the explained position with its note, a line without a bank position.
+     */
+    public function test_h2b_7_positions_carry_categories_decisions_and_lines(): void
+    {
+        global $db, $user;
+        $s = self::scenario();
+        $orphan = LedgerFixture::line($db, $user, $s['account'], '2026-03-20', '55.55');
+
+        $before = self::api()->positions($s['account']);
+        $open = self::byAmount($before, 4000);
+        $register = new DecisionRegister($db);
+        $explained = $register->record($s['account'], [$s['evidence']], PriorAssignment::TYPE_EXPLAINED, [$open['bankIdentity']], [], 'Fiktive Gebühr', $user);
+        $this->assertNull($explained['refusal']);
+
+        // The proposed pair, confirmed natively in Dolibarr (no decision in the register).
+        LedgerFixture::setStatementNumber($db, $s['line'], '202603');
+        $financial = FinancialSnapshot::capture($db);
+        $native = self::api()->positions($s['account']);
+        $paid = self::byAmount($native, 10000);
+        $this->assertSame(['pair', 'proposed', ReadContract::PAIRED_NATIVE, [], [$s['line']]], [
+            $paid['category'], $paid['pairState'], $paid['pairKind'], $paid['decisionIds'], $paid['ledgerLineIds'],
+        ]);
+        $this->assertSame(
+            ['evidenceId' => $s['evidence'], 'statementIndex' => 0, 'entryIndex' => 0, 'detailIndex' => null],
+            $paid['source']
+        );
+        $explainedPosition = self::byAmount($native, 4000);
+        $this->assertSame(['missing', ['explained'], [$explained['decision']]], [
+            $explainedPosition['category'], $explainedPosition['flags'], $explainedPosition['decisionIds'],
+        ]);
+        $decision = array_values(array_filter($native['decisions'], static fn(array $d): bool => $d['decisionId'] === $explained['decision']))[0];
+        $this->assertSame(['explained', ReadContract::DECISION_APPLIED, [$open['bankIdentity']], [], (int) $user->id, 'Fiktive Gebühr'], [
+            $decision['type'], $decision['state'], $decision['bankIdentities'], $decision['ledgerLineIds'], $decision['userId'], $decision['note'],
+        ]);
+        $this->assertNotNull($decision['decidedAt']);
+        $lines = array_column($native['ledgerLines'], null, 'ledgerLineId');
+        $this->assertSame(['missing', [], false], [$lines[$orphan]['category'], $lines[$orphan]['bankIdentities'], $lines[$orphan]['reconciledNatively']]);
+        $this->assertSame(['pair', [$paid['bankIdentity']], true], [$lines[$s['line']]['category'], $lines[$s['line']]['bankIdentities'], $lines[$s['line']]['reconciledNatively']]);
+
+        $accepted = $register->record($s['account'], [$s['evidence']], PriorAssignment::TYPE_ACCEPT, [$paid['bankIdentity']], [$s['line']], '', $user);
+        $this->assertNull($accepted['refusal']);
+        $decided = self::byAmount(self::api()->positions($s['account']), 10000);
+        $this->assertSame(['confirmed', ReadContract::PAIRED_DECIDED, [$accepted['decision']]], [$decided['pairState'], $decided['pairKind'], $decided['decisionIds']]);
+        $this->assertSame(
+            ['rappro' => 1, 'num_releve' => '202603'],
+            LedgerFixture::reconcileFlags($db, [$s['line']])[$s['line']],
+            'the facade reads the native flag, it does not write it'
+        );
+        $this->assertSame([], $financial->diff(FinancialSnapshot::capture($db)), 'reads and decisions write nothing financial');
     }
 }

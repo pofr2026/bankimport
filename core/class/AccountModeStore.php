@@ -79,6 +79,47 @@ final class AccountModeStore
      */
     public function accounts(): ?array
     {
+        $rows = $this->rows();
+        if ($rows === null) {
+            return null;
+        }
+        $accounts = array();
+        foreach ($rows as $account) {
+            $everReconcile = $this->everReconcile($account['id']);
+            if ($everReconcile === null) {
+                return null;
+            }
+            $targets = array();
+            foreach (AccountModePolicy::modes() as $target) {
+                if ($target !== $account['mode'] && $this->changeRefusal($account['id'], $account['mode'], $target, $everReconcile) === null) {
+                    $targets[] = $target;
+                }
+            }
+            $accounts[] = $account + array('targets' => $targets);
+        }
+        return $accounts;
+    }
+
+    /**
+     * Accounts of the current entity in one mode: the one rule for "the accounts a user can reconcile" of
+     * the result screen and the read facade (§36, H2b-9). Without the change targets of accounts(), which
+     * only the setup page needs.
+     *
+     * @return list<array{id: int, ref: string, label: string, mode: string}>|null null when the mode cannot be read
+     */
+    public function inMode(string $mode): ?array
+    {
+        $rows = $this->rows();
+        return $rows === null ? null : array_values(array_filter($rows, static fn(array $a): bool => $a['mode'] === $mode));
+    }
+
+    /**
+     * Accounts of the current entity with their normalized mode, ordered by ref.
+     *
+     * @return list<array{id: int, ref: string, label: string, mode: string}>|null
+     */
+    private function rows(): ?array
+    {
         $sql = 'SELECT a.rowid, a.ref, a.label, m.mode FROM ' . MAIN_DB_PREFIX . 'bank_account AS a'
             . ' LEFT JOIN ' . MAIN_DB_PREFIX . self::TABLE . ' AS m ON m.fk_account = a.rowid'
             . ' WHERE ' . $this->inCurrentEntity('a.entity')
@@ -90,26 +131,10 @@ final class AccountModeStore
         }
         $rows = array();
         while ($obj = $this->db->fetch_object($resql)) {
-            $rows[] = $obj;
+            $rows[] = array('id' => (int) $obj->rowid, 'ref' => (string) $obj->ref, 'label' => (string) $obj->label,
+                'mode' => AccountModePolicy::normalize((string) $obj->mode));
         }
-
-        $accounts = array();
-        foreach ($rows as $obj) {
-            $id = (int) $obj->rowid;
-            $mode = AccountModePolicy::normalize((string) $obj->mode);
-            $everReconcile = $this->everReconcile($id);
-            if ($everReconcile === null) {
-                return null;
-            }
-            $targets = array();
-            foreach (AccountModePolicy::modes() as $target) {
-                if ($target !== $mode && $this->changeRefusal($id, $mode, $target, $everReconcile) === null) {
-                    $targets[] = $target;
-                }
-            }
-            $accounts[] = array('id' => $id, 'ref' => (string) $obj->ref, 'label' => (string) $obj->label, 'mode' => $mode, 'targets' => $targets);
-        }
-        return $accounts;
+        return $rows;
     }
 
     /**
