@@ -16,6 +16,9 @@ final class AccountModePolicy
     public const MODE_IMPORT    = 'import';
     public const MODE_RECONCILE = 'reconcile';
 
+    /** Refusal of everything reconcile mode does, for an account in another mode (DolibarrLedger::open()). */
+    public const NOT_RECONCILE_MODE = 'not_reconcile_mode';
+
     private const KNOWN_MODES = [self::MODE_UNSET, self::MODE_IMPORT, self::MODE_RECONCILE];
 
     /** Powody odmowy zmiany trybu (changeRefusal); klucz tekstu dla użytkownika budują ekrany. */

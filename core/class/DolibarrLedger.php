@@ -43,7 +43,7 @@ require_once __DIR__ . '/Reconcile/RecordedDecision.php';
 final class DolibarrLedger implements LedgerSource
 {
     /** Rachunek nie jest w trybie `reconcile` (także `unset` i `import`, §4.1). */
-    public const REFUSED_NOT_RECONCILE_MODE = 'not_reconcile_mode';
+    public const REFUSED_NOT_RECONCILE_MODE = AccountModePolicy::NOT_RECONCILE_MODE;
 
     /**
      * Godzina, którą dzień RRRR-MM-DD staje się chwilą dla funkcji dat Dolibarra: południe

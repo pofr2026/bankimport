@@ -2,6 +2,7 @@
 
 namespace BankImport;
 
+use BankImport\Reconcile\AccountModePolicy;
 use BankImport\Reconcile\ContainerPolicy;
 use BankImport\Reconcile\PackageCheck;
 use BankImport\Reconcile\ReceiptJournalView;
@@ -10,6 +11,7 @@ use BankImport\Reconcile\StatementRegister;
 require_once __DIR__ . '/AccountModeStore.php';
 require_once __DIR__ . '/EvidenceRegistry.php';
 require_once __DIR__ . '/RegisterSql.php';
+require_once __DIR__ . '/Reconcile/AccountModePolicy.php';
 require_once __DIR__ . '/Reconcile/ContainerPolicy.php';
 require_once __DIR__ . '/Reconcile/PackageCheck.php';
 require_once __DIR__ . '/Reconcile/ReceiptJournalView.php';
@@ -54,6 +56,8 @@ final class EbicsInbox
     public const REJECTED_UNREADABLE = 'container_unreadable';
     public const REJECTED_ENTRY_ENCRYPTED = 'entry_encrypted';
     public const REJECTED_ENTRY_SIZE_MISMATCH = 'entry_size_mismatch';
+    /** A file read for the ordinary import does not hash to what processing recorded (G2D63-13). */
+    public const REJECTED_ENTRY_HASH_MISMATCH = 'entry_hash_mismatch';
 
     /** Refusals of an action (nothing written). */
     public const REFUSED_NOT_CONFIGURED = 'ebics_not_configured';
@@ -72,22 +76,28 @@ final class EbicsInbox
     public const SETTING_ACCOUNTS = 'BANKIMPORT_EBICS_ACCOUNTS';
     public const SETTING_CLAIM_MINUTES = 'BANKIMPORT_EBICS_CLAIM_MINUTES';
     public const SETTING_REQUEST_WARN_HOURS = 'BANKIMPORT_EBICS_REQUEST_WARN_HOURS';
+    public const SETTING_MAX_ENTRIES = 'BANKIMPORT_EBICS_MAX_ENTRIES';
+    public const SETTING_MAX_NAME_BYTES = 'BANKIMPORT_EBICS_MAX_NAME_BYTES';
+    public const SETTING_MAX_ENTRY_BYTES = 'BANKIMPORT_EBICS_MAX_ENTRY_BYTES';
+    public const SETTING_MAX_TOTAL_BYTES = 'BANKIMPORT_EBICS_MAX_TOTAL_BYTES';
+    public const SETTING_MAX_RATIO = 'BANKIMPORT_EBICS_MAX_RATIO';
     /** Container limits in ContainerPolicy's argument order, with their defaults (D63-i); entry bytes default to the upload limit. */
     public const LIMIT_SETTINGS = [
-        'BANKIMPORT_EBICS_MAX_ENTRIES'    => 100,
-        'BANKIMPORT_EBICS_MAX_NAME_BYTES' => 255,
-        'BANKIMPORT_EBICS_MAX_ENTRY_BYTES' => null,
-        'BANKIMPORT_EBICS_MAX_TOTAL_BYTES' => 50 * 1024 * 1024,
-        'BANKIMPORT_EBICS_MAX_RATIO'      => 200,
+        self::SETTING_MAX_ENTRIES     => 100,
+        self::SETTING_MAX_NAME_BYTES  => 255,
+        self::SETTING_MAX_ENTRY_BYTES => null,
+        self::SETTING_MAX_TOTAL_BYTES => 50 * 1024 * 1024,
+        self::SETTING_MAX_RATIO       => 200,
     ];
+    /** Newest packages listed on the screen (§11); older ones stay in the table. */
+    public const LIST_LIMIT = 50;
     public const DEFAULT_CLAIM_MINUTES = 30;
     /** One day of the daily schedule (E-P5) plus an hour of slack. */
     public const DEFAULT_REQUEST_WARN_HOURS = 25;
     /** Bytes of the receiver's journal read from its end. */
     public const JOURNAL_TAIL_BYTES = 262144;
 
-    /** Name of a package in `incoming/`: the receiver's `<sha256>.zip` (anything else is ignored). */
-    private const PACKAGE_NAME = '/\A([0-9a-f]{64})\.zip\z/';
+    /** A package in `incoming/` is the receiver's `<sha256>.zip` (anything else is ignored). */
     private const PACKAGE_EXTENSION = '.zip';
     private const REQUEST_EXTENSION = '.json';
     /**
@@ -129,7 +139,7 @@ final class EbicsInbox
         return array_values(array_unique(array_merge(
             array(PackageCheck::OUTCOME_OK, PackageCheck::PARSE_FAILED, PackageCheck::ACCOUNT_UNKNOWN, PackageCheck::CURRENCY_MISMATCH,
                 PackageCheck::ACCOUNT_MODE_UNSET, PackageCheck::STATEMENT_CHECKS_BLOCKING, StatementRegister::REFUSED_FIELD_TOO_LONG,
-                AccountModeStore::UNREADABLE, AccountModeStore::ACCOUNT_UNAVAILABLE),
+                AccountModeStore::UNREADABLE, AccountModeStore::ACCOUNT_UNAVAILABLE, AccountModePolicy::NOT_RECONCILE_MODE),
             $constants(ContainerPolicy::class, ''),
             $constants(self::class, 'REJECTED_'),
             $constants(EvidenceRegistry::class, 'REFUSED_')
@@ -181,7 +191,8 @@ final class EbicsInbox
         $count = 0;
         foreach ($names as $name) {
             $path = $directory . '/' . $name;
-            if ($name[0] !== '.' && substr($name, -strlen(self::REQUEST_EXTENSION)) === self::REQUEST_EXTENSION && is_file($path)) {
+            // The same rule as the receiver's Spool::pendingRequests(): every `*.json` file is a request.
+            if (substr($name, -strlen(self::REQUEST_EXTENSION)) === self::REQUEST_EXTENSION && is_file($path)) {
                 $count++;
                 $oldest = min($oldest ?? PHP_INT_MAX, (int) filemtime($path));
             }
@@ -222,9 +233,13 @@ final class EbicsInbox
         if (is_string($new)) {
             return array('refusal' => $new, 'processed' => array());
         }
+        $accounts = $this->accounts();
+        if (is_string($accounts)) {
+            return array('refusal' => $accounts, 'processed' => array());
+        }
         $processed = array();
         foreach ($new as $sha) {
-            $result = $this->handle($sha, $user, false);
+            $result = $this->handle($sha, $user, false, $accounts);
             if (is_string($result)) {
                 if ($result === self::REFUSED_BUSY) {
                     continue;
@@ -244,14 +259,15 @@ final class EbicsInbox
      */
     public function reprocess(string $sha, \User $user)
     {
-        if (preg_match('/\A[0-9a-f]{64}\z/', $sha) !== 1) {
+        if (!self::isSha256($sha)) {
             return self::REFUSED_UNKNOWN_PACKAGE;
         }
-        return $this->handle($sha, $user, true);
+        $accounts = $this->accounts();
+        return is_string($accounts) ? $accounts : $this->handle($sha, $user, true, $accounts);
     }
 
     /**
-     * Packages of the current entity, newest first, with their entries (§11 list).
+     * The newest LIST_LIMIT packages of the current entity, newest first, with their entries (§11 list).
      *
      * @return list<array{id: int, sha256: string, state: string, reason: ?string, reasonEntry: ?int, received: string,
      *               processed: ?string, stale: bool, statements: int, entries: list<array{index: int, statements: int, outcome: string,
@@ -260,10 +276,12 @@ final class EbicsInbox
     public function packages()
     {
         $rows = $this->select('SELECT rowid, sha256, state, reason, reason_entry, date_creation, date_processed, date_claim FROM '
-            . MAIN_DB_PREFIX . self::PACKAGE_TABLE . ' WHERE entity = ' . $this->entity() . ' ORDER BY rowid DESC');
-        $entries = $rows === null ? null : $this->select('SELECT e.fk_package, e.entry_index, e.statement_count, e.outcome, e.manual_import, e.fk_evidence FROM '
-            . MAIN_DB_PREFIX . self::ENTRY_TABLE . ' AS e JOIN ' . MAIN_DB_PREFIX . self::PACKAGE_TABLE . ' AS p ON p.rowid = e.fk_package'
-            . ' WHERE p.entity = ' . $this->entity() . ' ORDER BY e.fk_package, e.entry_index');
+            . MAIN_DB_PREFIX . self::PACKAGE_TABLE . ' WHERE entity = ' . $this->entity() . ' ORDER BY rowid DESC' . $this->db->plimit(self::LIST_LIMIT));
+        $ids = $rows === null ? array() : array_map(static function ($row): int {
+            return (int) $row->rowid;
+        }, $rows);
+        $entries = $rows === null ? null : ($ids === array() ? array() : $this->select('SELECT fk_package, entry_index, statement_count, outcome, manual_import, fk_evidence FROM '
+            . MAIN_DB_PREFIX . self::ENTRY_TABLE . ' WHERE fk_package IN (' . implode(', ', $ids) . ') ORDER BY fk_package, entry_index'));
         if ($entries === null) {
             return AccountModeStore::UNREADABLE;
         }
@@ -323,7 +341,7 @@ final class EbicsInbox
      */
     public function entryForImport(string $sha, int $index)
     {
-        $rows = preg_match('/\A[0-9a-f]{64}\z/', $sha) !== 1 ? array() : $this->select(
+        $rows = !self::isSha256($sha) ? array() : $this->select(
             'SELECT e.sha256, e.filesize FROM ' . MAIN_DB_PREFIX . self::ENTRY_TABLE . ' AS e JOIN ' . MAIN_DB_PREFIX . self::PACKAGE_TABLE . ' AS p'
             . ' ON p.rowid = e.fk_package WHERE p.entity = ' . $this->entity() . ' AND p.sha256 = ' . $this->quote($sha)
             . " AND p.state = '" . PackageCheck::STATE_COMPLETE . "' AND e.manual_import = 1 AND e.entry_index = " . $index
@@ -344,7 +362,7 @@ final class EbicsInbox
         $content = $container->getFromIndex($index, (int) $rows[0]->filesize + 1);
         $container->close();
         if (!is_string($content) || hash('sha256', $content) !== (string) $rows[0]->sha256) {
-            return self::REJECTED_ENTRY_SIZE_MISMATCH;
+            return self::REJECTED_ENTRY_HASH_MISMATCH;
         }
         return array('content' => $content, 'sha256' => (string) $rows[0]->sha256);
     }
@@ -354,7 +372,10 @@ final class EbicsInbox
      *
      * @return array{sha256: string, state: string, reason: ?string}|string
      */
-    private function handle(string $sha, \User $user, bool $again)
+    /**
+     * @param list<array{account: Reconcile\LedgerAccount, mode: string}> $accounts accounts(), read once per request
+     */
+    private function handle(string $sha, \User $user, bool $again, array $accounts)
     {
         if (!class_exists('ZipArchive')) {
             return self::REFUSED_ZIP_UNAVAILABLE;
@@ -362,11 +383,9 @@ final class EbicsInbox
         if (getDolGlobalString(self::SETTING_INCOMING) === '') {
             return self::REFUSED_NOT_CONFIGURED;
         }
-        $accounts = $this->accounts();
-        if (is_string($accounts)) {
-            return $accounts;
-        }
-        $package = $again ? $this->reclaim($sha) : $this->claim($sha, $user);
+        // The moment of the claim identifies it: the end of the run writes only while it still holds it.
+        $claimed = dol_now();
+        $package = $again ? $this->reclaim($sha, $claimed) : $this->claim($sha, $user, $claimed);
         if (!is_int($package)) {
             return $package;
         }
@@ -384,8 +403,9 @@ final class EbicsInbox
                     'reason' => $registered['refusal'], 'reasonEntry' => $registered['entry']));
             }
         }
-        if (!$this->finish($package, $result, $evidence, $user)) {
-            return AccountModeStore::UNREADABLE;
+        $finished = $this->finish($package, $claimed, $result, $evidence, $user);
+        if ($finished !== null) {
+            return $finished;
         }
         return array('sha256' => $sha, 'state' => $result['state'], 'reason' => $result['reason']);
     }
@@ -428,7 +448,7 @@ final class EbicsInbox
         if (!is_file($path)) {
             return $rejected(self::REJECTED_CONTAINER_MISSING);
         }
-        if ((int) filesize($path) > $limits[3]) {
+        if ((int) filesize($path) > $limits[self::SETTING_MAX_TOTAL_BYTES]) {
             return $rejected(ContainerPolicy::TOTAL_TOO_LARGE);
         }
         $container = $this->openContainer($sha);
@@ -437,7 +457,8 @@ final class EbicsInbox
         }
         try {
             $list = array();
-            if ($container->numFiles > $limits[0]) {
+            // Checked before statIndex(): ContainerPolicy would say the same, but only after a list of any length was read.
+            if ($container->numFiles > $limits[self::SETTING_MAX_ENTRIES]) {
                 return $rejected(ContainerPolicy::TOO_MANY_ENTRIES);
             }
             for ($i = 0; $i < $container->numFiles; $i++) {
@@ -450,7 +471,7 @@ final class EbicsInbox
                 }
                 $list[] = array('name' => $stat['name'], 'size' => $stat['size'], 'compressedSize' => $stat['comp_size']);
             }
-            $problems = (new ContainerPolicy(...$limits))->check($list);
+            $problems = (new ContainerPolicy(...array_values($limits)))->check($list);
             if ($problems !== array()) {
                 return $rejected($problems[0]['code'], $problems[0]['entry'] ?? null);
             }
@@ -515,23 +536,30 @@ final class EbicsInbox
     }
 
     /** @return int|string the package id when this run owns it now, else a refusal */
-    private function claim(string $sha, \User $user)
+    private function claim(string $sha, \User $user, int $claimed)
     {
         $path = $this->packagePath($sha);
         $sql = 'INSERT INTO ' . MAIN_DB_PREFIX . self::PACKAGE_TABLE
             . ' (entity, sha256, filesize, state, date_claim, date_creation, fk_user_creat) VALUES ('
             . $this->entity() . ', ' . $this->quote($sha) . ', ' . (int) @filesize($path) . ", '" . self::STATE_PROCESSING . "', "
-            . $this->now() . ', ' . $this->now() . ', ' . (int) $user->id . ')';
-        // A concurrent run inserted the same package first (unique key): that run owns it.
-        if (!$this->db->query($sql)) {
-            dol_syslog(__CLASS__ . ' package already claimed: ' . $sha, LOG_INFO);
-            return self::REFUSED_BUSY;
+            . $this->moment($claimed) . ', ' . $this->now() . ', ' . (int) $user->id . ')';
+        if ($this->db->query($sql)) {
+            return (int) $this->db->last_insert_id(MAIN_DB_PREFIX . self::PACKAGE_TABLE);
         }
-        return (int) $this->db->last_insert_id(MAIN_DB_PREFIX . self::PACKAGE_TABLE);
+        // A concurrent run inserted the same package first (unique key): that run owns it. Any other
+        // failure leaves no row and is an error, not a busy package.
+        $error = $this->db->lasterror();
+        $rows = $this->select('SELECT rowid FROM ' . MAIN_DB_PREFIX . self::PACKAGE_TABLE
+            . ' WHERE entity = ' . $this->entity() . ' AND sha256 = ' . $this->quote($sha));
+        if ($rows === null || $rows === array()) {
+            dol_syslog(__CLASS__ . ' package claim: ' . $error, LOG_ERR);
+            return AccountModeStore::UNREADABLE;
+        }
+        return self::REFUSED_BUSY;
     }
 
     /** @return int|string the package id when this run owns it now, else a refusal */
-    private function reclaim(string $sha)
+    private function reclaim(string $sha, int $claimed)
     {
         $rows = $this->select('SELECT rowid, state FROM ' . MAIN_DB_PREFIX . self::PACKAGE_TABLE
             . ' WHERE entity = ' . $this->entity() . ' AND sha256 = ' . $this->quote($sha));
@@ -543,9 +571,9 @@ final class EbicsInbox
         }
         $id = (int) $rows[0]->rowid;
         $states = "'" . implode("', '", self::REPROCESSABLE) . "'";
-        $resql = $this->db->query('UPDATE ' . MAIN_DB_PREFIX . self::PACKAGE_TABLE . " SET state = '" . self::STATE_PROCESSING . "', date_claim = " . $this->now()
-            . ' WHERE rowid = ' . $id . ' AND (state IN (' . $states . ") OR (state = '" . self::STATE_PROCESSING . "' AND date_claim < '"
-            . $this->db->idate($this->staleBefore()) . "'))");
+        $resql = $this->db->query('UPDATE ' . MAIN_DB_PREFIX . self::PACKAGE_TABLE . " SET state = '" . self::STATE_PROCESSING . "', date_claim = " . $this->moment($claimed)
+            . ' WHERE rowid = ' . $id . ' AND (state IN (' . $states . ") OR (state = '" . self::STATE_PROCESSING . "' AND date_claim < "
+            . $this->moment($this->staleBefore()) . '))');
         if (!$resql) {
             $this->logError('reclaim');
             return AccountModeStore::UNREADABLE;
@@ -557,15 +585,27 @@ final class EbicsInbox
     }
 
     /**
-     * Stores the outcome in one transaction: the entries (replaced), the state and the claim released.
+     * Stores the outcome in one transaction: the state (only while this run still holds its claim: a run
+     * that outlived BANKIMPORT_EBICS_CLAIM_MINUTES may have been replaced, G2D63-1), then the entries.
      *
      * @param array<string, mixed> $result
      * @param array<int, int>      $evidence evidence id by entry index
+     * @return string|null null when stored, REFUSED_BUSY when the claim was lost, else UNREADABLE
      */
-    private function finish(int $package, array $result, array $evidence, \User $user): bool
+    private function finish(int $package, int $claimed, array $result, array $evidence, \User $user): ?string
     {
         $this->db->begin();
-        $ok = (bool) $this->db->query('DELETE FROM ' . MAIN_DB_PREFIX . self::ENTRY_TABLE . ' WHERE fk_package = ' . $package);
+        $resql = $this->db->query('UPDATE ' . MAIN_DB_PREFIX . self::PACKAGE_TABLE . ' SET state = ' . $this->quote($result['state'])
+            . ', reason = ' . ($result['reason'] === null ? 'NULL' : $this->quote($result['reason']))
+            . ', reason_entry = ' . ($result['reasonEntry'] === null ? 'NULL' : (int) $result['reasonEntry'])
+            . ', date_processed = ' . $this->now() . ', fk_user_processed = ' . (int) $user->id . ', date_claim = NULL'
+            . ' WHERE rowid = ' . $package . " AND state = '" . self::STATE_PROCESSING . "' AND date_claim = " . $this->moment($claimed));
+        if ($resql && $this->db->affected_rows($resql) !== 1) {
+            $this->db->rollback();
+            dol_syslog(__CLASS__ . ' package claim lost: ' . $package, LOG_WARNING);
+            return self::REFUSED_BUSY;
+        }
+        $ok = $resql && $this->db->query('DELETE FROM ' . MAIN_DB_PREFIX . self::ENTRY_TABLE . ' WHERE fk_package = ' . $package);
         foreach ($result['entries'] as $index => $entry) {
             $ok = $ok && $this->db->query('INSERT INTO ' . MAIN_DB_PREFIX . self::ENTRY_TABLE
                 . ' (fk_package, entry_index, sha256, filesize, statement_count, outcome, manual_import, fk_evidence) VALUES ('
@@ -573,16 +613,12 @@ final class EbicsInbox
                 . (int) $entry['statements'] . ', ' . $this->quote($entry['outcome']) . ', ' . ($entry['manualImport'] ? 1 : 0) . ', '
                 . (isset($evidence[$index]) ? (int) $evidence[$index] : 'NULL') . ')');
         }
-        $ok = $ok && $this->db->query('UPDATE ' . MAIN_DB_PREFIX . self::PACKAGE_TABLE . ' SET state = ' . $this->quote($result['state'])
-            . ', reason = ' . ($result['reason'] === null ? 'NULL' : $this->quote($result['reason']))
-            . ', reason_entry = ' . ($result['reasonEntry'] === null ? 'NULL' : (int) $result['reasonEntry'])
-            . ', date_processed = ' . $this->now() . ', fk_user_processed = ' . (int) $user->id . ', date_claim = NULL WHERE rowid = ' . $package);
         if (!$ok || !$this->db->commit()) {
             $this->logError('package state');
             $this->db->rollback();
-            return false;
+            return AccountModeStore::UNREADABLE;
         }
-        return true;
+        return null;
     }
 
     /** @return list<string>|string SHA-256 of the packages in `incoming/`, or a refusal */
@@ -598,8 +634,9 @@ final class EbicsInbox
         }
         $packages = array();
         foreach ($names as $name) {
-            if (preg_match(self::PACKAGE_NAME, $name, $match) === 1 && is_file($directory . '/' . $name)) {
-                $packages[] = $match[1];
+            $sha = substr($name, 0, -strlen(self::PACKAGE_EXTENSION));
+            if ($sha . self::PACKAGE_EXTENSION === $name && self::isSha256($sha) && is_file($directory . '/' . $name)) {
+                $packages[] = $sha;
             }
         }
         return $packages;
@@ -610,15 +647,26 @@ final class EbicsInbox
         return getDolGlobalString(self::SETTING_INCOMING) . '/' . $sha . self::PACKAGE_EXTENSION;
     }
 
-    /** @return list<int> ContainerPolicy limits from the settings, defaults where unset (D63-i) */
+    /** @return array<string, int> ContainerPolicy limits by setting, in its argument order; defaults where unset (D63-i) */
     private function limits(): array
     {
         require_once __DIR__ . '/BankImport.class.php';
         $limits = array();
         foreach (self::LIMIT_SETTINGS as $name => $default) {
-            $limits[] = self::positiveSetting($name, $default ?? \BankImport::MAX_FILE_SIZE);
+            $limits[$name] = self::positiveSetting($name, $default ?? \BankImport::MAX_FILE_SIZE);
         }
         return $limits;
+    }
+
+    private static function isSha256(string $value): bool
+    {
+        return preg_match(ReceiptJournalView::SHA256, $value) === 1;
+    }
+
+    /** A moment (dol_now()) as an SQL literal. */
+    private function moment(int $moment): string
+    {
+        return "'" . $this->db->idate($moment) . "'";
     }
 
     /** Moment before which a `processing` claim is stale (an interrupted run, §21.2 pkt 7). */

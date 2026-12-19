@@ -200,7 +200,7 @@ final class EbicsPageTest extends TestCase
             $this->assertStringContainsString(htmlspecialchars(ReconcilePage::text(ReconcileScreen::KEY_EBICS_REASON . $reason), ENT_QUOTES), $view, $reason);
         }
         $this->assertStringContainsString(htmlspecialchars(ReconcilePage::text(ReconcileScreen::KEY_EBICS_RECEIPT . 'ack_uncertain'), ENT_QUOTES), $view, 'EB-05: ack_uncertain visible');
-        $this->assertStringContainsString('bank_key_mismatch', $view, 'last failure with its reason code');
+        $this->assertStringContainsString(htmlspecialchars(ReconcilePage::text(ReconcileScreen::KEY_EBICS_REASON . 'bank_key_mismatch'), ENT_QUOTES), $view, 'last failure with the text of its reason');
         foreach ([$incomplete => true, $broken => true, $rejected => true, $complete => false] as $sha => $offeredAgain) {
             $this->assertSame($offeredAgain, strpos($view, 'value="ebicsreprocess"><input type="hidden" name="package" value="' . $sha . '"') !== false, 'reprocess offered only when not complete');
         }
@@ -237,6 +237,26 @@ final class EbicsPageTest extends TestCase
         $this->assertSame([], $spool->requestFiles(), 'the bank is never asked');
     }
 
+    /** EB-16 on the result screen: a break between an uploaded statement and one from a package is shown as a continuity check. */
+    public function test_d63_4_continuity_break_is_on_the_result_screen(): void
+    {
+        [$account, $iban, $currency] = self::account();
+        $http = HttpSession::loginAsHarnessAdmin();
+        ReconcilePage::upload($http, $account, self::file($iban, $currency, ['seq' => '1', 'from' => '2026-08-01', 'to' => '2026-08-01', 'opening' => '100.00',
+            'entries' => [['amount' => '10.00', 'cd' => 'CRDT', 'ref' => 'GAP-E-1-' . $account, 'bookingDate' => '2026-08-01']]]));
+        $spool = new EbicsSpool();
+        $spool->put(['third.xml' => self::file($iban, $currency, ['seq' => '3', 'from' => '2026-08-03', 'to' => '2026-08-03', 'opening' => '150.00',
+            'entries' => [['amount' => '5.00', 'cd' => 'CRDT', 'ref' => 'GAP-E-3-' . $account, 'bookingDate' => '2026-08-03']]])]);
+
+        $spool->with([$account], function () use ($http, $account, &$view): void {
+            ReconcilePage::act($http, 'ebicsprocess', $account);
+            $view = ReconcilePage::view($http, $account);
+        });
+
+        $this->assertStringContainsString(ReconcilePage::text(ReconcileScreen::KEY_CHECK . 'continuity'), $view);
+        $this->assertMatchesRegularExpression('/' . preg_quote(ReconcilePage::text(ReconcileScreen::KEY_CHECK . 'continuity'), '/') . '<\/td><td>' . preg_quote(ReconcilePage::text(ReconcileScreen::KEY_STATUS . 'mismatch'), '/') . '/', $view, 'the break is a mismatch on the screen');
+    }
+
     /** EB-23: import-mode account — the file is downloaded byte for byte for the ordinary import; nothing is written. */
     public function test_d63_7_file_for_the_ordinary_import_over_http(): void
     {
@@ -258,6 +278,9 @@ final class EbicsPageTest extends TestCase
         $this->assertStringContainsString('value="ebicsdownload"', $view);
         $this->assertStringContainsString(ReconcilePage::text('BANKIMPORT_Ebics_ImportHint'), $view);
         $this->assertSame($file, $download, 'the file of the container, byte for byte');
+        $this->assertSame('attachment; filename="' . ReconcileScreen::importFileName(hash('sha256', $file)) . '"', $http->lastHeaders['content-disposition'] ?? null, 'named by its hash, never by the bank');
+        $this->assertSame('nosniff', $http->lastHeaders['x-content-type-options'] ?? null);
+        $this->assertStringNotContainsString('import.xml', (string) ($http->lastHeaders['content-disposition'] ?? ''));
         $this->assertSame([], $financial->diff(FinancialSnapshot::capture($db)), 'no automatic import (§9)');
     }
 }

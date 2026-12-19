@@ -4,7 +4,7 @@ execution_tier: deep
 
 # Odbiór wyciągów przez EBICS (pakiet D6)
 
-- **Status: zatwierdzona przez właściciela 2026-12-19** (wszystkie rekomendacje E-P1…E-P8 i decyzje z §4 i §9 przyjęte, §14a). Napisana 2026-12-18 w trybie max. Zrobione: D6-0, D6-1, D6-2a, D6-2b (§16–§20); połączenie z bankiem dopiero po W-1…W-3. E-P3 (wersja camt.053) to fakt do potwierdzenia w W-1, nie decyzja.
+- **Status: zatwierdzona przez właściciela 2026-12-19** (wszystkie rekomendacje E-P1…E-P8 i decyzje z §4 i §9 przyjęte, §14a). Napisana 2026-12-18 w trybie max. Zrobione: D6-0, D6-1, D6-2a, D6-2b, D6-3 (§16–§21); połączenie z bankiem dopiero po W-1…W-3. E-P3 (wersja camt.053) to fakt do potwierdzenia w W-1, nie decyzja.
 - Podstawa: ADR-0003 część G (R4-D4) i karta D6 w `melody-meads-ops`; ADR-0001 pkt 4a (odbiór wyciągów należy do BankImport i nie jest zapisem finansowym); przegląd R4 §6. Przyrost poprzedzający: D3 część 2 (rejestr dowodów, `tryb-uzgadniaj.md` §11, P6).
 - Moduł jest uniwersalny: profil banku (parametry zlecenia, adres serwera, identyfikatory) jest konfiguracją, nie kodem. Pierwszym profilem jest PostFinance (EBICS 3.0, BTD). Wszystkie przykłady są fikcyjne.
 
@@ -66,7 +66,7 @@ Dwie części, rozdzielone katalogiem przekazania:
 1. **Odbiornik** to program wiersza poleceń uruchamiany przez harmonogram systemu (np. timer) jako osobny użytkownik systemu, który jako jedyny ma dostęp do kluczy. Nie jest częścią procesu serwera WWW i nie ładuje Dolibarra. Pobiera, archiwizuje, potwierdza i przekazuje paczki do `incoming/`.
 2. **Przycisk „Pobierz”** w module nie łączy się z bankiem. Zapisuje żądanie pobrania do `requests/` (nazwa z identyfikatora żądania, treść: kto, kiedy, podmiot). Odbiornik obsługuje żądania tym samym przebiegiem co harmonogram. Tak powstaje jeden proces odbiorczy (ADR-0003 G4).
 3. **Blokada:** przebieg odbiornika bierze wyłączną blokadę pliku; drugi przebieg w tym czasie kończy się bez kontaktu z bankiem i zostawia żądanie w kolejce. Dwa równoległe pobrania tego samego użytkownika EBICS są niemożliwe.
-4. **Moduł** czyta `incoming/` (zadanie Dolibarra albo przy otwarciu ekranu), rejestruje każdą paczkę jako dowód tą samą ścieżką co wgrany plik (`tryb-uzgadniaj.md` §5, §11) i pokazuje stan z dziennika (tylko odczyt).
+4. **Moduł** czyta `incoming/` (od D6-3: przyciskiem „Przetwórz odebrane paczki”, D63-d; zadanie Dolibarra w D6-4, D63-g), rejestruje pliki camt paczki jako dowody tą samą ścieżką co wgrany plik (`tryb-uzgadniaj.md` §5, §11; stan paczki w `llx_bankimport_package`, §21.1) i pokazuje stan odbiornika z dziennika (tylko odczyt).
 
 **Przyjęte przez właściciela 2026-12-19.** Powody rozdziału:
 
@@ -195,7 +195,7 @@ Paczki z EBICS są tylko dowodami. Dla rachunku w trybie `import` moduł nie uru
 - Uprawnienie do pobierania (`bankimport` / `ebics_fetch`) osobne od uzgadniania; numer zależy od D0b, jak P5 w `tryb-uzgadniaj.md`.
 - „Pobierz”: CSRF, uprawnienie, zapis żądania; komunikat „żądanie przyjęte, pobranie przy najbliższym przebiegu”. Brak odbiornika albo brak żądań obsłużonych od określonego czasu: ostrzeżenie.
 - Lista paczek z dziennika: czas, stan (`stored`, `acknowledged`, `ack_uncertain`, `complete`, `parse_failed`, `rejected`), liczba wyciągów, powód; „Przetwórz ponownie” dla `parse_failed`.
-- Teksty w plikach językowych (`de_CH`, `en_US` i dotychczasowe), każda blokada mówi, dlaczego i co zrobić (ADR-0003 K4).
+- Teksty w plikach językowych (`en_US` i `de_DE` — moduł nie ma `de_CH`; Dolibarr bierze `de_DE` dla `de_CH`), każda blokada mówi, dlaczego i co zrobić (ADR-0003 K4).
 - Ekran nie pokazuje ani nie przyjmuje materiału kluczy.
 
 ## 12. Harness i próby
@@ -282,6 +282,7 @@ Właściciel przyjął wszystkie rekomendacje z §14 oraz dwie decyzje projektow
 
 ## 16. Stan
 
+- 2026-12-19: **D6-3 zrobiony** (tryb max, sesja zadaniowa, obie bramki, §21): paczki z `incoming/` kontrolowane i rejestrowane w module, stan paczek w dwóch nowych tabelach (D63-a po analizie Fable [do potwierdzenia]), „Pobierz” tylko jako plik żądania, ponowne przetworzenie, plik rachunku `import` do zwykłego importu, sekcja „Odbiór EBICS” na `reconcile.php`, uprawnienie `ebics_fetch`. Dalej D6-4.
 - 2026-12-19: D3 część 2 przyrost 2C zrobiony (`tryb-uzgadniaj.md` §29): rejestr dowodów `EvidenceRegistry::ingest()` z kanałem `ebics`, źródła na poziomie wyciągu (W-5; §7.4 poprawiony). D6-3 odblokowany w zakresie rejestru dowodów; powiązanie pliku z kontenerem paczki dokłada D6-3.
 - 2026-12-19: **D6-2b zaimplementowany** (tryb max, wykonawca): adapter biblioteki, strażnik odpowiedzi (podpis, jeden segment, tylko pobranie), weryfikacja kluczy banku, lista zleceń, konfiguracja JSON z kontrolami startu, profil pierwszego banku (start odrzucony do W-1), polecenie `ebics/bin/receive`; zestaw `ebics/phpunit.xml` 57 testów na PHP 8.5; bramka 1 (§20.5); bramka 2 do uruchomienia. Dalej: D6-3 po D3 cz. 2; D6-4 po W-1…W-3.
 - 2026-12-19: **D6-1 zaimplementowany** (tryb max): §17.
@@ -595,7 +596,7 @@ Znane i otwarte (dla D6-4): zgłoszenie błędu wielu segmentów autorowi biblio
 
 ## 21. Przyrost D6-3: moduł — rejestracja paczek, kontrole, „Pobierz”, ekran (2026-12-19, tryb max, `deep`)
 
-**Status: zaimplementowany 2026-12-19, bramka 1 zrobiona, bramka 2 w §21.8.** Sesja zadaniowa linii BankImport, polecenie sesji głównej (tryb max). Zakres z §15: EB-09, EB-11, EB-12, EB-16, EB-20, EB-22…EB-25, część I dla EB-13 i EB-15 przez paczkę. Poza zakresem: połączenie z bankiem i instalacja odbiornika (D6-4, nadzorowany), zadanie harmonogramu Dolibarra (D63-g), podbicie wersji (0.0.18), nowe zależności (rozszerzenie PHP `zip` jest w obrazie Dolibarra; bez niego moduł odmawia z kodem, D63-h). Gałąź `claude/d6-3`.
+**Status: zrobiony 2026-12-19, obie bramki (§21.7, §21.8).** Sesja zadaniowa linii BankImport, polecenie sesji głównej (tryb max). Zakres z §15: EB-09, EB-11, EB-12, EB-16, EB-20, EB-22…EB-25, część I dla EB-13 i EB-15 przez paczkę. Poza zakresem: połączenie z bankiem i instalacja odbiornika (D6-4, nadzorowany), zadanie harmonogramu Dolibarra (D63-g), podbicie wersji (0.0.18), nowe zależności (rozszerzenie PHP `zip` jest w obrazie Dolibarra; bez niego moduł odmawia z kodem, D63-h). Gałąź `claude/d6-3`.
 
 ### 21.1 Schemat (analiza Fable, [do potwierdzenia])
 
@@ -615,12 +616,12 @@ Decyzja o danych trwałych z niejednoznacznością (§7.1 każe zapisać kontene
 2. **Nowe paczki:** pliki `incoming/` o nazwie `<sha256>.zip` (inne nazwy, w tym pozostałości `.partial-*` odbiornika, są pomijane) bez wiersza w `llx_bankimport_package`.
 3. **Zajęcie:** `INSERT` wiersza paczki ze stanem `processing` (klucz unikalny); przy ponownym przetworzeniu warunkowy `UPDATE` (stan inny niż `complete` i inny niż świeże `processing`). Zero zmienionych wierszy = inny przebieg pracuje, paczka pominięta.
 4. **Kontener** (klej `EbicsInbox`): SHA-256 pliku równy nazwie (`container_hash_mismatch`), rozmiar pliku w limicie całości, ZIP otwierany tylko do odczytu z kontrolą spójności (`container_unreadable`), opis pozycji z katalogu centralnego → `ContainerPolicy::check()`; pozycja zaszyfrowana → `entry_encrypted`; dopiero po przyjęciu listy treść każdej pozycji czytana z ograniczeniem do zadeklarowanego rozmiaru + 1 bajt (inna długość → `entry_size_mismatch`). Odrzucenie: stan `rejected`, bez wierszy pozycji, nic nie rozpakowane na dysk.
-5. **Kontrola paczki** (czysta klasa `Reconcile\PackageCheck`, w pamięci, §7.2): dla każdego pliku `CamtParser::parse()` (`parse_failed`); dla każdego wyciągu rachunki przypisane z `AccountMatch` (brak zgodnego: `currency_mismatch`, gdy identyfikator zgadza się z którymś rachunkiem, inaczej `account_unknown`); rachunek w trybie `unset` → `account_mode_unset`; `StatementChecks::run()` z rekordem `account_match` blokujące → `statement_checks_blocking`; dla rachunku `reconcile` plan rejestru (`StatementRegister::plan()`: `statement_field_too_long`). Stan: jakikolwiek `parse_failed` → `parse_failed`; inny problem → `incomplete`; inaczej `complete`. Powód paczki = pierwszy problem w kolejności pozycji.
+5. **Kontrola paczki** (czysta klasa `Reconcile\PackageCheck`, w pamięci, §7.2): dla każdego pliku `CamtParser::parse()` (`parse_failed`); dla każdego wyciągu rachunki przypisane z `AccountMatch` (brak zgodnego: `currency_mismatch`, gdy identyfikator zgadza się z którymś rachunkiem, inaczej `account_unknown`); rachunek w trybie `unset` → `account_mode_unset`; `StatementChecks::run()` z rekordem `account_match` blokujące → `statement_checks_blocking`; dla rachunku `reconcile` plan rejestru (`StatementRegister::plan()`: `statement_field_too_long`). Stan: jakikolwiek `parse_failed` → `parse_failed` (ma pierwszeństwo: powodem jest wtedy pierwszy plik nieparsowalny, także gdy wcześniejszy plik ma inny problem); inny problem → `incomplete` z pierwszym problemem w kolejności pozycji; inaczej `complete`.
 6. **Rejestracja (tylko `complete`, całość albo nic):** dla każdej pary (plik, rachunek `reconcile`) `EvidenceRegistry::ingest()` z kanałem `ebics` (każde w swojej transakcji, D2C-p); rachunki `import` nie dostają rejestracji ani zapisu (§9), plik ma `manual_import = 1`. Odmowa `ingest()` (np. `register_rebuild_needed`) → `incomplete` z jej kodem; to, co już zarejestrowano, zostaje (idempotentne), ponowne przetworzenie dokańcza.
 7. **Zapis stanu na końcu** w jednej transakcji: pozycje paczki (zastąpione), stan, powód, czas i użytkownik przetworzenia; zajęcie zwolnione. Przerwany przebieg zostawia `processing` z przeterminowanym zajęciem → „Przetwórz ponownie”.
 8. **„Przetwórz ponownie”** (paczka `parse_failed`, `incomplete`, `rejected` albo przeterminowane `processing`) to ta sama ścieżka na lokalnej kopii z `incoming/`, bez kontaktu z bankiem i bez pliku żądania (§7.3).
 9. **„Pobierz”:** plik żądania `requests/<czas>-<losowy>.json` (podmiot, identyfikator użytkownika, czas; zapis obok i zmiana nazwy) — nic więcej; proces WWW nie łączy się z bankiem. Ekran pokazuje liczbę oczekujących żądań i ostrzega, gdy najstarsze czeka dłużej niż `BANKIMPORT_EBICS_REQUEST_WARN_HOURS`.
-10. **Dziennik odbiornika** (opcjonalny odczyt, czysta klasa `Reconcile\ReceiptJournalView`): ostatnie `JOURNAL_TAIL_BYTES` pliku, wiersze JSON; ostatni przebieg (czas, liczby, wynik), ostatni stan odbiornika każdej paczki po SHA-256 (`stored`, `duplicate_bytes`, `acknowledged`, `ack_uncertain`, `negative_receipt`, `handed_over`), ostatni błąd (kod przyczyny). Nazwy zdarzeń są stałymi modułu równymi stałym `ebics/src/ReceiptJournal` (test kontraktowy; moduł nie ładuje kodu odbiornika, który nie wchodzi do paczki modułu, §20.6 G2-8).
+10. **Dziennik odbiornika** (opcjonalny odczyt, czysta klasa `Reconcile\ReceiptJournalView`): ostatnie `JOURNAL_TAIL_BYTES` pliku, wiersze JSON; ostatni przebieg (czas, liczby, wynik), ostatni stan odbiornika każdej paczki po SHA-256 (`stored`, `duplicate_bytes`, `acknowledged`, `ack_uncertain`; `handed_over` jako znacznik), ostatni błąd z kodem przyczyny (`transport_failed`, `store_failed`, `handover_failed`, `negative_receipt` — ten ostatni bez SHA-256, więc tylko jako błąd przebiegu). Nazwy zdarzeń są stałymi modułu równymi stałym `ebics/src/ReceiptJournal` (test kontraktowy; moduł nie ładuje kodu odbiornika, który nie wchodzi do paczki modułu, §20.6 G2-8).
 11. **Plik do zwykłego importu (§9, EB-23):** dla pozycji z `manual_import = 1` paczki `complete` odnośnik „Pobierz plik do importu” (uprawnienia `import` i `ebics_fetch`, token) wydaje plik camt z kopii w `incoming/` (SHA-256 pozycji sprawdzany) pod nazwą ze skrótu; użytkownik wczytuje go zwykłym importem z podglądem. Moduł nie zmienia strony importu ani ścieżki zapisu (AGENTS.md, „Nigdy bez właściciela”).
 
 Uprawnienie `bankimport` / `ebics_fetch` (numer modułu + 2, domyślnie nienadane, §11) dla „Pobierz”, przetworzenia i ponownego przetworzenia; widok sekcji wymaga uprawnienia strony (`reconcile`). Sekcja „Odbiór EBICS” jest na ekranie `reconcile.php` nad wyborem rachunku (paczka dotyczy użytkownika EBICS, nie jednego rachunku).
@@ -717,3 +718,50 @@ Znalezisko w testach (poprawione): dwa testy tworzyły paczkę o tej samej treś
 | Współbieżność i przerwanie | zajęcie kluczem unikalnym i warunkowym `UPDATE`; przerwanie zostawia `processing` → „Przetwórz ponownie” po `BANKIMPORT_EBICS_CLAIM_MINUTES`; `ingest()` idempotentne |
 | Poprawione w bramce 1 | plik tymczasowy żądania kończył się na `.json` — odbiornik (`Spool::pendingRequests()`) mógł go wziąć i usunąć przed zmianą nazwy (teraz `.partial-….json.tmp`); pobranie bez `X-Content-Type-Options: nosniff`; ustawienia liczbowe 0 lub puste (np. stała usunięta w trakcie żądania) dawały limit 0 — teraz wartość niedodatnia = domyślna |
 | Ograniczenia | kontener do 50 MB i pliki do 10 MB są trzymane w pamięci procesu WWW w czasie przetwarzania (limity w konfiguracji); PostgreSQL nieuruchomiony (brak w harnessie; zajęcie przez `affected_rows`, bez `GET_LOCK`) |
+
+### 21.8 Bramka 2 (jeden recenzent Opus, tylko odczyt, `git diff 431b9c1 HEAD`)
+
+0 wysokich, 3 średnie, 7 niskich, 3 informacyjne.
+
+| Nr | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2D63-1 | średnia | koniec przebiegu (`finish`) pisał stan i pozycje po samym `rowid`: przebieg dłuższy niż `BANKIMPORT_EBICS_CLAIM_MINUTES`, przejęty przez drugi, nadpisałby jego wynik | poprawione: zajęcie ma znacznik czasu, `finish` najpierw `UPDATE … WHERE state='processing' AND date_claim=<własne>`; zero wierszy → wycofanie i `package_busy` (wynik drugiego przebiegu zostaje). **Bez testu**: wyścig dwóch procesów nie ma szwu w harnessie; sprawdzone przeglądem |
+| G2D63-2 | średnia | każdy błąd `INSERT` zajęcia traktowany jak „zajęte”, po cichu pomijany, a ekran mówił „0 przetworzonych” | poprawione: po błędzie odczyt wiersza — jest → `package_busy`, nie ma → błąd w logu i odmowa `unreadable` (komunikat na ekranie). **Bez testu** (błąd bazy przy działającym odczycie trudno wywołać); sprawdzone przeglądem |
+| G2D63-3 | średnia | `PackageCheck` łapał każdy `InvalidArgumentException` z planu rejestru (błędy `Money`/`CalendarDate` stawały się powodem paczki bez tekstu); niezgodnie z `ingest()` | poprawione: tylko `statement_field_too_long`, reszta wychodzi jak w `ingest()` |
+| G2D63-4 | niska | `reasons()` bez `not_reconcile_mode` (tryb zmieniony między kontrolą a `ingest()`) | poprawione: stała przeniesiona do `AccountModePolicy::NOT_RECONCILE_MODE` (czysta klasa), `DolibarrLedger::REFUSED_NOT_RECONCILE_MODE` jest jej aliasem; w `reasons()` i w teście tekstów |
+| G2D63-5 | niska | kod przyczyny ostatniego błędu odbiornika bez tekstu | poprawione z Red: teksty en/de dla każdego kodu `ReceiverFailure` z `ebics/src` (32) i nowego `entry_hash_mismatch`; test kontraktowy czyta kody ze źródeł odbiornika (`ReconcileTextsTest::test_d63_9_*`, Red: brak klucza) |
+| G2D63-6 | niska | podpowiedź „pobierz plik do importu” także bez przycisku | poprawione: tylko gdy przycisk jest na stronie |
+| G2D63-7 | niska | limity po pozycji tablicy, wzorzec skrótu w dwóch miejscach, kontrola `numFiles` bez komentarza, zapytanie o uprawnienia skopiowane w zasiewie i teście, literał ustawienia w teście | poprawione: `SETTING_MAX_*` i limity po nazwie, `ReceiptJournalView::SHA256` jedynym wzorcem (`isSha256()`), komentarz, `HarnessFixtures::moduleRights()`, stała w teście |
+| G2D63-8 | niska | luki testów: (a) wyścig `INSERT` zajęcia, (b) przerwany przebieg po częściowej rejestracji, (c) EB-16 tylko w rejestrze i z mylącym komentarzem, (d) nagłówki pobrania, (e) `entity = 1`, (f) `test_d63_11` bez stanu `complete` | (b)–(f) poprawione (charakterystyka: nowe asercje zielone od razu; EB-16 na ekranie — `EbicsPageTest::test_d63_4_*`; ciągłość to łańcuch sald, opisane w teście); (a) bez testu, jak G2D63-2 |
+| G2D63-9 | niska | dokumentacja: §4 pkt 4, kolejność powodów w §21.2 pkt 5, `negative_receipt` w §21.2 pkt 10, `de_CH` w §11, stan projektu | poprawione |
+| G2D63-10 | niska | lista paczek bez limitu przy każdym widoku; rachunki czytane dla każdej paczki | poprawione: `LIST_LIMIT` (50 najnowszych), pozycje tylko tych paczek; `accounts()` raz na żądanie. Skan `incoming/` i odczyt skrótów zostają (potrzebne do „nowych paczek”) |
+| G2D63-11 | info | liczenie żądań pomijało pliki z kropką (odbiornik bierze każde `*.json`); pozostałość `.partial-*.json.tmp` po awarii nie jest sprzątana | liczenie jak w odbiorniku; sprzątanie pozostałości w `requests/` do D6-4 (odbiornik) |
+| G2D63-12 | info | rachunek z `BANKIMPORT_EBICS_ACCOUNTS` usunięty albo z innego podmiotu po cichu pomijany, a tekst `account_unknown` mówi „przypisz” | tekst mówi także „albo niedostępny w tym podmiocie” |
+| G2D63-13 | info | niezgodny skrót pliku do importu zgłaszany jako `entry_size_mismatch` | poprawione: `entry_hash_mismatch` z tekstem |
+
+### 21.9 Kryteria i dowody
+
+| Id | Dowód | Wynik |
+| --- | --- | --- |
+| D63-1 (EB-09) | `PackageCheckTest::test_d63_1_*` (2), `EbicsInboxTest::test_d63_1_*` (2), M1 | zielone |
+| D63-2 (EB-11) | `PackageCheckTest::test_d63_2_*` (2), `EbicsInboxTest::test_d63_2_*` (tabele i log debug bez IBAN), `EbicsPageTest::test_d63_6_d63_9_*` (strona bez IBAN) | zielone |
+| D63-3 (EB-12) | `EbicsInboxTest::test_d63_3_*`, `EbicsPageTest::test_d63_3_*`, M3 | zielone |
+| D63-4 (EB-16) | `EbicsInboxTest::test_d63_4_*` (rejestr), `EbicsPageTest::test_d63_4_*` (ekran wyniku) | zielone |
+| D63-5 (EB-20) | `EbicsInboxTest::test_d63_5_*` (`incoming/` `0555`, archiwum odbiornika `0000`); własność katalogów i konto serwera WWW ręcznie w D6-4 | zielone w części harnessu |
+| D63-6 (EB-22) | `EbicsInboxTest::test_d63_1_d63_6_*`, `EbicsPageTest::test_d63_6_d63_9_*` (`InstanceSnapshot`, `FinancialSnapshot`) | zielone |
+| D63-7 (EB-23) | `PackageCheckTest::test_d63_7_*`, `EbicsInboxTest::test_d63_7_*`, `EbicsPageTest::test_d63_7_*` (bajt w bajt, nazwa ze skrótu, `nosniff`), M5, M7 | zielone |
+| D63-8 (EB-24) | `EbicsPageTest::test_d63_8_*` (2: prawa i token, tylko plik żądania), `EbicsInboxTest::test_d63_8_*`, M4, M6 | zielone |
+| D63-9 (EB-25) | `ReconcileTextsTest::test_d63_9_*`, `test_2e5_*` (klucze strony), `EbicsPageTest` (brak surowych kluczy), M8; przegląd tekstów (przyczyna i działanie) | zielone |
+| D63-10 (EB-10) | `EbicsInboxTest::test_d63_10_*` (7 rodzajów kontenera), M2 | zielone |
+| D63-11 (EB-13, EB-15) | `EbicsInboxTest::test_d63_11_*` | zielone |
+| D63-12 | `EbicsInboxTest::test_d63_12_*` (ponowienie, zajęty, przerwany, przerwany po częściowej rejestracji); wyścig zajęcia i utrata zajęcia bez testu (G2D63-1, -2) | zielone w zakresie testów |
+| D63-13 | `ReceiptJournalViewTest` (5, w tym kontrakt stałych), `EbicsInboxTest::test_d63_13_*`, `EbicsPageTest::test_d63_6_d63_9_*` (`ack_uncertain`, ostatni błąd) | zielone |
+| D63-14 | `RegisterSchemaTest::test_d63_14_*` (4), `WritePathChokePointTest::test_d63_14_*`, `UpgradeTest` przez `upgrade.sh 431b9c1` (47 asercji) i `upgrade.sh v0.0.18` (53) | zielone |
+
+### 21.10 Kontrole
+
+`vendor/bin/phpunit` (PHP 8.3) 748 zielonych, 9 pomijanych (schematy ISO); `tests/harness/run-integration.sh` na świeżym harnessie (Dolibarr 24.0.4, MariaDB 11.4, PHP 8.5, PHP jako `www-data`) 123 zielone (105 + 18), deprecacje tylko znane (§23.5, §27.8 w `tryb-uzgadniaj.md`); `tests/harness/upgrade.sh 431b9c1` i `upgrade.sh v0.0.18` zielone; `php -l` całego repozytorium (bez `vendor`) na `php:8.0-cli` czysto. Nieuruchomione: zestaw `ebics/` (bez zmian w `ebics/`; CI), PostgreSQL (brak w harnessie), przeglądarka (sekcja bez JavaScriptu), formater i analiza statyczna (brak w `composer.json`), połączenie z bankiem (D6-4). Wersja 0.0.18 bez zmian.
+
+### 21.11 Następny krok
+
+D6-4 (nadzorowany, po W-1…W-3): instalacja odbiornika na serwerze (użytkownik, katalogi i ich właściciele — reszta EB-20, jednostka timera, poświadczenie hasła), zadanie harmonogramu Dolibarra albo wyzwolenie przetwarzania po przekazaniu (D63-g), sprzątanie pozostałości w `requests/`, pola konfiguracji na stronie ustawień (D63-c), próba S-2 (EB-26). Do decyzji właściciela: D63-a…j.

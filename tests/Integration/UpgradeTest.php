@@ -57,12 +57,12 @@ final class UpgradeTest extends TestCase
         // new descriptor; before it only the older tree's rights exist.
         $hadScreen = in_array(ReconcileScreen::RIGHT, $state['rights'], true);
         $this->assertSame($hadScreen ? [1, 1] : [0, 0], self::rightAndMenu(), 'reconcile right and menu before reactivation: as the older tree');
-        $this->assertSame($state['rights'], self::rights(), 'rights before reactivation: as the older tree');
+        $this->assertSame($state['rights'], HarnessFixtures::moduleRights($db), 'rights before reactivation: as the older tree');
         $this->assertNotContains(EbicsInbox::RIGHT, $state['rights']);
 
         $this->assertSame([], HarnessFixtures::reactivateModule());
         $this->assertSame([1, 1], self::rightAndMenu(), '2E: right and menu after reactivation');
-        $this->assertSame(['import', ReconcileScreen::RIGHT, EbicsInbox::RIGHT], self::rights(), 'D6-3: EBICS right after reactivation');
+        $this->assertSame(['import', ReconcileScreen::RIGHT, EbicsInbox::RIGHT], HarnessFixtures::moduleRights($db), 'D6-3: EBICS right after reactivation');
 
         // Nothing that existed changes; every module table exists, the new ones empty.
         $this->assertSame([], $seeded->diff(FinancialSnapshot::capture($db)), 'after reactivation');
@@ -144,17 +144,6 @@ final class UpgradeTest extends TestCase
         $this->assertSame([], $beforeLoad->diff(FinancialSnapshot::capture($db)), 'after D6-3 processing');
     }
 
-    /** @return list<string> rights of the module in Dolibarr, in the order of their ids */
-    private static function rights(): array
-    {
-        global $db;
-        $resql = $db->query('SELECT perms FROM ' . MAIN_DB_PREFIX . "rights_def WHERE module = 'bankimport' ORDER BY id");
-        $rights = [];
-        while ($resql && ($row = $db->fetch_object($resql))) {
-            $rights[] = (string) $row->perms;
-        }
-        return $rights;
-    }
 
     /** @return array{0: int, 1: int} rows of the reconcile right and of its menu entry */
     private static function rightAndMenu(): array

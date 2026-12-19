@@ -9,6 +9,7 @@ use BankImport\Reconcile\ReceiptJournalView;
 use BankImport\EvidenceRegistry;
 use BankImport\ReconcileScreen;
 use BankImport\Reconcile\AccountMatch;
+use BankImport\Reconcile\AccountModePolicy;
 use BankImport\Reconcile\CamtDetailLinker;
 use BankImport\Reconcile\CamtParser;
 use BankImport\Reconcile\DecisionHistory;
@@ -93,7 +94,7 @@ final class ReconcileTextsTest extends TestCase
         return [
             ReconcileScreen::KEY_REFUSED => array_merge(
                 $ledger[1],
-                [AccountModeStore::UNREADABLE, AccountModeStore::ACCOUNT_UNAVAILABLE, MatchRules::INVALID_SETTINGS, LedgerSource::UNREADABLE],
+                [AccountModeStore::UNREADABLE, AccountModeStore::ACCOUNT_UNAVAILABLE, AccountModePolicy::NOT_RECONCILE_MODE, MatchRules::INVALID_SETTINGS, LedgerSource::UNREADABLE],
                 self::constants(EvidenceRegistry::class, ['REFUSED_']),
                 self::constants(StatementRegister::class, ['REFUSED_']),
                 self::constants(ReconcileService::class, ['REFUSED_']),
@@ -174,6 +175,13 @@ final class ReconcileTextsTest extends TestCase
         $this->assertContains('account_unknown', EbicsInbox::reasons(), 'PackageCheck codes');
         $this->assertContains('register_rebuild_needed', EbicsInbox::reasons(), 'register refusals stored as a reason');
         $events = array_merge(ReceiptJournalView::RECEIPT_EVENTS, ReceiptJournalView::FAILURE_EVENTS, ReceiptJournalView::RUN_END_EVENTS);
+        // Reason codes the receiver writes into its journal (ReceiverFailure), shown as the last failure (§11).
+        $receiver = [];
+        foreach (array_merge(glob(self::ROOT . '/ebics/src/*.php'), [self::ROOT . '/ebics/bin/receive']) as $file) {
+            preg_match_all("/ReceiverFailure\\('([a-z_]+)'\\)/", (string) file_get_contents($file), $found);
+            $receiver = array_merge($receiver, $found[1]);
+        }
+        $this->assertContains('bank_key_mismatch', $receiver, 'receiver codes are read');
         foreach (self::LANGUAGES as $language) {
             $texts = self::texts($language);
             foreach (EbicsInbox::STATES as $state) {
@@ -182,7 +190,7 @@ final class ReconcileTextsTest extends TestCase
             foreach ($events as $event) {
                 $this->assertArrayHasKey(ReconcileScreen::KEY_EBICS_RECEIPT . $event, $texts, $language);
             }
-            foreach (array_merge(EbicsInbox::reasons(), self::constants(EbicsInbox::class, ['REFUSED_'])) as $code) {
+            foreach (array_merge(EbicsInbox::reasons(), self::constants(EbicsInbox::class, ['REFUSED_']), $receiver) as $code) {
                 $this->assertTrue(
                     isset($texts[ReconcileScreen::KEY_EBICS_REASON . $code]) || isset($texts[ReconcileScreen::KEY_REFUSED . $code]),
                     $language . ': ' . $code

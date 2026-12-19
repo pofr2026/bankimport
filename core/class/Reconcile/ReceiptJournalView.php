@@ -34,7 +34,8 @@ final class ReceiptJournalView
     /** Zdarzenia, którymi przebieg się zaczyna albo kończy. */
     public const RUN_END_EVENTS = [self::RUN_STARTED, self::RUN_FINISHED, self::RUN_SKIPPED_LOCKED];
 
-    private const SHA256 = '/\A[0-9a-f]{64}\z/';
+    /** A SHA-256 in lower-case hex, as the receiver names packages (also the module's check of a package name). */
+    public const SHA256 = '/\A[0-9a-f]{64}\z/';
 
     /**
      * @param string $tail      końcówka dziennika (wiersze JSON)

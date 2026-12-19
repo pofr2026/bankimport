@@ -129,6 +129,25 @@ final class HarnessFixtures
         return [(int) $id, $login, $password];
     }
 
+    /**
+     * Rights of the module in Dolibarr (`perms`), in the order of their ids (upgrade scenario: 2E, D6-3).
+     *
+     * @param \DoliDB $db
+     * @return list<string>
+     */
+    public static function moduleRights($db): array
+    {
+        $resql = $db->query('SELECT perms FROM ' . MAIN_DB_PREFIX . "rights_def WHERE module = 'bankimport' ORDER BY id");
+        if (!$resql) {
+            throw new \RuntimeException('Rights not read: ' . $db->lasterror());
+        }
+        $rights = [];
+        while ($row = $db->fetch_object($resql)) {
+            $rights[] = (string) $row->perms;
+        }
+        return $rights;
+    }
+
     /** @param \DoliDB $db */
     public static function accountRef($db, int $accountId): string
     {

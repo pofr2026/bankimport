@@ -197,7 +197,11 @@ final class EbicsInboxTest extends TestCase
         $this->assertSame([], $spool->requestFiles(), 'no request: the bank is never asked');
     }
 
-    /** EB-16: a gap between a statement loaded from a file and one from a package is visible. */
+    /**
+     * EB-16: a gap between a statement loaded from a file and one from a package is visible. Continuity is
+     * the balance chain (CLBD of one statement = OPBD of the next, StatementContinuity, 0.0.17): a missing
+     * statement shows as a break; sequence numbers only order the chain.
+     */
     public function test_d63_4_continuity_gap_between_upload_and_package_is_visible(): void
     {
         global $user;
@@ -215,7 +219,8 @@ final class EbicsInboxTest extends TestCase
 
         $continuity = (new EvidenceRegistry($GLOBALS['db']))->continuity($account);
         $this->assertIsArray($continuity);
-        $this->assertContains('mismatch', array_column($continuity, 'status'), 'gap between 1 and 3 (and 110 ≠ 150) is shown');
+        $this->assertContains('mismatch', array_column($continuity, 'status'), 'statement 2 missing: closing 110 of 1 ≠ opening 150 of 3');
+        $this->assertSame([], (new EvidenceRegistry($GLOBALS['db']))->conflicts($account));
     }
 
     /** EB-20 (harness part): incoming/ read-only, the receiver's archive unreadable — the module needs neither write nor archive. */
@@ -291,7 +296,7 @@ final class EbicsInboxTest extends TestCase
 
         $spool->with([$account], function (): void {
             self::processNew();
-        }, ['BANKIMPORT_EBICS_MAX_ENTRIES' => '2']);
+        }, [EbicsInbox::SETTING_MAX_ENTRIES => '2']);
 
         foreach ($cases as $reason => $sha) {
             $package = self::package($sha);
@@ -318,10 +323,11 @@ final class EbicsInboxTest extends TestCase
         $spool->put(['dupl.xml' => $reprint]);
         $spool->put(['other.xml' => $other]);
 
-        $spool->with([$account], function (): void {
-            self::processNew();
+        $spool->with([$account], function () use (&$result): void {
+            $result = self::processNew();
         });
 
+        $this->assertSame([PackageCheck::STATE_COMPLETE, PackageCheck::STATE_COMPLETE], array_column($result['processed'], 'state'));
         $this->assertCount(3, self::rows(EvidenceRegistry::SOURCE_TABLE, 'fk_account = ' . $account), 'three sources');
         $this->assertCount(2, self::rows(EvidenceRegistry::HEADER_TABLE, 'fk_account = ' . $account), 'reprint adds no header; conflict adds one');
         $conflicts = (new EvidenceRegistry($GLOBALS['db']))->conflicts($account);
@@ -333,23 +339,28 @@ final class EbicsInboxTest extends TestCase
     /** D63-12: processing twice adds nothing; a package held by a fresh run is skipped; an interrupted run is finished. */
     public function test_d63_12_idempotent_claimed_and_interrupted(): void
     {
-        global $db, $user;
+        global $db, $user, $conf;
         [$account, $iban, $currency] = self::account();
         $spool = new EbicsSpool();
         $done = $spool->put(['done.xml' => self::file($iban, $currency)]);
+        // An interrupted run that had already registered its file, but stored no entry rows (G2D63-8b).
+        $partialFile = self::file($iban, $currency, ['from' => '2026-07-01', 'to' => '2026-07-31']);
+        $partial = $spool->put(['partial.xml' => $partialFile]);
+        $this->assertNull((new EvidenceRegistry($db))->ingest($account, $partialFile, EvidenceRegistry::CHANNEL_EBICS, $user)['refusal']);
         $held = $spool->put(['held.xml' => self::file($iban, $currency, ['from' => '2026-05-01', 'to' => '2026-05-31'])]);
         $old = $spool->put(['old.xml' => self::file($iban, $currency, ['from' => '2026-06-01', 'to' => '2026-06-30'])]);
-        foreach ([[$held, 'NOW()'], [$old, "'2000-01-01 00:00:00'"]] as [$sha, $claim]) {
+        foreach ([[$held, 'NOW()'], [$old, "'2000-01-01 00:00:00'"], [$partial, "'2000-01-01 00:00:00'"]] as [$sha, $claim]) {
             $this->assertNotFalse($db->query('INSERT INTO ' . MAIN_DB_PREFIX . EbicsInbox::PACKAGE_TABLE
-                . " (entity, sha256, filesize, state, date_claim, date_creation, fk_user_creat) VALUES (1, '" . $sha . "', 1, '"
+                . ' (entity, sha256, filesize, state, date_claim, date_creation, fk_user_creat) VALUES (' . (int) $conf->entity . ", '" . $sha . "', 1, '"
                 . EbicsInbox::STATE_PROCESSING . "', " . $claim . ', NOW(), ' . (int) $user->id . ')'), (string) $db->lasterror());
         }
 
-        $spool->with([$account], function () use ($user, $held, $old, &$first, &$second, &$busy, &$finished): void {
+        $spool->with([$account], function () use ($user, $held, $old, $partial, &$first, &$second, &$busy, &$finished, &$completed): void {
             $first = self::processNew();
             $second = self::processNew();
             $busy = self::inbox()->reprocess($held, $user);
             $finished = self::inbox()->reprocess($old, $user);
+            $completed = self::inbox()->reprocess($partial, $user);
         });
 
         $this->assertSame([$done], array_column($first['processed'], 'sha256'), 'rows already there are not new');
@@ -357,7 +368,11 @@ final class EbicsInboxTest extends TestCase
         $this->assertSame(EbicsInbox::REFUSED_BUSY, $busy);
         $this->assertSame(EbicsInbox::STATE_PROCESSING, self::package($held)['state']);
         $this->assertSame(PackageCheck::STATE_COMPLETE, $finished['state']);
-        $this->assertCount(2, self::rows(EvidenceRegistry::SOURCE_TABLE, 'fk_account = ' . $account));
+        $this->assertSame(PackageCheck::STATE_COMPLETE, $completed['state'], 'the interrupted run is finished');
+        $entry = self::entries($partial)[0];
+        $evidence = self::rows(EvidenceRegistry::EVIDENCE_TABLE, "sha256 = '" . hash('sha256', $partialFile) . "'");
+        $this->assertSame([$evidence[0]['rowid']], [$entry['fk_evidence']], 'linked to the evidence registered before the interruption');
+        $this->assertCount(3, self::rows(EvidenceRegistry::SOURCE_TABLE, 'fk_account = ' . $account), 'no source registered twice');
         $packages = self::inbox();
         $spool->with([$account], function () use ($packages, $held, &$listed): void {
             $listed = $packages->packages();

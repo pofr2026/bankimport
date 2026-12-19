@@ -13,6 +13,9 @@ final class HttpSession
 
     private string $cookieJar;
 
+    /** @var array<string, string> headers of the last response (lower-case names; the last value of each) */
+    public array $lastHeaders = [];
+
     private function __construct()
     {
         $jar = tempnam(sys_get_temp_dir(), 'bi-cookies-');
@@ -99,6 +102,14 @@ final class HttpSession
             CURLOPT_COOKIEFILE     => $this->cookieJar,
             CURLOPT_TIMEOUT        => self::TIMEOUT_SECONDS,
         ]);
+        $this->lastHeaders = [];
+        curl_setopt($curl, CURLOPT_HEADERFUNCTION, function ($handle, string $line): int {
+            if (strpos($line, ':') !== false) {
+                [$name, $value] = explode(':', $line, 2);
+                $this->lastHeaders[strtolower(trim($name))] = trim($value);
+            }
+            return strlen($line);
+        });
         if ($fields !== null) {
             curl_setopt($curl, CURLOPT_POST, true);
             curl_setopt($curl, CURLOPT_POSTFIELDS, $fields);

@@ -318,7 +318,7 @@ if (EbicsInbox::configured()) {
 			print '<div>'.$langs->trans('BANKIMPORT_Ebics_LastRun', $journalTime($journal['lastRun']['time']), $ebicsLabel(ReconcileScreen::KEY_EBICS_RECEIPT, $journal['lastRun']['event'])).'</div>';
 		}
 		if ($journal['lastFailure'] !== null) {
-			print '<div class="warning">'.$langs->trans('BANKIMPORT_Ebics_LastFailure', $journalTime($journal['lastFailure']['time']), $ebicsLabel(ReconcileScreen::KEY_EBICS_RECEIPT, $journal['lastFailure']['event']), dol_escape_htmltag((string) $journal['lastFailure']['reason'])).'</div>';
+			print '<div class="warning">'.$langs->trans('BANKIMPORT_Ebics_LastFailure', $journalTime($journal['lastFailure']['time']), $ebicsLabel(ReconcileScreen::KEY_EBICS_RECEIPT, $journal['lastFailure']['event']), dol_escape_htmltag($journal['lastFailure']['reason'] === null ? '' : ReconcileScreen::ebicsReason($langs, $journal['lastFailure']['reason']))).'</div>';
 		}
 	}
 
@@ -333,6 +333,7 @@ if (EbicsInbox::configured()) {
 	}
 
 	$packages = $inbox->packages();
+	$offeredForImport = false;
 	if (is_string($packages)) {
 		print '<div class="error">'.dol_escape_htmltag(ReconcileScreen::ebicsReason($langs, $packages)).'</div>';
 		$packages = array();
@@ -353,6 +354,7 @@ if (EbicsInbox::configured()) {
 		}
 		foreach ($package['entries'] as $entry) {
 			if ($canFetch && $canImport && $entry['manualImport'] && $package['state'] === PackageCheck::STATE_COMPLETE) {
+				$offeredForImport = true;
 				print ' '.$ebicsForm('ebicsdownload', $langs->trans('BANKIMPORT_Ebics_DownloadForImport', $entry['index'] + 1), array('package' => $package['sha256'], 'entry' => $entry['index']));
 			}
 		}
@@ -362,9 +364,7 @@ if (EbicsInbox::configured()) {
 		print '<tr class="oddeven"><td colspan="6"><span class="opacitymedium">'.$langs->trans('BANKIMPORT_Reconcile_None').'</span></td></tr>';
 	}
 	print '</table>';
-	if (array_filter($packages, static function (array $p): bool {
-		return in_array(true, array_column($p['entries'], 'manualImport'), true);
-	}) !== array()) {
+	if ($offeredForImport) {
 		print '<div class="info">'.$langs->trans('BANKIMPORT_Ebics_ImportHint').'</div>';
 	}
 }

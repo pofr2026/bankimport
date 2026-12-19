@@ -104,7 +104,11 @@ final class PackageCheck
                 try {
                     StatementRegister::plan($document, $assigned['account'], []);
                 } catch (\InvalidArgumentException $e) {
-                    $entry['outcome'] = $e->getMessage();
+                    // Only the refusal ingest() turns into a refusal too; anything else is a fault, as there.
+                    if ($e->getMessage() !== StatementRegister::REFUSED_FIELD_TOO_LONG) {
+                        throw $e;
+                    }
+                    $entry['outcome'] = StatementRegister::REFUSED_FIELD_TOO_LONG;
                     return $entry;
                 }
             }
