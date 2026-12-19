@@ -13,7 +13,12 @@ final class ImportRunner
     /** @param \DoliDB $db */
     public static function processFixture($db, int $accountId, string $fixture): array
     {
-        $import = self::importer($db, $accountId);
+        return self::processWith(self::importer($db, $accountId), $fixture);
+    }
+
+    /** processFile() on a given importer, so a test can run several files through one object (one request). */
+    public static function processWith(\BankImport $import, string $fixture): array
+    {
         $file = HarnessFixtures::scratchCopy($fixture);
         try {
             return $import->processFile($file);
@@ -52,7 +57,7 @@ final class ImportRunner
      *
      * @param \DoliDB $db
      */
-    private static function importer($db, int $accountId): \BankImport
+    public static function importer($db, int $accountId): \BankImport
     {
         $import = new \BankImport($db);
         $import->setAccountId($accountId);

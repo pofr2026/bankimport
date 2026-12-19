@@ -8,7 +8,6 @@ use BankImport\Tests\Support\Integration\HarnessFixtures;
 use BankImport\Tests\Support\Integration\ImportRunner;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
-use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -17,12 +16,10 @@ use PHPUnit\Framework\TestCase;
  * changes, whatever the channel (camt.053, CSV) and on retry
  * (docs/specs/tryb-uzgadniaj.md §3, §4.2, §15 R2-B1/R2-B4 (a)(b), §23).
  *
- * Group "pending-d3-part2": prepared Red. The block itself (§4.2) and the store behind
- * AccountModeFixture belong to D3 part 2, which waits for N1; until then these tests fail because
- * the import writes. They are excluded from the default integration run and must turn green,
- * unchanged, when D3 part 2 lands.
+ * Written as the prepared Red of group "pending-d3-part2" (§23.4) before the block existed;
+ * green since increment 2A (§27), unchanged except for the body of AccountModeFixture::set(), and
+ * part of the default integration run since then.
  */
-#[Group('pending-d3-part2')]
 final class ReconcileModeNoFinancialWritesTest extends TestCase
 {
     public static function blockedModesAndChannels(): array

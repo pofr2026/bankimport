@@ -40,4 +40,23 @@ final class ImportPage
             'encoding'  => 'UTF-8',
         ]);
     }
+
+    /** The refusal the module shows for an account in $state (a mode or an AccountModeStore problem). */
+    public static function refusalText(string $state): string
+    {
+        global $langs;
+        $langs->load('bankimport@bankimport');
+        return $langs->trans(\BankImport::IMPORT_REFUSED_KEY . $state);
+    }
+
+    /** Whether $text reaches the page, in any of the escapings Dolibarr uses for event messages. */
+    public static function showsMessage(string $page, string $text): bool
+    {
+        foreach ([$text, dol_escape_js($text), dol_escape_htmltag($text)] as $needle) {
+            if ($needle !== '' && strpos($page, $needle) !== false) {
+                return true;
+            }
+        }
+        return false;
+    }
 }

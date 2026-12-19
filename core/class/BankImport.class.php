@@ -26,7 +26,10 @@ require_once __DIR__ . '/StatementContinuity.php';
 require_once __DIR__ . '/FeeSplitter.php';
 require_once __DIR__ . '/EntryPlan.php';
 require_once __DIR__ . '/IbanPseudonymizer.php';
+require_once __DIR__ . '/AccountModeStore.php';
 
+use BankImport\AccountModeStore;
+use BankImport\Reconcile\AccountModePolicy;
 use BankImport\ImportKey;
 use BankImport\StatementSummary;
 use BankImport\StatementContinuity;
@@ -45,6 +48,12 @@ class BankImport extends CommonObject
      * drift between enforcement and documentation.
      */
     public const MAX_FILE_SIZE = 10 * 1024 * 1024;
+
+    /**
+     * Prefix of the language keys that explain a refused import; the suffix is the state read by
+     * AccountModeStore::read() (a mode other than import, or a problem state).
+     */
+    public const IMPORT_REFUSED_KEY = 'BANKIMPORT_ImportRefused_';
 
     /**
      * @var DoliDB Database handler.
@@ -77,6 +86,12 @@ class BankImport extends CommonObject
      *                user can toggle splitting for one import without changing the global.
      */
     private $splitFees = null;
+
+    /**
+     * @var array<int, string> Account id => state from AccountModeStore::read(), read once per
+     *                         object (one request) and account, never per entry (2A-8).
+     */
+    private $modeByAccount = array();
 
     /**
      * @var array CSV field mapping
@@ -215,6 +230,33 @@ class BankImport extends CommonObject
     }
 
     /**
+     * Why the configured account may not be imported into, or null when it may
+     * (docs/specs/tryb-uzgadniaj.md §4.2). Only an account of the current entity in mode `import`
+     * may; `unset`, `reconcile`, an account out of reach and an unreadable mode all refuse
+     * (fail-closed: every state that is not `import` is refused by AccountModePolicy).
+     *
+     * The single implementation behind all three points of the block: writePlan() (the real guard,
+     * in front of the only Account::addline), processFile() and import.php (shortcuts).
+     *
+     * @return string|null translated refusal
+     */
+    public function importRefusal()
+    {
+        global $langs;
+
+        $accountId = (int) $this->accountid;
+        if (!isset($this->modeByAccount[$accountId])) {
+            $this->modeByAccount[$accountId] = (new AccountModeStore($this->db))->read($accountId);
+        }
+        $state = $this->modeByAccount[$accountId];
+        if (AccountModePolicy::allowsWrite($state)) {
+            return null;
+        }
+        $langs->load('bankimport@bankimport');
+        return $langs->trans(self::IMPORT_REFUSED_KEY . $state);
+    }
+
+    /**
      * Process a bank statement file (CSV camt.052 v8 or XML camt.053).
      * The format is detected automatically.
      *
@@ -233,6 +275,14 @@ class BankImport extends CommonObject
         if (empty($this->accountid) || $this->accountid <= 0) {
             $this->error = 'No valid bank account selected';
             $result['errors'][] = 'No valid bank account selected';
+            return $result;
+        }
+
+        // Block before the file is even parsed (§4.2 point 2).
+        $refusal = $this->importRefusal();
+        if ($refusal !== null) {
+            $this->error = $refusal;
+            $result['errors'][] = $refusal;
             return $result;
         }
 
@@ -798,11 +848,19 @@ class BankImport extends CommonObject
      *
      * @param array $plan A plan from EntryPlan::planXmlEntry()/planCsvRow().
      * @param string|null $numReleve Statement id for num_releve scoping (XML); null for CSV.
-     * @return true|string True on success, 'skipped' if already imported, else an error message.
+     * @return true|string True on success, 'skipped' if already imported, else an error message
+     *                     (also the refusal of importRefusal() for an account not in import mode).
      */
     private function writePlan(array $plan, $numReleve = null)
     {
         global $user;
+
+        // The real block (§4.2 point 1): before the duplicate check and before any transaction,
+        // so a refused account gets a reason, never 'skipped', and no open transaction.
+        $refusal = $this->importRefusal();
+        if ($refusal !== null) {
+            return $refusal;
+        }
 
         // Dedup on the principal (first) line. Both lines are written atomically below, so the
         // principal key's presence means the whole entry was already imported. This keeps

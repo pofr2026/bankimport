@@ -2,17 +2,15 @@
 
 namespace BankImport\Tests\Support\Integration;
 
+use BankImport\AccountModeStore;
 use BankImport\Reconcile\AccountModePolicy;
 
 /**
  * The one place where integration tests put a bank account into a mode (unset, import, reconcile).
  *
- * TODAY THE MODULE HAS NO STORE FOR THE MODE: where it lives (P6, docs/specs/tryb-uzgadniaj.md
- * §11, `llx_bankimport_account_mode` proposed) is decided after N1, and the server-side block in
- * writePlan()/processFile()/import.php (§4.2) is D3 part 2. Until then this method only validates
- * the mode and stores nothing; production code cannot see it, which is exactly why the D4 tests of
- * group "pending-d3-part2" are Red (§23 of that spec). D3 part 2 replaces the body of set() with a
- * write to the real store — the tests themselves do not change.
+ * set() goes through the module's own store (AccountModeStore::change(), the same path as the
+ * setup page), so a test account gets its mode the way an administrator would give it: with the
+ * change rules and a history row (docs/specs/tryb-uzgadniaj.md §4.1, §23.2, §27).
  */
 final class AccountModeFixture
 {
@@ -37,9 +35,13 @@ final class AccountModeFixture
     /** @param \DoliDB $db */
     public static function set($db, int $accountId, string $mode): void
     {
+        global $user;
         if (!AccountModePolicy::isKnown($mode)) {
             throw new \InvalidArgumentException('Unknown account mode: ' . $mode);
         }
-        // Intentionally no write yet: see the class comment.
+        $refusal = (new AccountModeStore($db))->change($accountId, $mode, $user);
+        if ($refusal !== null) {
+            throw new \RuntimeException('Mode ' . $mode . ' not set on account ' . $accountId . ': ' . $refusal);
+        }
     }
 }

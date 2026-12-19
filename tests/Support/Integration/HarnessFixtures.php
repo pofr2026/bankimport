@@ -2,6 +2,8 @@
 
 namespace BankImport\Tests\Support\Integration;
 
+use BankImport\AccountModeStore;
+
 /**
  * Fictional Dolibarr objects for integration tests. Every name, IBAN and amount is invented
  * (AGENTS.md: no real data); each call creates a fresh bank account so tests never share state.
@@ -9,7 +11,10 @@ namespace BankImport\Tests\Support\Integration;
 final class HarnessFixtures
 {
     /** The module's own tables (sql/); activation must create them. */
-    public const MODULE_TABLES = ['bankimport_statement', 'bankimport_line_ref'];
+    public const MODULE_TABLES = ['bankimport_statement', 'bankimport_line_ref', AccountModeStore::TABLE, AccountModeStore::LOG_TABLE];
+
+    /** Entity id no harness object uses: an account there stands for "another company" (UZG-05). */
+    public const FOREIGN_ENTITY = 2;
 
     /** Fixture files used by the D4 tests, relative to tests/fixtures. */
     public const CAMT053_FILE = 'note-iban/camt053_note.xml';
@@ -39,6 +44,57 @@ final class HarnessFixtures
             throw new \RuntimeException('Fixture bank account not created: ' . $account->error);
         }
         return (int) $id;
+    }
+
+    /**
+     * An account of another entity (UZG-05). Without the multicompany module the current entity is
+     * the only one visible, so moving the row is enough to put the account out of reach.
+     *
+     * @param \DoliDB $db
+     */
+    public static function createForeignBankAccount($db, \User $user): int
+    {
+        $id = self::createBankAccount($db, $user);
+        if (!$db->query('UPDATE ' . MAIN_DB_PREFIX . 'bank_account SET entity = ' . self::FOREIGN_ENTITY . ' WHERE rowid = ' . $id)) {
+            throw new \RuntimeException('Fixture account not moved: ' . $db->lasterror());
+        }
+        return $id;
+    }
+
+    /**
+     * An account Dolibarr does not let reconcile (`rappro = 0`, canBeConciliated() < 0).
+     *
+     * @param \DoliDB $db
+     */
+    public static function createNonReconcilableBankAccount($db, \User $user): int
+    {
+        $id = self::createBankAccount($db, $user);
+        if (!$db->query('UPDATE ' . MAIN_DB_PREFIX . 'bank_account SET rappro = 0 WHERE rowid = ' . $id)) {
+            throw new \RuntimeException('Fixture account not changed: ' . $db->lasterror());
+        }
+        return $id;
+    }
+
+    /**
+     * Deactivate and activate the module, as an administrator does on the Modules page after
+     * updating its files. activateModule() alone does nothing for a module that is already active
+     * (it returns before init() when MAIN_MODULE_BANKIMPORT is set), so it would never create a new
+     * table. Deactivation keeps the module's tables (modBankImport::remove()).
+     *
+     * @return list<string> errors of both steps
+     */
+    public static function reactivateModule(): array
+    {
+        require_once DOL_DOCUMENT_ROOT . '/core/lib/admin.lib.php';
+        global $conf, $db;
+        $off = unActivateModule('modBankImport');
+        $errors = is_string($off) && $off !== '' ? [$off] : [];
+        // Both steps write llx_const directly, behind $conf: reload after each, otherwise
+        // activateModule() still sees the old constant and returns without enabling anything.
+        $conf->setValues($db);
+        $on = activateModule('modBankImport');
+        $conf->setValues($db);
+        return array_merge($errors, $on['errors'] ?? []);
     }
 
     public static function fixturePath(string $relative): string

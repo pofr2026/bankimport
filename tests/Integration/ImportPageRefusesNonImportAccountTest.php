@@ -9,7 +9,6 @@ use BankImport\Tests\Support\Integration\HarnessFixtures;
 use BankImport\Tests\Support\Integration\HttpSession;
 use BankImport\Tests\Support\Integration\ImportPage;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
-use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -18,10 +17,9 @@ use PHPUnit\Framework\TestCase;
  * preview and commit (import.php), so a forged commit can name an account that is not in import
  * mode. The server must refuse from the stored mode, not from the form.
  *
- * Group "pending-d3-part2": prepared Red, see ReconcileModeNoFinancialWritesTest. The positive
- * control (a genuine commit on an import account writes) is ImportModeWritesTest.
+ * Prepared Red of group "pending-d3-part2" until increment 2A, see ReconcileModeNoFinancialWritesTest.
+ * The positive control (a genuine commit on an import account writes) is ImportModeWritesTest.
  */
-#[Group('pending-d3-part2')]
 final class ImportPageRefusesNonImportAccountTest extends TestCase
 {
     #[DataProviderExternal(AccountModeFixture::class, 'blockedModes')]
@@ -37,6 +35,8 @@ final class ImportPageRefusesNonImportAccountTest extends TestCase
 
         $this->assertFalse(HttpSession::hasHiddenField($page, 'tokenfile'), 'no preview may be parked for commit');
         $this->assertSame([], $before->diff(FinancialSnapshot::capture($db)));
+        // R2-B4: the user is told why (G2-6, §23.4).
+        $this->assertTrue(ImportPage::showsMessage($page, ImportPage::refusalText($mode)), 'refusal message shown');
     }
 
     #[DataProviderExternal(AccountModeFixture::class, 'blockedModes')]

@@ -114,6 +114,13 @@ if ($action == 'upload') {
         $errors[] = $langs->trans("BANKIMPORT_Choose_account");
     } elseif (!$bankImport->accountExists($accountid)) {
         $errors[] = $langs->trans("BANKIMPORT_Invalid_account");
+    } else {
+        // Mode block (§4.2 point 3): no preview, and nothing parked, for an account not in import mode.
+        $bankImport->setAccountId($accountid);
+        $refusal = $bankImport->importRefusal();
+        if ($refusal !== null) {
+            $errors[] = $refusal;
+        }
     }
 
     if (empty($_FILES['statement']['tmp_name'])) {
@@ -164,6 +171,7 @@ if ($action == 'upload') {
 // Step 2 — commit: re-parse the parked file and actually write, then remove it.
 if ($action == 'commit') {
     $dest = ($tokenFile !== '') ? $tempdir.'/'.basename($tokenFile) : '';
+    $bankImport->setAccountId($accountid);
 
     if ($dest === '' || !is_file($dest)) {
         setEventMessages($langs->trans("BANKIMPORT_Preview_Expired"), null, 'errors');
@@ -173,8 +181,11 @@ if ($action == 'commit') {
         // guard, not a security boundary).
         setEventMessages($langs->trans("BANKIMPORT_Invalid_account"), null, 'errors');
         dol_delete_file($dest);
+    } elseif (($refusal = $bankImport->importRefusal()) !== null) {
+        // The account id rode in a hidden field: the stored mode decides, not the form (§4.2 point 3).
+        setEventMessages($refusal, null, 'errors');
+        dol_delete_file($dest);
     } else {
-        $bankImport->setAccountId($accountid);
         $bankImport->setEncoding($encoding);
         $bankImport->setSplitFees((bool) $splitfees);
 

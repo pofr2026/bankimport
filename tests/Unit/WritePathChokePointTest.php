@@ -34,9 +34,11 @@ final class WritePathChokePointTest extends TestCase
 
     /**
      * Dozwolone wywołania zapisu: writePlan() tworzy rachunek, woła jedyne `addline`
-     * i `updateImportKey`.
+     * i `updateImportKey`. AccountModeStore tworzy rachunek wyłącznie do odczytu (`fetch()`
+     * i `canBeConciliated()` przy wyborze trybu `reconcile`, UZG-04); żadnej metody zapisu nie woła.
      */
     private const ALLOWED_CORE_WRITE_CALLS = [
+        'core/class/AccountModeStore.php::changeRefusal::new Account' => 1,
         'core/class/BankImport.class.php::writePlan::->addline(' => 1,
         'core/class/BankImport.class.php::writePlan::->updateImportKey(' => 1,
         'core/class/BankImport.class.php::writePlan::new Account' => 1,
@@ -45,8 +47,12 @@ final class WritePathChokePointTest extends TestCase
     /**
      * Inwentarz zapytań modyfikujących. Wszystkie poza updateImportKey() (UPDATE llx_bank) dotyczą
      * własnych tabel modułu; updateImportKey() jest wołane tylko z writePlan() (wyżej).
+     * AccountModeStore::change() pisze tylko do tabel trybu (2A-8): wiersz trybu (INSERT albo
+     * UPDATE) i wiersz historii (INSERT).
      */
     private const ALLOWED_SQL_WRITES = [
+        'core/class/AccountModeStore.php::change::INSERT' => 2,
+        'core/class/AccountModeStore.php::change::UPDATE' => 1,
         'core/class/BankImport.class.php::persistStatementBalances::DELETE' => 1,
         'core/class/BankImport.class.php::persistStatementBalances::INSERT' => 1,
         'core/class/BankImport.class.php::updateImportKey::UPDATE' => 1,

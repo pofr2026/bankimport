@@ -45,4 +45,63 @@ class AccountModePolicyTest extends TestCase
             $this->assertSame($mode, AccountModePolicy::normalize($mode));
         }
     }
+
+    /**
+     * UZG-04, P2 (§4.1, §16a; K1 §2.2): reguły zmiany trybu. `unset → cokolwiek` i `import → reconcile`
+     * zawsze, `reconcile` tylko dla rachunku, który Dolibarr pozwala uzgadniać, `reconcile → import`
+     * nigdy, także przez `unset`: rachunek, który był kiedyś w trybie `reconcile`, nie wraca do importu.
+     */
+    public function test_uzg04_change_rules(): void
+    {
+        $u = AccountModePolicy::MODE_UNSET;
+        $i = AccountModePolicy::MODE_IMPORT;
+        $r = AccountModePolicy::MODE_RECONCILE;
+        $cases = [
+            // from, to, canBeConciliated, everReconcile => refusal
+            [$u, $i, true, false, null],
+            [$u, $r, true, false, null],
+            [$i, $r, true, false, null],
+            [$i, $u, true, false, null],
+            [$r, $u, true, true, null],
+            [$u, $i, false, false, null],
+            [$u, $r, false, false, AccountModePolicy::REFUSE_NOT_CONCILIABLE],
+            [$i, $r, false, false, AccountModePolicy::REFUSE_NOT_CONCILIABLE],
+            [$r, $i, true, true, AccountModePolicy::REFUSE_RECONCILE_TO_IMPORT],
+            [$r, $i, true, false, AccountModePolicy::REFUSE_RECONCILE_TO_IMPORT],
+            [$u, $i, true, true, AccountModePolicy::REFUSE_RECONCILE_TO_IMPORT],
+            [$u, 'IMPORT', true, false, AccountModePolicy::REFUSE_UNKNOWN_MODE],
+            [$u, '', true, false, AccountModePolicy::REFUSE_UNKNOWN_MODE],
+        ];
+        foreach ($cases as [$from, $to, $conciliable, $ever, $expected]) {
+            $this->assertSame(
+                $expected,
+                AccountModePolicy::changeRefusal($from, $to, $conciliable, $ever),
+                "$from -> $to, conciliable=" . var_export($conciliable, true) . ', ever=' . var_export($ever, true)
+            );
+        }
+    }
+
+    public function test_an_unknown_stored_mode_changes_like_unset(): void
+    {
+        $this->assertNull(AccountModePolicy::changeRefusal('garbage', AccountModePolicy::MODE_IMPORT, true, false));
+    }
+
+    public function test_refusal_codes_are_distinct_and_named(): void
+    {
+        $codes = [
+            AccountModePolicy::REFUSE_UNKNOWN_MODE,
+            AccountModePolicy::REFUSE_NOT_CONCILIABLE,
+            AccountModePolicy::REFUSE_RECONCILE_TO_IMPORT,
+        ];
+        $this->assertSame($codes, array_values(array_unique($codes)));
+        foreach ($codes as $code) {
+            $this->assertMatchesRegularExpression('/^[a-z_]+$/', $code);
+        }
+    }
+
+    /** Lista trybów dla ekranu i fikstur: dokładnie stałe MODE_*, w stałej kolejności. */
+    public function test_modes_lists_the_three_constants(): void
+    {
+        $this->assertSame(['unset', 'import', 'reconcile'], AccountModePolicy::modes());
+    }
 }

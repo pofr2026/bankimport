@@ -1547,3 +1547,22 @@ Bramka 1 kroku 4: tylko kod testowy; brak sieci i danych spoza repozytorium; dan
 | G2P-29 | niska | Brak testu przywrócenia stanu libxml | dopisany (zielony od razu) |
 | G2P-30 | informacja | Katalog zastępczy mógłby wyciec przy drugim wywołaniu w jednym teście | asercja jednego katalogu na test |
 | G2P-31 | informacja | Wzorzec zapisu i przywrócenia stanu libxml podobny do `CamtParser::load()` | zostawione: wyrocznia testu nie może zależeć od kodu badanego, a parser celowo ukrywa komunikaty libxml |
+
+## 27. Przyrost 2A: magazyn trybu rachunku i blokada serwerowa (2026-12-19, tryb max, `deep`)
+
+**Status: w toku** (sesja zadaniowa linii BankImport, polecenie sesji głównej; decyzje W-0…W-3 przyjęte przez właściciela 2026-12-19, §25.7). Zakres: kryteria 2A-1…2A-9 z §25.4. Wersja modułu bez zmian (0.0.18).
+
+### 27.1 Krok 1: reguły zmiany trybu i schemat (J)
+
+- `AccountModePolicy::changeRefusal($from, $to, $canBeConciliated, $everReconcile)`: tryb docelowy musi być dokładnie jedną ze stałych; `reconcile` tylko dla rachunku z `Account::canBeConciliated() > 0`; `import` nigdy dla rachunku, który jest albo był w trybie `reconcile`. `modes()` zwraca listę stałych dla ekranu.
+- `sql/llx_bankimport_account_mode.sql` (PK `fk_account`, publiczne kolumny K1 `fk_account`, `entity`, `mode`, komentarz „K1, nie zmieniać bez nowej wersji K1”), `sql/llx_bankimport_mode_log.sql` i `.key.sql` (indeks `fk_account`).
+- Dowód Red (`vendor/bin/phpunit --filter 'AccountModePolicyTest|AccountModeSchemaTest'`, przed kodem): Tests: 10, Errors: 6 — `Class "BankImport\AccountModeStore" not found` (2), `Undefined constant …REFUSE_NOT_CONCILIABLE`, `Call to undefined method …changeRefusal()`, `Undefined constant …REFUSE_UNKNOWN_MODE`, `Call to undefined method …modes()`.
+
+### 27.2 Krok 2: magazyn, blokada w trzech punktach, fikstura (I)
+
+- `core/class/AccountModeStore.php` (klej z bazą, poza `Reconcile/`, które pozostaje czyste): `read()` zwraca stałą `MODE_*` albo stan problemu `unreadable` / `account_unavailable` (żaden nie jest trybem, więc polityka traktuje go jak `unset`: zamknięcie domyślne z konstrukcji); rachunek widoczny tylko w `getEntity('bank_account')`; `change()` w jednej transakcji blokuje wiersz rachunku (`FOR UPDATE`), czyta tryb, stosuje politykę, zapisuje tryb i wiersz historii; ten sam tryb = brak zapisu; `accounts()` podaje ekranowi dozwolone zmiany.
+- `BankImport::importRefusal()`: jedna implementacja blokady, tryb czytany raz na obiekt (żądanie) i rachunek; pierwsza instrukcja `writePlan()` (przed deduplikacją i transakcją), `processFile()` przed parsowaniem, `import.php` w `upload` (bez podglądu i bez parkowania pliku) i w `commit` (tryb z bazy, nie z ukrytego pola; zaparkowany plik usuwany).
+- `AccountModeFixture::set()` zapisuje przez `AccountModeStore::change()` (ta sama droga co ekran ustawień).
+- Dowód Red: na początku sesji na świeżym harnessie `--group pending-d3-part2`: Tests: 10, Failures: 10 (jak §23.4). Nowe testy (`AccountModeStoreTest`, `ImportBlockTest`) przed blokadą: `Error: Undefined constant BankImport::IMPORT_REFUSED_KEY`, a testy magazynu na instancji bez nowych tabel: `unreadable` zamiast trybu. Uczciwie: ciało `AccountModeStore` powstało przed jego testami integracyjnymi; reguły, które decydują, mają Red w kroku 1 (J).
+- Znalezisko: `activateModule()` dla modułu już aktywnego nic nie robi (wraca przed `init()`, gdy stała `MAIN_MODULE_BANKIMPORT` jest ustawiona), więc „ponowna aktywacja” to wyłączenie i włączenie modułu. Tak mówi komunikat odmowy i pomocnik testów `HarnessFixtures::reactivateModule()`.
+- Wynik: przebieg domyślny `tests/harness/run-integration.sh` 33 testy zielone (w tym 10 z dawnej grupy `pending-d3-part2`, bez zmian poza ciałem fikstury i asercją komunikatu odmowy G2-6); `vendor/bin/phpunit` 541 zielonych (9 pomijanych).
