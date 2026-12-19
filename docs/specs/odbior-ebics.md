@@ -4,7 +4,7 @@ execution_tier: deep
 
 # Odbiór wyciągów przez EBICS (pakiet D6)
 
-- **Status: [do zatwierdzenia przez właściciela]**. Specyfikacja napisana 2026-12-18 w trybie max. **Tylko specyfikacja:** bez kluczy, bez połączenia z bankiem, bez kodu. Implementacja nie zaczyna się przed zatwierdzeniem i przed rozstrzygnięciem pytań z §14.
+- **Status: zatwierdzona przez właściciela 2026-12-19, z rekomendacjami E-P1…E-P8 (§14) jako decyzjami.** Uruchomienie na banku (D6-4) nadal dopiero po pisemnym potwierdzeniu banku (W-1…W-3). Specyfikacja napisana 2026-12-18 w trybie max. **Tylko specyfikacja:** bez kluczy, bez połączenia z bankiem, bez kodu. Implementacja nie zaczyna się przed zatwierdzeniem i przed rozstrzygnięciem pytań z §14.
 - Podstawa: ADR-0003 część G (R4-D4) i karta D6 w `melody-meads-ops`; ADR-0001 pkt 4a (odbiór wyciągów należy do BankImport i nie jest zapisem finansowym); przegląd R4 §6. Przyrost poprzedzający: D3 część 2 (rejestr dowodów, `tryb-uzgadniaj.md` §11, P6).
 - Moduł jest uniwersalny: profil banku (parametry zlecenia, adres serwera, identyfikatory) jest konfiguracją, nie kodem. Pierwszym profilem jest PostFinance (EBICS 3.0, BTD). Wszystkie przykłady są fikcyjne.
 
@@ -239,6 +239,8 @@ Paczki z EBICS są tylko dowodami. Dla rachunku w trybie `import` moduł nie uru
 | EB-26 | Próba S-2 na banku: inicjalizacja, weryfikacja kluczy, pobranie, przerwanie przed potwierdzeniem i powtórzenie bez utraty pliku | ręczna, nadzorowana, dowód poza repozytorium |
 
 ## 14. Pytania do właściciela
+
+**Rozstrzygnięte 2026-12-19:** właściciel przyjął wszystkie rekomendacje z kolumny „Rekomendacja” jako decyzje (E-P1…E-P8).
 
 | Nr | Pytanie | Rekomendacja |
 | --- | --- | --- |
