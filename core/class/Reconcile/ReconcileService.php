@@ -25,13 +25,13 @@ require_once __DIR__ . '/StatementChecks.php';
  * jest w wyniku z kontrolami i nie bierze udziału w parowaniu; plik, którego nie da się
  * odczytać, jest w wyniku z kodami błędów. Przeliczenie odbywa się, gdy zostaje choć jeden
  * wyciąg camt.053; wtedy strona Dolibarra jest czytana raz, w oknie wynikającym z reguł.
+ * Linie i saldo to dwa odczyty bez wspólnej transakcji: linia dopisana między nimi daje
+ * chwilową różnicę mostka, którą usuwa następne przeliczenie (bez bufora, §7.5).
  */
 final class ReconcileService
 {
     /** Żaden wyciąg camt.053 nie przeszedł odczytu i kontroli blokujących. */
     public const REFUSED_NO_USABLE_STATEMENT = 'no_usable_statement';
-    /** Wyciągi zgodne z rachunkiem, ale zapisane różnie (np. wielkość liter IBAN); MatchInput ich nie miesza. */
-    public const REFUSED_MIXED_ACCOUNTS = 'mixed_accounts';
 
     /**
      * @param list<string>          $contents treści plików camt.053 i camt.054 w kolejności podania
@@ -49,7 +49,8 @@ final class ReconcileService
             $files[] = ['file' => $file, 'messageType' => $document === null ? null : $document->messageType, 'errors' => $parsed->errors];
             foreach ($document === null ? [] : $document->statements as $statement) {
                 $records = StatementChecks::run($statement);
-                $records[] = $match = AccountMatch::check($statement, $account->currency, $account->iban, $account->accountNumber);
+                $accountMatch = AccountMatch::check($statement, $account->currency, $account->iban, $account->accountNumber);
+                $records[] = $accountMatch;
                 $blocking = StatementChecks::isBlocking($records);
                 $checked[] = [
                     'file'        => $file,
@@ -59,7 +60,7 @@ final class ReconcileService
                     'checks'      => $records,
                 ];
                 $isStatement = $document->messageType === CanonicalDocument::TYPE_STATEMENT;
-                if ($isStatement && $match['status'] === StatementChecks::STATUS_OK) {
+                if ($isStatement && $accountMatch['status'] === StatementChecks::STATUS_OK) {
                     $ofAccount[] = $statement;
                 }
                 if (!$blocking) {
@@ -75,7 +76,8 @@ final class ReconcileService
             return $refused(self::REFUSED_NO_USABLE_STATEMENT);
         }
         $linked = CamtDetailLinker::link($usable[CanonicalDocument::TYPE_STATEMENT], $usable[CanonicalDocument::TYPE_NOTIFICATION]);
-        $link = ['linked' => $linked->linked, 'unlinked' => $linked->unlinked, 'conflicts' => $linked->conflicts];
+        // Wyciągi po dopięciu idą do silnika; w wyniku zostaje tylko raport dopięcia.
+        $link = array_diff_key($linked->toArray(), ['statements' => true]);
 
         [$periodFrom, $periodTo] = self::period($linked->statements);
         if ($periodFrom === null) {
@@ -84,6 +86,9 @@ final class ReconcileService
         try {
             $rules = MatchRules::fromSettings($settings, $periodFrom, $periodTo);
         } catch (\InvalidArgumentException $e) {
+            if ($e->getMessage() !== MatchRules::INVALID_SETTINGS) {
+                throw $e;
+            }
             return $refused(MatchRules::INVALID_SETTINGS, $link);
         }
 
@@ -97,7 +102,9 @@ final class ReconcileService
         try {
             $input = new MatchInput($account->entity, $account->accountId, $account->currency, $linked->statements, $lines, [], $rules, $balance);
         } catch (\InvalidArgumentException $e) {
-            return $refused(self::REFUSED_MIXED_ACCOUNTS, $link, $rules);
+            // MatchInput::MIXED_ACCOUNTS: wyciągi zgodne z rachunkiem, ale zapisane różnie
+            // (np. wielkość liter IBAN); DUPLICATE_LEDGER_LINE_ID: strona Dolibarra niespójna.
+            return $refused($e->getMessage(), $link, $rules);
         }
         return new ReconcileOutcome(null, $files, $checked, $continuity, $link, $rules, ReconcileEngine::match($input));
     }

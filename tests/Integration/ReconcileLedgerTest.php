@@ -8,6 +8,7 @@ use BankImport\Reconcile\AccountMatch;
 use BankImport\Reconcile\AccountModePolicy;
 use BankImport\Reconcile\LedgerSource;
 use BankImport\Reconcile\MatchRules;
+use BankImport\Reconcile\Money;
 use BankImport\Reconcile\ReconcileOutcome;
 use BankImport\Reconcile\ReconcileService;
 use BankImport\Tests\Support\CamtFixtureBuilder;
@@ -64,14 +65,17 @@ final class ReconcileLedgerTest extends TestCase
     private static function lineIdsIn(array $match): array
     {
         $ids = [];
+        foreach (['ambiguous', 'conflicts'] as $groups) {
+            foreach ($match[$groups] as $group) {
+                $ids = array_merge($ids, $group['ledgerLineIds']);
+            }
+            unset($match[$groups]);
+        }
         array_walk_recursive($match, static function ($value, $key) use (&$ids) {
             if ($key === 'ledgerLineId' && $value !== null) {
                 $ids[] = $value;
             }
         });
-        foreach ($match['ambiguous'] as $group) {
-            $ids = array_merge($ids, $group['ledgerLineIds']);
-        }
         sort($ids);
         return array_values(array_unique($ids));
     }
@@ -133,7 +137,10 @@ final class ReconcileLedgerTest extends TestCase
     {
         global $db, $user;
         $account = LedgerFixture::reconcileAccount($db, $user);
-        // Zapis w bazie => tekst price2num(…, 'MT') => jednostki minimalne.
+        // Zapis w bazie => tekst price2num(…, wykładnik waluty) => jednostki minimalne. Rachunek
+        // harnessu ma walutę o dwóch miejscach; wykładniki 0 i 3 sprawdza MoneyTest (J).
+        $exponent = Money::exponent(LedgerFixture::currency($db, $account));
+        $this->assertSame(2, $exponent);
         $cases = [
             ['0.01', '0.01', 1],
             ['-0.01', '-0.01', -1],
@@ -149,7 +156,7 @@ final class ReconcileLedgerTest extends TestCase
             $id = LedgerFixture::line($db, $user, $account, '2026-01-15', '1.00');
             LedgerFixture::setAmount($db, $id, $stored);
             $resql = $db->query('SELECT amount FROM ' . MAIN_DB_PREFIX . 'bank WHERE rowid = ' . $id);
-            $this->assertSame($dolibarrText, (string) price2num($db->fetch_object($resql)->amount, 'MT'), 'Dolibarr dla ' . $stored);
+            $this->assertSame($dolibarrText, (string) price2num($db->fetch_object($resql)->amount, $exponent), 'Dolibarr dla ' . $stored);
             $expected[$id] = $minor;
         }
 
@@ -191,6 +198,26 @@ final class ReconcileLedgerTest extends TestCase
         $this->assertSame(1025, $ledger->balanceAt('2026-01-30'));
     }
 
+    /**
+     * D2B-l: linie zaokrąglane każda osobno, saldo jako zaokrąglona suma z Account::solde().
+     * Ułamki poniżej jednostki minimalnej w bazie (np. dwie linie po 0.125) dają różnicę mostka
+     * ±1 zamiast ukrytego wyrównania: różnica jest prawdziwa po stronie Dolibarra.
+     */
+    public function test_2b2_sub_minor_fractions_show_up_as_a_bridge_difference(): void
+    {
+        global $db, $user;
+        $account = LedgerFixture::reconcileAccount($db, $user);
+        foreach ([LedgerFixture::line($db, $user, $account, '2026-01-10', '1.00'), LedgerFixture::line($db, $user, $account, '2026-01-11', '1.00')] as $id) {
+            LedgerFixture::setAmount($db, $id, '0.125');
+        }
+        $ledger = DolibarrLedger::open($db, $account);
+
+        $this->assertSame([13, 13], array_map(static fn($line) => $line->amountMinor, $ledger->lines('2026-01-01', '2026-01-31')));
+        $this->assertSame(25, $ledger->balanceAt('2026-01-31'));
+        $outcome = self::reconcile($account, [self::january($account, [self::entry('CRDT', '0.13', '2026-01-10'), self::entry('CRDT', '0.13', '2026-01-11')])]);
+        $this->assertSame(-1, $outcome->match->bridge['differenceMinor']);
+    }
+
     /** UZG-27, 2B-3: plik innego rachunku albo waluty odrzucony przed parowaniem; numer nie trafia do bazy ani logu. */
     public function test_2b3_file_of_another_account_or_currency_is_refused_and_leaves_no_trace(): void
     {
@@ -200,7 +227,7 @@ final class ReconcileLedgerTest extends TestCase
         $currency = LedgerFixture::currency($db, $account);
         $otherCurrency = $currency === 'EUR' ? 'CHF' : 'EUR';
         $before = FinancialSnapshot::capture($db);
-        $moduleBefore = LedgerFixture::moduleTableChecksums($db);
+        $moduleBefore = FinancialSnapshot::tableChecksums($db, HarnessFixtures::MODULE_TABLES);
 
         $log = LedgerFixture::debugLog(function () use ($account, $otherCurrency, &$foreign, &$wrongCurrency) {
             $foreign = self::reconcile($account, [self::january($account, [self::entry('CRDT', '100.00', '2026-01-15')], ['iban' => CamtFixtureBuilder::OTHER_IBAN])]);
@@ -218,7 +245,7 @@ final class ReconcileLedgerTest extends TestCase
             $this->assertStringNotContainsString($iban, $log);
         }
         $this->assertSame([], $before->diff(FinancialSnapshot::capture($db)));
-        $this->assertSame($moduleBefore, LedgerFixture::moduleTableChecksums($db));
+        $this->assertSame($moduleBefore, FinancialSnapshot::tableChecksums($db, HarnessFixtures::MODULE_TABLES));
     }
 
     /** 2B-4: rachunek innego podmiotu podany wprost jest odmawiany; linie obcego rachunku nie wchodzą do wejścia. */
@@ -241,6 +268,7 @@ final class ReconcileLedgerTest extends TestCase
 
         $this->assertSame(ReconcileOutcome::STATUS_COMPUTED, $outcome->status, (string) $outcome->refusal);
         $this->assertSame([$own], self::lineIdsIn($outcome->match->toArray()));
+        $this->assertSame([$own], array_map(static fn($line) => $line->id, DolibarrLedger::open($db, $account)->lines('2026-01-01', '2026-01-31')));
         $this->assertSame([], array_intersect($theirs, self::lineIdsIn($outcome->match->toArray())));
     }
 
@@ -276,13 +304,13 @@ final class ReconcileLedgerTest extends TestCase
         $account = LedgerFixture::reconcileAccount($db, $user);
         LedgerFixture::line($db, $user, $account, '2026-01-15', '100.00');
         $before = FinancialSnapshot::capture($db);
-        $moduleBefore = LedgerFixture::moduleTableChecksums($db);
+        $moduleBefore = FinancialSnapshot::tableChecksums($db, HarnessFixtures::MODULE_TABLES);
 
         $outcome = self::reconcile($account, [self::january($account, [self::entry('CRDT', '100.00', '2026-01-15'), self::entry('DBIT', '9.00', '2026-01-16')])]);
 
         $this->assertSame(ReconcileOutcome::STATUS_COMPUTED, $outcome->status);
         $this->assertSame([], $before->diff(FinancialSnapshot::capture($db)));
-        $this->assertSame($moduleBefore, LedgerFixture::moduleTableChecksums($db));
+        $this->assertSame($moduleBefore, FinancialSnapshot::tableChecksums($db, HarnessFixtures::MODULE_TABLES));
     }
 
     /** 2B-6: brak bufora; zmiana kwoty linii między przeliczeniami zmienia wynik drugiego. */

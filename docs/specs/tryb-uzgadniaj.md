@@ -6,6 +6,7 @@ execution_tier: deep
 
 - **Status: [do potwierdzenia]**. Specyfikacja napisana 2026-12-16 w trybie bez nadzoru; czeka na zatwierdzenie właściciela. Decyzje właściciela z 2026-12-17 (§12.5, P2, P6, P13, D1–D29, P9, PHP 8.0): §16a. Implementacja nie zaczyna się przed zatwierdzeniem, z wyjątkiem D3 część 1 (czysta logika, §12), jeśli właściciel potwierdzi decyzje oznaczone tam jako wiążące dla interfejsów.
 - **D3 część 1 (czysta logika, §12): zaimplementowana 2026-12-16 w trybie max, zielona, po obu bramkach, zatwierdzona w `9ff6a73`.** Stan, decyzje [do potwierdzenia] podjęte przy implementacji, dowody Red i zgłoszenia obu bramek: §18. Reguła P13 (identyfikatory powtarzalne) zaimplementowana 2026-12-17: §7.4, §20. UZG-19 (§12.5) zrobione w osobnym przyroście 2026-12-17 (§19).
+- **D3 część 2, przyrost 2B (klej tylko do odczytu: `ReconcileService`, `DolibarrLedger`, reguły ze stałych modułu): zrobiony 2026-12-19, obie bramki, §28.** Nie ma jeszcze punktu wejścia HTTP ani zapisu.
 - **D3 część 2, przyrost 2A (magazyn trybu rachunku, blokada importu w trzech punktach §4.2, wybór trybu w ustawieniach): zrobiony 2026-12-19, obie bramki, §27.** Tabele `llx_bankimport_account_mode` i `llx_bankimport_mode_log` istnieją; reszta §11 nadal propozycją do przyrostów 2C–2D.
 - Pakiety: D2 (ta specyfikacja), D3 (implementacja: część 1 czysta logika, część 2 baza i ekrany), D4 (odbiór na kopii), D0a (prywatność, §14).
 - Podstawa: ustalenia architektury v1 (recenzja R2): dla każdego rachunku jest jeden wykonawca zapisu; BankImport w trybie „uzgadniaj” przechowuje dowód, pary, braki po obu stronach, konflikty i historię decyzji, a nie tworzy płatności, linii bankowych ani dekretów. Dotychczasowy import zostaje jako osobny tryb, wybierany dla rachunku i blokowany po stronie serwera.
@@ -1645,7 +1646,7 @@ Bramka 2 (jeden recenzent Opus, tylko odczyt, diff `283c138`..drzewo robocze): 0
 
 ## 28. Przyrost 2B: klej tylko do odczytu (2026-12-19, tryb max, `deep`)
 
-**Status: w toku** (sesja zadaniowa linii BankImport, polecenie sesji głównej; W-0 przyjęte 2026-12-19). Zakres: kryteria 2B-1…2B-7 z §25.4 oraz odłożone G2A-6 (`accountExists()` bez filtra podmiotu, §27.7). Bez zapisu, bez punktu wejścia HTTP, bez schematu; wersja modułu bez zmian (0.0.18).
+**Status: zrobiony 2026-12-19, obie bramki** (sesja zadaniowa linii BankImport, polecenie sesji głównej; W-0 przyjęte 2026-12-19). Zakres: kryteria 2B-1…2B-7 z §25.4 oraz odłożone G2A-6 (`accountExists()` bez filtra podmiotu, §27.7). Bez zapisu, bez punktu wejścia HTTP, bez schematu; wersja modułu bez zmian (0.0.18).
 
 ### 28.1 Krok 1: czysta orkiestracja (J)
 
@@ -1663,7 +1664,7 @@ Bramka 2 (jeden recenzent Opus, tylko odczyt, diff `283c138`..drzewo robocze): 0
 - `core/class/DolibarrLedger.php` (klej z bazą, poza czystym `Reconcile/`), implementuje `LedgerSource`:
   - `open($db, $accountId)`: tryb z `AccountModeStore::read()` (rachunek bieżącego podmiotu; `account_unavailable`, `unreadable`), tylko tryb `reconcile` (§4.1: `unset` i `import` → `not_reconcile_mode`), potem `Account::fetch()` (rdzeń także filtruje `getEntity('bank_account')`) → `LedgerAccount` z walutą, IBAN (`iban_prefix`) i numerem rachunku;
   - `lines(od, do)`: `SELECT` z `llx_bank` wyłącznie `fk_account` tego rachunku, `dateo` w oknie, przy każdym wywołaniu (bez bufora); podmiot i waluta linii z rachunku; kwota `price2num(kwota, Money::exponent(waluta))` (zaokrąglenie Dolibarra do wykładnika waluty) i `Money::toMinorSigned()`; kwota poza `Money::MAX_MINOR` albo linia bez daty = `ledger_unreadable` (nic nie jest obcinane);
-  - `balanceAt(dzień)`: `Account::solde(1, dol_mktime(12, 0, 0, …, 'tzserver'))` (rdzeń porównuje `dateo <= idate(chwila)`; południe w strefie serwera zapisuje ten sam dzień), błąd rozpoznawany po `errors`, bo `solde()` zwraca −1 także jako saldo;
+  - `balanceAt(dzień)`: `Account::solde(1, dol_mktime(DolibarrLedger::DAY_ANCHOR_HOUR, 0, 0, …, 'tzserver'))` (rdzeń porównuje `dateo <= idate(chwila)`; południe w strefie serwera zapisuje ten sam dzień; założenie sprawdzone na Dolibarrze 24.0.4, minimum Dolibarra modułu nadal otwarte, §24.2 pkt 3), błąd rozpoznawany po `errors`, bo `solde()` zwraca −1 także jako saldo;
   - `reconcile($db, $accountId, $treści)`: `open()`, stałe `MatchRules::SETTINGS` przez `getDolGlobalString()`, `ReconcileService::run()`.
 - G2A-6: `AccountModeStore::visibleEntity()` jest jedyną definicją „rachunek istnieje dla tego żądania”; `BankImport::accountExists()` używa jej zamiast zapytania bez podmiotu. Skutek: rachunek innego podmiotu w `import.php` dostaje „nieprawidłowy rachunek” już przy wyborze (wcześniej odmowę `account_unavailable` z blokady); blokada w `writePlan()` bez zmian.
 - `WritePathChokePointTest`: inwentarz rośnie wyłącznie o `DolibarrLedger::open::new Account` (rachunek do `fetch()` i `solde()`); nowy test `test_2b5_reconcile_glue_reads_only`: w `DolibarrLedger.php` i `Reconcile/` zero zapytań modyfikujących i zero wywołań `addline`, `add_url_line`, `update_conciliation`, `updateImportKey`, `addPaymentToBank`, `writePlan`, `create`, `update`, `delete` (sprawdzony mutacją: dopisane `UPDATE … bank` i `update_conciliation()` w `lines()` wywracają oba testy inwentarza).
@@ -1682,3 +1683,57 @@ Bramka 2 (jeden recenzent Opus, tylko odczyt, diff `283c138`..drzewo robocze): 0
 | 2B-7 | `MatchRulesSettingsTest` (J), `ReconcileServiceTest::test_2b7_*` (J), `test_2b7_rules_come_from_module_constants` (I: domyślne 5, stała `0` zawęża okno, `-1` → `invalid_settings`); w kleju brak liczby reguł | zielone |
 | G2A-6 | `test_g2a6_account_exists_only_in_the_current_entity` | zielone |
 | tryb | `test_only_an_account_in_reconcile_mode_is_reconciled` (`unset`, `import` → `not_reconcile_mode`) | zielone |
+
+### 28.3 Decyzje sesji [do potwierdzenia]
+
+- **D2B-a** Wartość stałej reguł spoza 0…366 (`MatchRules::MAX_SETTING_DAYS`) albo nie-liczba odmawia przeliczenia (`invalid_settings`), zamiast po cichu wrócić do wartości domyślnej. Powód: wynik liczony na innych regułach, niż ustawił administrator, wyglądałby wiarygodnie. Odrzucona alternatywa: wartość domyślna z ostrzeżeniem w logu.
+- **D2B-b** `transitDays` bez własnej stałej równa się `daysAfter`, także skonfigurowanemu (§8: „domyślnie równa `daysAfter`”). Odrzucona alternatywa: stała `DEFAULT_TRANSIT_DAYS` niezależnie od `daysAfter`.
+- **D2B-c** Kontrole blokujące (w tym `account_match`) działają na wyciąg i na awizo osobno: obcy albo niezgodny wyciąg jest w wyniku z kontrolami i bez udziału w parowaniu, reszta jest liczona; plik nieczytelny jest w wyniku z kodami błędów. Odmowa całości tylko, gdy nie zostaje żaden wyciąg camt.053. Powód: ISO 20022 dopuszcza w jednym pliku wyciągi kilku rachunków i walut (rachunek wielowalutowy), więc odrzucenie całego pliku uniemożliwiłoby uzgodnienie takiego eksportu. Odrzucona alternatywa: odmowa całości przy pierwszym niezgodnym wyciągu.
+- **D2B-d** Okres uzgodnienia to suma `FrToDt` wyciągów biorących udział w parowaniu; wyciąg bez `FrToDt` (pole opcjonalne) wnosi najwcześniejszą i najpóźniejszą datę księgowania swoich wpisów. Odrzucona alternatywa: odmowa dla wyciągu bez `FrToDt`.
+- **D2B-e** Okno linii [początek − `daysBefore`, koniec + `daysAfter` + `transitDays`] (poprawka tekstu §8, który miał zamienione `daysBefore` i `daysAfter` względem R6 i silnika).
+- **D2B-f** Reguły w 2B tylko jako stałe Dolibarra (ustawiane np. na stronie „Inne ustawienia” rdzenia), bez pól na stronie ustawień modułu; pola dochodzą z ekranem wyniku (2E). Powód: 2B nie ma punktu wejścia HTTP ani widocznego zachowania. Odrzucona alternatywa: pola na `admin/setup.php` już teraz.
+- **D2B-g** Linie w 2B nie niosą silnych identyfikatorów (pusta `StrongIds`): czytnik RF według K1 i `llx_bankimport_line_ref` to osobny przyrost E13 (§25.3). Skutek: parowanie linii wyłącznie po atrybutach; nigdy błędna para.
+- **D2B-h** Kwota linii albo salda poza `Money::MAX_MINOR` (albo linia bez daty operacji) odmawia przeliczenia (`ledger_unreadable`, szczegół w logu błędów bez numeru rachunku), nic nie jest obcinane. Odrzucona alternatywa: pominięcie linii (mostek i braki byłyby fałszywe).
+- **D2B-i** Nazwy: czysta orkiestracja to `Reconcile\ReconcileService` (testowalna bez bazy), klej z bazą to `DolibarrLedger` (§4.2 nazywał klasę klejącą `ReconcileService`; podział na dwie klasy zachowuje czystość `Reconcile/` z kontraktem `ReconcilePurityContractTest`). Odrzucona alternatywa: jedna klasa z bazą i logiką.
+- **D2B-j** G2A-6: `accountExists()` z filtrem podmiotu; dla rachunku innego podmiotu `import.php` mówi „nieprawidłowy rachunek” zamiast odmowy trybu. Bez punktu w `ChangeLog.md`: przy jednym podmiocie zachowanie się nie zmienia, a przy wielu taki rachunek i tak nie był na liście wyboru.
+- **D2B-k** Saldo przez `Account::solde(1, …)` z chwilą w południe dnia w strefie serwera (`DolibarrLedger::DAY_ANCHOR_HOUR`), błąd rozpoznawany po `errors`. Odrzucona alternatywa: własne `SUM(amount)` z porównaniem dat tekstowo (bez stref, ale duplikat funkcji rdzenia).
+- **D2B-l** Linie zaokrąglane każda osobno (`price2num` do wykładnika waluty), saldo jako zaokrąglona suma z `Account::solde()`. Ułamki poniżej jednostki minimalnej zapisane w bazie (np. dwie linie po 0.125) dają różnicę mostka ±1 (`test_2b2_sub_minor_fractions_*`) zamiast ukrytego wyrównania. Powód: różnica jest prawdziwa po stronie Dolibarra, a saldo ma pochodzić z rdzenia (§8). Odrzucona alternatywa: saldo jako suma zaokrąglonych linii (wynik zgodny z listami, niezgodny z saldem widocznym w Dolibarrze).
+- **D2B-m** `CalendarDate::shift()` własną arytmetyką kalendarza, bo kontrakt czystości zakazuje w `Reconcile/` `gmdate()`. Do decyzji właściciela (G2B-6): dopuścić w kontrakcie `gmdate()` z jawnym znacznikiem czasu (deterministyczne) i zastąpić algorytm jednym wywołaniem.
+
+### 28.4 Bramki
+
+Bramka 1 (sesja; od repozytorium na zewnątrz): brak zapisu (inwentarz i migawki), filtr podmiotu przez `AccountModeStore` i `Account::fetch()`, linie tylko `fk_account` rachunku, waluta i podmiot linii z rachunku, `account_match` przed parowaniem, brak IBAN w wyniku, zrzucie obiektu, wyjątkach i logu (log debug sprawdzony testem), parser i ścieżka importu bez zmian (poza `accountExists()` z podmiotem, który dodaje tylko odmowy), brak podwójnych linii nie dotyczy (nic nie jest zapisywane), bez HTTP i CSRF. Poprawione w bramce 1: godzina dnia salda jako nazwana stała `DAY_ANCHOR_HOUR` (także w fiksturze), rozkład daty w jednym miejscu (`CalendarDate::parts()`), błąd `Account::fetch()` = `unreadable` zamiast `account_unavailable`. Bez wysokich i średnich.
+
+Bramka 2 (jeden recenzent Opus, tylko odczyt, `git diff origin/main` z drzewem roboczym): 0 wysokich.
+
+| Nr | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2B-1 | średnia | `LedgerFixture::moduleTableChecksums()` powielał `FinancialSnapshot::tableChecksums()` | poprawione: usunięte, testy wołają istniejącą metodę |
+| G2B-2 | średnia | każdy wyjątek `MatchInput` zamieniany na `mixed_accounts`, literał powielony | poprawione: stałe `MatchInput::MIXED_ACCOUNTS`, `DUPLICATE_LEDGER_LINE_ID`; odmowa niesie kod wyjątku |
+| G2B-3 | średnia | linie zaokrąglane osobno, saldo jako suma: ułamki poniżej jednostki dają różnicę mostka | zapisane jako D2B-l z testem integracyjnym pokazującym zachowanie |
+| G2B-4 | średnia | test 2B-5 powielał listę metod zapisu i mógł przejść pusto | poprawione: `CORE_WRITE_METHODS` wspólne dla obu wzorców, asercja odwiedzenia kleju i `ReconcileService.php` |
+| G2B-5 | niska | wzorzec stałej `\d{1,3}` zależał po cichu od granicy | poprawione: dowolna liczba cyfr, długość cyfr znaczących i wartość względem `MAX_SETTING_DAYS`; testy zer wiodących i bardzo długiej liczby |
+| G2B-6 | niska | liczby algorytmu kalendarza bez nazw | poprawione komentarzem stałych algorytmu; propozycja `gmdate()` do właściciela (D2B-m) |
+| G2B-7 | niska | `DolibarrLedger` bez `__debugInfo()`, a trzyma rachunek z IBAN | poprawione |
+| G2B-8 | niska | `(string)` przed `price2num()` mogło zgubić cyfry liczby float | poprawione: kwota przekazywana bez rzutowania |
+| G2B-9 | niska | test 2B-2 porównywał z `'MT'`, kod zaokrągla do wykładnika waluty | poprawione: porównanie z `price2num(…, Money::exponent())` i asercja wykładnika 2 rachunku harnessu; wykładniki 0 i 3 w `MoneyTest` |
+| G2B-10 | niska | `lineIdsIn()` pomijał linie w konfliktach | poprawione; dodatkowo asercja wprost na `lines()` |
+| G2B-11 | niska | raport dopięcia składany ręcznie z `DetailLinkResult` | poprawione: `toArray()` bez `statements` |
+| G2B-12 | niska | zbyt szeroki `catch` przy regułach | poprawione: tylko `invalid_settings`, reszta przechodzi |
+| G2B-13 | niska | powielony odczyt rachunku w fiksturze | poprawione: `fetchAccount()` |
+| G2B-14 | niska | urwany komentarz przy `solde()` | poprawione |
+| G2B-15 | niska | §28.2 opisywał `dol_mktime(12, …)` | poprawione |
+| G2B-16 | info | podwójne przypisanie `$match` | poprawione: `$accountMatch` |
+| G2B-17 | info | minimalna wersja Dolibarra dla `solde()` z datą i `price2num()` z liczbą miejsc | zapisane w §28.2 (sprawdzone na 24.0.4; minimum otwarte, §24.2) |
+| G2B-18 | info | linie i saldo bez wspólnej migawki | zapisane w opisie `ReconcileService` |
+| G2B-19 | info | stałe reguł bez pól na stronie ustawień | D2B-f (pola w 2E) |
+| G2B-20 | info | `read()` nie używał `visibleEntity()`; dwa odczyty podmiotu w `import.php` | pierwsze poprawione; drugie zostawione (jedno zapytanie po kluczu) |
+| G2B-21 | info | `fail(): void` z `@return never` | zostawione: `never` wymaga PHP 8.1, minimum modułu 8.0 |
+
+### 28.5 Kontrole
+
+`vendor/bin/phpunit` (PHP 8.3) 599 zielonych, 9 pomijanych (schematy ISO, §26.4); `tests/harness/run-integration.sh` na świeżym harnessie (Dolibarr 24.0.4, MariaDB 11.4, PHP 8.5) 51 zielonych, deprecacje tylko znane (§23.5, §27.8); `php -l` całego repozytorium (bez `vendor`) na `php:8.0-cli` czysto. Nieuruchomione: `upgrade.sh` (przyrost nie zmienia schematu ani deskryptora), zestaw `ebics/` (bez zmian w `ebics/`; biegnie w CI), formater i analiza statyczna (brak w `composer.json`). Bez punktu w `ChangeLog.md` (D2B-j: nic nie jest widoczne dla użytkownika). Wersja 0.0.18 bez zmian.
+
+### 28.6 Następny krok
+
+2C (archiwum dowodu i rejestr wyciągów, §25.4) w nowej sesji; E13 (silne identyfikatory linii według K1) jako osobny mały przyrost po potwierdzeniu K1. Do decyzji właściciela: D2B-a…m.

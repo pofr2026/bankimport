@@ -43,7 +43,7 @@ final class MatchRules
     /** Kod wyjątku dla wartości konfiguracji, która nie jest liczbą dni w granicach. */
     public const INVALID_SETTINGS = 'invalid_settings';
 
-    private const SETTING_PATTERN = '/\A\d{1,3}\z/';
+    private const SETTING_PATTERN = '/\A\d+\z/';
 
     private int $daysBefore;
     private int $daysAfter;
@@ -108,7 +108,13 @@ final class MatchRules
         if ($value === '') {
             return null;
         }
-        if (preg_match(self::SETTING_PATTERN, $value) !== 1 || (int) $value > self::MAX_SETTING_DAYS) {
+        // Długość cyfr znaczących przed rzutowaniem: (int) bardzo długiej liczby nie przepełnia się po cichu.
+        $significant = ltrim($value, '0');
+        if (
+            preg_match(self::SETTING_PATTERN, $value) !== 1
+            || strlen($significant) > strlen((string) self::MAX_SETTING_DAYS)
+            || (int) $significant > self::MAX_SETTING_DAYS
+        ) {
             throw new \InvalidArgumentException(self::INVALID_SETTINGS);
         }
         return (int) $value;

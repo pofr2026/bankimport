@@ -72,6 +72,7 @@ final class MatchRulesSettingsTest extends TestCase
             'ułamek'        => ['1.5'],
             'wykładnik'     => ['1e2'],
             'ponad granicę' => [(string) (MatchRules::MAX_SETTING_DAYS + 1)],
+            'bardzo długa'  => ['99999999999999999999999'],
         ];
     }
 
@@ -94,6 +95,13 @@ final class MatchRulesSettingsTest extends TestCase
         $rules = MatchRules::fromSettings([MatchRules::SETTING_DAYS_BEFORE => (string) MatchRules::MAX_SETTING_DAYS], self::FROM, self::TO);
 
         $this->assertSame(MatchRules::MAX_SETTING_DAYS, $rules->daysBefore);
+    }
+
+    public function test_2b7_leading_zeros_are_the_same_number(): void
+    {
+        $rules = MatchRules::fromSettings([MatchRules::SETTING_DAYS_BEFORE => '0007', MatchRules::SETTING_DAYS_AFTER => '000'], self::FROM, self::TO);
+
+        $this->assertSame([7, 0], [$rules->daysBefore, $rules->daysAfter]);
     }
 
     /**

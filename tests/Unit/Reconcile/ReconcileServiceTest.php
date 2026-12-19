@@ -5,6 +5,7 @@ namespace BankImport\Tests\Unit\Reconcile;
 use BankImport\Reconcile\AccountMatch;
 use BankImport\Reconcile\LedgerAccount;
 use BankImport\Reconcile\LedgerSource;
+use BankImport\Reconcile\MatchInput;
 use BankImport\Reconcile\MatchRules;
 use BankImport\Reconcile\ReconcileOutcome;
 use BankImport\Reconcile\ReconcileService;
@@ -241,7 +242,7 @@ final class ReconcileServiceTest extends TestCase
 
         $outcome = self::reconcile([$upper, $lower], new InMemoryLedger());
 
-        $this->assertSame(ReconcileService::REFUSED_MIXED_ACCOUNTS, $outcome->refusal);
+        $this->assertSame(MatchInput::MIXED_ACCOUNTS, $outcome->refusal);
     }
 
     /** UZG-63: wynik nie zawiera numeru rachunku z pliku ani z Dolibarra. */

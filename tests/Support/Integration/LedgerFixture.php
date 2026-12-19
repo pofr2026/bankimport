@@ -2,7 +2,9 @@
 
 namespace BankImport\Tests\Support\Integration;
 
+use BankImport\DolibarrLedger;
 use BankImport\Reconcile\AccountModePolicy;
+use BankImport\Reconcile\CalendarDate;
 use BankImport\Tests\Support\CamtFixtureBuilder;
 
 /**
@@ -29,18 +31,15 @@ final class LedgerFixture
 
     /**
      * Linia bankowa z datą operacji $date (RRRR-MM-DD) i kwotą ze znakiem ("−45.50" jako "-45.50").
-     * Data w południe, żeby strefa serwera nie przesunęła dnia.
+     * Data w godzinie DolibarrLedger::DAY_ANCHOR_HOUR, żeby strefa serwera nie przesunęła dnia.
      *
      * @param \DoliDB $db
      */
     public static function line($db, \User $user, int $accountId, string $date, string $amount): int
     {
-        $account = new \Account($db);
-        if ($account->fetch($accountId) <= 0) {
-            throw new \RuntimeException('No bank account ' . $accountId);
-        }
-        [$year, $month, $day] = array_map('intval', explode('-', $date));
-        $id = $account->addline(dol_mktime(12, 0, 0, $month, $day, $year), 'VIR', 'Fikcyjna linia ' . $date, $amount, '', 0, $user);
+        $account = self::fetchAccount($db, $accountId);
+        [$year, $month, $day] = CalendarDate::parts($date);
+        $id = $account->addline(dol_mktime(DolibarrLedger::DAY_ANCHOR_HOUR, 0, 0, $month, $day, $year, 'tzserver'), 'VIR', 'Fikcyjna linia ' . $date, $amount, '', 0, $user);
         if ($id <= 0) {
             throw new \RuntimeException('Fixture line not created: ' . $account->error);
         }
@@ -63,31 +62,17 @@ final class LedgerFixture
     /** @param \DoliDB $db */
     public static function currency($db, int $accountId): string
     {
+        return (string) self::fetchAccount($db, $accountId)->currency_code;
+    }
+
+    /** @param \DoliDB $db */
+    private static function fetchAccount($db, int $accountId): \Account
+    {
         $account = new \Account($db);
         if ($account->fetch($accountId) <= 0) {
             throw new \RuntimeException('No bank account ' . $accountId);
         }
-        return (string) $account->currency_code;
-    }
-
-    /**
-     * Sumy kontrolne własnych tabel modułu: przeliczenie trybu „uzgadniaj” w 2B nie pisze nawet tam.
-     *
-     * @param \DoliDB $db
-     * @return array<string, string>
-     */
-    public static function moduleTableChecksums($db): array
-    {
-        $sums = [];
-        foreach (HarnessFixtures::MODULE_TABLES as $table) {
-            $resql = $db->query('CHECKSUM TABLE ' . MAIN_DB_PREFIX . $table);
-            $row = $resql ? $db->fetch_row($resql) : null;
-            if (!$row) {
-                throw new \RuntimeException('No checksum for ' . $table . ': ' . $db->lasterror());
-            }
-            $sums[$table] = (string) $row[1];
-        }
-        return $sums;
+        return $account;
     }
 
     /**

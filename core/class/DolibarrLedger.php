@@ -43,6 +43,13 @@ final class DolibarrLedger implements LedgerSource
     /** Rachunek nie jest w trybie `reconcile` (także `unset` i `import`, §4.1). */
     public const REFUSED_NOT_RECONCILE_MODE = 'not_reconcile_mode';
 
+    /**
+     * Godzina, którą dzień RRRR-MM-DD staje się chwilą dla funkcji dat Dolibarra: południe
+     * w strefie serwera zapisuje się przez idate() jako ten sam dzień, więc porównanie z `dateo`
+     * (kolumna typu data) obejmuje cały dzień i żadnego następnego.
+     */
+    public const DAY_ANCHOR_HOUR = 12;
+
     /** @var \DoliDB */
     private $db;
     /** @var \Account */
@@ -95,8 +102,9 @@ final class DolibarrLedger implements LedgerSource
         }
         // Tylko odczyt: fetch() i solde() niczego nie zapisują (WritePathChokePointTest).
         $account = new \Account($db);
-        if ($account->fetch($accountId) <= 0) {
-            return AccountModeStore::ACCOUNT_UNAVAILABLE;
+        $found = $account->fetch($accountId);
+        if ($found <= 0) {
+            return $found < 0 ? AccountModeStore::UNREADABLE : AccountModeStore::ACCOUNT_UNAVAILABLE;
         }
         return new self($db, $account, new LedgerAccount(
             (int) $account->entity,
@@ -139,14 +147,14 @@ final class DolibarrLedger implements LedgerSource
 
     public function balanceAt(string $date): int
     {
-        if (!CalendarDate::isValid($date)) {
+        try {
+            [$year, $month, $day] = CalendarDate::parts($date);
+        } catch (\InvalidArgumentException $e) {
             $this->fail('balance date');
         }
-        [$year, $month, $day] = array_map('intval', explode('-', $date));
-        // solde(1, …) bierze linie z dateo <= idate(chwila); południe w strefie serwera to ten sam
-        // dzień w zapisie idate(), więc wchodzą wszystkie linie dnia i żadna z następnego.
+        // solde(1, t) sumuje linie z dateo <= idate(t); t to DAY_ANCHOR_HOUR dnia w strefie serwera.
         $this->account->errors = array();
-        $balance = $this->account->solde(1, dol_mktime(12, 0, 0, $month, $day, $year, 'tzserver'));
+        $balance = $this->account->solde(1, dol_mktime(self::DAY_ANCHOR_HOUR, 0, 0, $month, $day, $year, 'tzserver'));
         if (!empty($this->account->errors)) {
             $this->fail('balance ' . implode(' ', $this->account->errors));
         }
@@ -163,10 +171,20 @@ final class DolibarrLedger implements LedgerSource
     {
         try {
             $currency = $this->ledgerAccount->currency;
-            return Money::toMinorSigned((string) price2num((string) $amount, Money::exponent($currency)), $currency);
+            return Money::toMinorSigned((string) price2num($amount, Money::exponent($currency)), $currency);
         } catch (\InvalidArgumentException $e) {
             $this->fail($what . ' ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Zrzut obiektu bez rachunku rdzenia, który niesie IBAN i numer (UZG-63).
+     *
+     * @return array{account: LedgerAccount}
+     */
+    public function __debugInfo(): array
+    {
+        return array('account' => $this->ledgerAccount);
     }
 
     /** @return never */

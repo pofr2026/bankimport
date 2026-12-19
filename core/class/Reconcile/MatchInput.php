@@ -25,6 +25,10 @@ final class MatchInput
 {
     use ImmutableProperties;
 
+    /** Kody wyjątku konstruktora (bez numeru rachunku). */
+    public const MIXED_ACCOUNTS = 'mixed_accounts';
+    public const DUPLICATE_LEDGER_LINE_ID = 'duplicate_ledger_line_id';
+
     private int $entity;
     private int $accountId;
     private string $accountCurrency;
@@ -59,13 +63,13 @@ final class MatchInput
         $statements = array_values($statements);
         foreach ($statements as $statement) {
             if (!$statement->sameAccountAs($statements[0])) {
-                throw new \InvalidArgumentException('mixed_accounts');
+                throw new \InvalidArgumentException(self::MIXED_ACCOUNTS);
             }
         }
         $seen = [];
         foreach ($ledgerLines as $line) {
             if (isset($seen[$line->id])) {
-                throw new \InvalidArgumentException('duplicate_ledger_line_id');
+                throw new \InvalidArgumentException(self::DUPLICATE_LEDGER_LINE_ID);
             }
             $seen[$line->id] = true;
         }

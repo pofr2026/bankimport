@@ -27,7 +27,12 @@ final class WritePathChokePointTest extends TestCase
      * Wywołania i klasy rdzenia, które zapisują dane finansowe. `Payment\w*` obejmuje klasy
      * księgujące przez addPaymentToBank (wynagrodzenia, składki, wydatki, darowizny, różne).
      */
-    private const CORE_WRITE_CALLS = '/->\s*(addline|add_url_line|update_conciliation|updateImportKey|addPaymentToBank)\s*\(|\bnew\s+\\\\?(Account|AccountLine|Paiement\w*|Payment\w*|BookKeeping)\b/';
+    private const CORE_WRITE_METHODS = 'addline|add_url_line|update_conciliation|updateImportKey|addPaymentToBank';
+    private const CORE_WRITE_CALLS = '/->\s*(' . self::CORE_WRITE_METHODS . ')\s*\(|\bnew\s+\\\\?(Account|AccountLine|Paiement\w*|Payment\w*|BookKeeping)\b/';
+
+    /** Klej trybu „uzgadniaj” (2B-5): plik z bazą i katalog czystej logiki. */
+    private const RECONCILE_GLUE = 'core/class/DolibarrLedger.php';
+    private const RECONCILE_PURE_DIR = 'core/class/Reconcile/';
 
     /** Początek literału tekstowego, który jest zapytaniem modyfikującym (słowo i odstęp po nim). */
     private const SQL_WRITE_LITERAL = '/^\s*(INSERT|UPDATE|DELETE|REPLACE|TRUNCATE|ALTER|DROP)\s/i';
@@ -90,15 +95,19 @@ final class WritePathChokePointTest extends TestCase
      */
     public function test_2b5_reconcile_glue_reads_only(): void
     {
-        $writeMethods = '/->\s*(addline|add_url_line|update_conciliation|updateImportKey|addPaymentToBank|writePlan|create|update|delete)\s*\(/';
+        $writeMethods = '/->\s*(' . self::CORE_WRITE_METHODS . '|writePlan|create|update|delete)\s*\(/';
+        $visited = [];
         foreach (self::phpFiles() as $relative) {
-            if ($relative !== 'core/class/DolibarrLedger.php' && strpos($relative, 'core/class/Reconcile/') !== 0) {
+            if ($relative !== self::RECONCILE_GLUE && strpos($relative, self::RECONCILE_PURE_DIR) !== 0) {
                 continue;
             }
+            $visited[] = $relative;
             $source = (string) file_get_contents(self::ROOT . '/' . $relative);
             $this->assertSame([], self::sqlWrites($relative, $source), $relative);
             $this->assertSame([], self::calls($relative, $source, $writeMethods), $relative);
         }
+        $this->assertContains(self::RECONCILE_GLUE, $visited);
+        $this->assertContains(self::RECONCILE_PURE_DIR . 'ReconcileService.php', $visited);
     }
 
     public function test_the_inventory_recognises_new_write_paths(): void

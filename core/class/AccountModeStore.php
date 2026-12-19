@@ -52,7 +52,7 @@ final class AccountModeStore
      */
     public function read(int $accountId): string
     {
-        $entity = $this->accountEntity($accountId, false);
+        $entity = $this->visibleEntity($accountId);
         if (!is_int($entity)) {
             return $entity;
         }
