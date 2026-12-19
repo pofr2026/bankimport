@@ -6,6 +6,7 @@ require_once __DIR__ . '/../EntryText.php';
 require_once __DIR__ . '/ImmutableProperties.php';
 require_once __DIR__ . '/CanonicalDetail.php';
 require_once __DIR__ . '/Money.php';
+require_once __DIR__ . '/BankTransactionCode.php';
 
 /**
  * Wpis wyciągu: jeden `Ntry` (docs/specs/tryb-uzgadniaj.md §5, §12.2).
@@ -25,6 +26,8 @@ require_once __DIR__ . '/Money.php';
  * @property-read list<CanonicalDetail> $details
  * @property-read string  $additionalInfo `AddtlNtryInf`; tylko w pamięci, do opisu pozycji na ekranie
  *                                        (W-7, §31), poza toArray() i zrzutem obiektu
+ * @property-read ?BankTransactionCode $bankTransactionCode `Ntry/BkTxCd`; tylko w pamięci, dla fasady
+ *                                        odczytu (W1, §35), poza toArray() i zrzutem obiektu
  */
 final class CanonicalEntry
 {
@@ -50,6 +53,7 @@ final class CanonicalEntry
     /** @var list<CanonicalDetail> */
     private array $details;
     private string $additionalInfo;
+    private ?BankTransactionCode $bankTransactionCode;
 
     /**
      * @param list<CanonicalDetail> $details
@@ -68,7 +72,8 @@ final class CanonicalEntry
         ?string $valueDate = null,
         ?int $batchCount = null,
         array $details = [],
-        string $additionalInfo = ''
+        string $additionalInfo = '',
+        ?BankTransactionCode $bankTransactionCode = null
     ) {
         Money::assertInRange($amountMinor);
         $this->entryIndex = $entryIndex;
@@ -84,6 +89,7 @@ final class CanonicalEntry
         $this->batchCount = $batchCount;
         $this->details = array_values($details);
         $this->additionalInfo = $additionalInfo;
+        $this->bankTransactionCode = $bankTransactionCode;
     }
 
     public function isBooked(): bool
@@ -104,7 +110,8 @@ final class CanonicalEntry
     }
 
     /**
-     * Zrzut obiektu (`print_r`, `var_dump`) pokazuje to samo co toArray(), bez tekstów kontrahenta.
+     * Zrzut obiektu (`print_r`, `var_dump`) pokazuje to samo co toArray(), bez tekstów kontrahenta
+     * i bez kodu operacji.
      *
      * @return array<string, mixed>
      */

@@ -4,6 +4,8 @@ namespace BankImport\Reconcile;
 
 require_once __DIR__ . '/ImmutableProperties.php';
 require_once __DIR__ . '/Money.php';
+require_once __DIR__ . '/CounterpartyAccount.php';
+require_once __DIR__ . '/BankTransactionCode.php';
 
 /**
  * Szczegół wpisu: jeden `NtryDtls/TxDtls` (docs/specs/tryb-uzgadniaj.md §5, §12.2).
@@ -22,6 +24,10 @@ require_once __DIR__ . '/Money.php';
  * @property-read string  $counterpartyName  z `EntryText::ofDetail()`; tylko w pamięci, do opisu pozycji
  *                                           na ekranie (W-7, §31), poza toArray() i zrzutem obiektu
  * @property-read string  $remittanceText    jak wyżej: tytuł płatności (`Ustrd`, inaczej `AddtlTxInf`)
+ * @property-read ?CounterpartyAccount $counterpartyAccount rachunek kontrahenta (strona według kierunku, jak
+ *                                           nazwa); tylko w pamięci, dla fasady odczytu (W1, §35), poza
+ *                                           toArray() i zrzutem obiektu
+ * @property-read ?BankTransactionCode $bankTransactionCode `TxDtls/BkTxCd`; jak wyżej
  */
 final class CanonicalDetail
 {
@@ -39,6 +45,8 @@ final class CanonicalDetail
     private ?string $invoiceRefToken;
     private string $counterpartyName;
     private string $remittanceText;
+    private ?CounterpartyAccount $counterpartyAccount;
+    private ?BankTransactionCode $bankTransactionCode;
 
     /** @throws \InvalidArgumentException gdy kwota jest poza zakresem Money::MAX_MINOR */
     public function __construct(
@@ -53,7 +61,9 @@ final class CanonicalDetail
         ?string $structuredRefType = null,
         ?string $invoiceRefToken = null,
         string $counterpartyName = '',
-        string $remittanceText = ''
+        string $remittanceText = '',
+        ?CounterpartyAccount $counterpartyAccount = null,
+        ?BankTransactionCode $bankTransactionCode = null
     ) {
         Money::assertInRange($amountMinor);
         $this->detailIndex = $detailIndex;
@@ -68,10 +78,13 @@ final class CanonicalDetail
         $this->invoiceRefToken = $invoiceRefToken;
         $this->counterpartyName = $counterpartyName;
         $this->remittanceText = $remittanceText;
+        $this->counterpartyAccount = $counterpartyAccount;
+        $this->bankTransactionCode = $bankTransactionCode;
     }
 
     /**
-     * Zrzut obiektu (`print_r`, `var_dump`) pokazuje to samo co toArray(), bez tekstów kontrahenta.
+     * Zrzut obiektu (`print_r`, `var_dump`) pokazuje to samo co toArray(), bez tekstów i rachunku
+     * kontrahenta i bez kodu operacji.
      *
      * @return array<string, mixed>
      */

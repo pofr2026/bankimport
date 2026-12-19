@@ -206,6 +206,20 @@ final class WritePathChokePointTest extends TestCase
         $this->assertContains($file, self::phpFiles(), 'part of the inventory');
     }
 
+    /**
+     * H2W1-10 (§35): fasada odczytu dla innych modułów jest tylko klejem nad rejestrami: żadnego
+     * zapytania SQL, żadnego zapisu rdzenia ani rejestru decyzji.
+     */
+    public function test_h2w1_10_read_api_has_no_sql_and_no_writes(): void
+    {
+        $file = 'core/class/Api/ReconcileReadApi.php';
+        $source = (string) file_get_contents(self::ROOT . '/' . $file);
+        $this->assertSame([], self::sqlWrites($file, $source));
+        $this->assertSame(0, preg_match('/->\s*query\s*\(|MAIN_DB_PREFIX|\bllx_/', PhpSource::withoutComments($source)), 'no SQL of its own');
+        $this->assertSame([], self::calls($file, $source, '/->\s*(' . self::CORE_WRITE_METHODS . '|writePlan|create|update|delete|record|revoke|ingest|rebuild)\s*\(|\bnew\s+\\\\?(Account|AccountLine)\b/'));
+        $this->assertContains($file, self::phpFiles(), 'part of the inventory');
+    }
+
     public function test_the_inventory_recognises_new_write_paths(): void
     {
         $source = '<?php class X { function sneaky() { if ($action == "update") { $a->addline(1); }'

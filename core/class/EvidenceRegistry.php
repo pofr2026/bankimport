@@ -391,6 +391,23 @@ final class EvidenceRegistry
     }
 
     /**
+     * Scope of a reconcile run (D2E-c, DH2-e): the given evidence ids, or, when none are given, every
+     * file loaded for the account (an empty list when nothing is loaded). One rule for the screen and
+     * the read facade.
+     *
+     * @param list<int>|null $evidenceIds
+     * @return list<int>|string evidence ids, or a loaded() refusal
+     */
+    public function scope(int $accountId, ?array $evidenceIds)
+    {
+        if ($evidenceIds !== null && $evidenceIds !== array()) {
+            return $evidenceIds;
+        }
+        $loaded = $this->loaded($accountId);
+        return is_string($loaded) ? $loaded : array_column($loaded, 'evidence');
+    }
+
+    /**
      * Archived files of the account for a reconcile run with decisions (docs/specs/tryb-uzgadniaj.md
      * §30.2): every id must be evidence registered for the account, and every file must still hash to
      * its name.

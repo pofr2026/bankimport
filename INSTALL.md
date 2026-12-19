@@ -82,6 +82,10 @@ Das Modul akzeptiert zwei Dateiformate und erkennt das Format beim Upload automa
 4. Übernehmen oder lehnen Sie Paare ab, ordnen Sie Posten manuell zu oder erklären Sie sie mit einer Notiz; jede Entscheidung kann widerrufen werden, der Verlauf bleibt erhalten
 5. Den eigentlichen Abgleich (Häkchen „abgeglichen“ und Auszugsnummer) bestätigen Sie weiterhin in der Bankansicht von Dolibarr
 
+### Lesezugriff für andere Module (Konten im Modus Abgleichen)
+
+Andere Module derselben Dolibarr-Instanz können die Bankposten eines Kontos im Modus **Abgleichen** lesen, z. B. um Gegenpartei oder Konto vorzuschlagen: `BankImport\Api\ReconcileReadApi` (`core/class/Api/ReconcileReadApi.php`, Vertragsversion in `ReconcileReadApi::CONTRACT_VERSION`, derzeit 1). `positions($kontoId)` liefert je Posten Betrag, Datum, Name, Zahlungstext, Konto der Gegenpartei (IBAN oder `Othr/Id`), Bank-Transaktionscode (`BkTxCd`: Domäne, Familie, Unterfamilie, proprietärer Code und Herausgeber) und die Dolibarr-Zeilen seines Paares. Der Benutzer braucht die Berechtigung *Kontoauszüge abgleichen*. Die Werte werden bei jedem Aufruf aus den archivierten Dateien gelesen und von BankImport weder gespeichert noch protokolliert; das aufrufende Modul darf das Konto der Gegenpartei ebenfalls nicht speichern oder protokollieren.
+
 ### EBICS-Empfang (optional)
 
 Der EBICS-Empfänger (Verzeichnis `ebics/`) ist ein eigener Prozess mit eigenem Benutzer und eigenen Schlüsseln; seine Installation auf dem Server ist noch nicht beschrieben (folgt mit der ersten Anbindung einer Bank). Das Modul liest nur, was der Empfänger übergibt, und spricht nie selbst mit der Bank. Ohne die folgenden Konstanten (**Setup** → **Andere Einstellungen**, je Entität) bleibt der Abschnitt unsichtbar:

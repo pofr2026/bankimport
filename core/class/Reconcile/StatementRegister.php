@@ -10,6 +10,7 @@ require_once __DIR__ . '/StatementFingerprint.php';
 require_once __DIR__ . '/StrongIds.php';
 require_once __DIR__ . '/../EntryText.php';
 require_once __DIR__ . '/../IbanPseudonymizer.php';
+require_once __DIR__ . '/IsoText.php';
 
 use BankImport\EntryText;
 use BankImport\IbanPseudonymizer;
@@ -51,10 +52,10 @@ final class StatementRegister
      * `CpyDplctInd` i waluta. Długości kolumn w SQL są im równe (RegisterSchemaTest).
      */
     public const FIELD_LIMITS = [
-        'statement_id'      => 35,
+        'statement_id'      => IsoText::MAX35,
         'electronic_seq_nb' => 18,
         'legal_seq_nb'      => 18,
-        'copy_duplicate'    => 4,
+        'copy_duplicate'    => IsoText::MAX4,
         'currency'          => 3,
     ];
 

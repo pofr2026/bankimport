@@ -18,7 +18,7 @@ Wenn Sie die Meldung "Zugriff verweigert" erhalten, müssen die Berechtigungen f
 1. Gehen Sie zu **Setup** → **Users & Groups** → **Permissions**
 2. Wählen Sie die gewünschte Benutzergruppe aus (z.B. "Users" oder "Administrators")
 3. Scrollen Sie zum Abschnitt **BankImport**
-4. Aktivieren Sie die Berechtigung **"Bankauszüge importieren"** (Import) und, für Konten im Modus Abgleichen, **"Kontoauszüge abgleichen"** (Abgleich-Ergebnis lesen, Dateien laden, Entscheidungen erfassen und widerrufen; für neue Benutzer nicht voreingestellt) sowie, für den EBICS-Empfang, **"Kontoauszüge über EBICS abholen"** (Abholung anfordern, empfangene Pakete verarbeiten; für neue Benutzer nicht voreingestellt)
+4. Aktivieren Sie die Berechtigung **"Bankauszüge importieren"** (Import) und, für Konten im Modus Abgleichen, **"Kontoauszüge abgleichen"** (Abgleich-Ergebnis lesen, Dateien laden, Entscheidungen erfassen und widerrufen, Bankposten über die Lese-Schnittstelle `ReconcileReadApi` für andere Module; für neue Benutzer nicht voreingestellt) sowie, für den EBICS-Empfang, **"Kontoauszüge über EBICS abholen"** (Abholung anfordern, empfangene Pakete verarbeiten; für neue Benutzer nicht voreingestellt)
 5. Klicken Sie auf **Speichern**
 
 ### Schritt 3: Benutzer-Berechtigungen prüfen

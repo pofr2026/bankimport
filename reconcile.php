@@ -112,14 +112,6 @@ $viewUrl = static function (int $accountId, array $evidenceIds): string {
 	}
 	return dol_buildpath(ReconcileScreen::PAGE_PATH, 1).'?'.http_build_query($query);
 };
-// Scope of a run: the chosen files, or every file loaded for the account (D2E-c).
-$scopeOf = static function (int $accountId, array $evidenceIds) use ($registry) {
-	if ($evidenceIds !== array()) {
-		return $evidenceIds;
-	}
-	$loaded = $registry->loaded($accountId);
-	return is_string($loaded) ? $loaded : array_column($loaded, 'evidence');
-};
 
 /*
  * Actions (POST with a valid token, checked by main.inc.php)
@@ -192,7 +184,7 @@ if ($action !== '' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 			}
 		}
 	} elseif ($action === 'decide' || $action === 'acceptall') {
-		$scope = $scopeOf($accountId, $evidenceIds);
+		$scope = $registry->scope($accountId, $evidenceIds);
 		if (is_string($scope)) {
 			setEventMessages($refusal($scope), null, 'errors');
 		} elseif ($action === 'decide') {

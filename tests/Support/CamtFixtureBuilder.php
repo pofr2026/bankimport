@@ -19,11 +19,14 @@ namespace BankImport\Tests\Support;
  * Wpis:
  *   amount, cd (CRDT|DBIT), status (domyślnie BOOK), bookingDate, bookingDateTime,
  *   valueDate, ref (AcctSvcrRef), ntryRef, currency, reversal, batch (Btch/NbOfTxs),
- *   omit (lista: 'Amt', 'CdtDbtInd', 'Sts', 'BookgDt'), details, additionalInfo (AddtlNtryInf).
+ *   omit (lista: 'Amt', 'CdtDbtInd', 'Sts', 'BookgDt'), details, additionalInfo (AddtlNtryInf),
+ *   bkTxCd (surowa zawartość bloku BkTxCd; null = bez bloku; domyślnie PMNT/RCDT/OTHR).
  * Szczegół:
  *   amount (null = bez Amt), cd, currency, ref, e2e, txId, uetr (tylko wersja 08).
  *   rmtInf (surowa zawartość bloku RmtInf, np. `<Strd>…</Strd>`; dopisywana po CdtDbtInd),
- *   debtor, creditor (nazwa w RltdPties), debtorIban, creditorIban (IBAN kontrahenta, §31).
+ *   debtor, creditor (nazwa w RltdPties), debtorIban, creditorIban (IBAN kontrahenta, §31),
+ *   debtorOtherId, creditorOtherId (rachunek kontrahenta w `Othr/Id`, §35), bkTxCd (surowa zawartość
+ *   bloku BkTxCd szczegółu, §35).
  */
 final class CamtFixtureBuilder
 {
@@ -38,6 +41,9 @@ final class CamtFixtureBuilder
 
     /** Drugi fikcyjny numer w `Othr/Id`, dla przypadków „inny rachunek bez IBAN”. */
     public const SECOND_OTHER_ID = 'RACHUNEK-FIKCYJNY-2';
+
+    /** Kod operacji wpisu, gdy test go nie podaje (zawartość bloku `BkTxCd`). */
+    public const DEFAULT_BANK_TRANSACTION_CODE = '<Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>OTHR</SubFmlyCd></Fmly></Domn>';
 
     private const ROOT_ELEMENTS = [
         'camt.053' => ['BkToCstmrStmt', 'Stmt'],
@@ -234,7 +240,10 @@ final class CamtFixtureBuilder
             $xml .= '        <ValDt><Dt>' . $e['valueDate'] . "</Dt></ValDt>\n";
         }
         $xml .= self::optionalLine('AcctSvcrRef', $e['ref'] ?? null);
-        $xml .= "        <BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>OTHR</SubFmlyCd></Fmly></Domn></BkTxCd>\n";
+        $bankTransactionCode = array_key_exists('bkTxCd', $e) ? $e['bkTxCd'] : self::DEFAULT_BANK_TRANSACTION_CODE;
+        if ($bankTransactionCode !== null) {
+            $xml .= '        <BkTxCd>' . $bankTransactionCode . "</BkTxCd>\n";
+        }
 
         $details = $e['details'] ?? [];
         if ($details !== [] || isset($e['batch'])) {
@@ -267,6 +276,7 @@ final class CamtFixtureBuilder
             $xml .= '<Amt Ccy="' . ($d['currency'] ?? $entryCurrency) . '">' . $d['amount'] . '</Amt>';
         }
         $xml .= self::optional('CdtDbtInd', $d['cd'] ?? null);
+        $xml .= self::optional('BkTxCd', $d['bkTxCd'] ?? null);
         $parties = '';
         foreach (['Dbtr' => 'debtor', 'Cdtr' => 'creditor'] as $tag => $key) {
             if (isset($d[$key])) {
@@ -274,6 +284,8 @@ final class CamtFixtureBuilder
             }
             if (isset($d[$key . 'Iban'])) {
                 $parties .= '<' . $tag . 'Acct><Id><IBAN>' . $d[$key . 'Iban'] . '</IBAN></Id></' . $tag . 'Acct>';
+            } elseif (isset($d[$key . 'OtherId'])) {
+                $parties .= '<' . $tag . 'Acct><Id><Othr><Id>' . htmlspecialchars($d[$key . 'OtherId'], ENT_XML1) . '</Id></Othr></Id></' . $tag . 'Acct>';
             }
         }
         if ($parties !== '') {

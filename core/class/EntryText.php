@@ -7,8 +7,10 @@ namespace BankImport;
  * IBAN and BIC (docs/specs/tryb-uzgadniaj.md §31, W-7).
  *
  * One implementation for both paths: the import plan (EntryPlan::planXmlEntry(), whose label, owner,
- * IBAN and BIC feed the written line and the import key) and the reconcile parser, which keeps only
- * the name and the text, in memory, to describe bank positions on the result screen.
+ * IBAN and BIC feed the written line and the import key) and the reconcile parser, which keeps the
+ * name and the text (to describe bank positions on the result screen, W-7) and the counterparty
+ * account, IBAN or `Othr/Id` (for the read contract of other modules, W1, §35), in memory only; the
+ * BIC never enters the reconcile model.
  *
  * Every field is best-effort: a missing block yields '' (real files omit what does not apply).
  */
@@ -51,12 +53,13 @@ final class EntryText
     /**
      * One `TxDtls`: remittance text (`RmtInf/Ustrd`, else `AddtlTxInf`), counterparty name (`Nm` of
      * the debtor for a credit, of the creditor otherwise, else the initiating party), IBAN and BIC
-     * (`BICFI`, else `BIC`) of the counterparty's account and agent.
+     * (`BICFI`, else `BIC`) of the counterparty's account and agent, and the account's `Othr/Id`
+     * (read only by the reconcile parser, docs/specs/tryb-uzgadniaj.md §35; the import ignores it).
      *
      * @param \SimpleXMLElement $tx          children reachable by property access (namespace stripped,
      *                                       or the element taken in its namespace context)
      * @param string            $creditDebit `CdtDbtInd` that decides the direction
-     * @return array{text: string, name: string, iban: string, bic: string}
+     * @return array{text: string, name: string, iban: string, bic: string, otherId: string}
      */
     public static function ofDetail(\SimpleXMLElement $tx, string $creditDebit): array
     {
@@ -84,6 +87,7 @@ final class EntryText
             'name' => $name,
             'iban' => self::xmlText($tx, ['RltdPties', $acctTag, 'Id', 'IBAN']),
             'bic'  => $bic,
+            'otherId' => self::xmlText($tx, ['RltdPties', $acctTag, 'Id', 'Othr', 'Id']),
         ];
     }
 
@@ -161,6 +165,18 @@ final class EntryText
             return null;
         }
         return self::validChecksum($characters) ? $position - $offset : null;
+    }
+
+    /**
+     * Whether $candidate (canonical: upper case, no separators) is an IBAN by the same rule as
+     * maskIbans(): a registry country, exactly its length, valid check digits. Also the counterparty
+     * account of the reconcile read contract (Reconcile\CounterpartyAccount, §35) uses it.
+     */
+    public static function isIban(string $candidate): bool
+    {
+        $length = self::IBAN_LENGTHS[substr($candidate, 0, 2)] ?? null;
+        return $length !== null && strlen($candidate) === $length && preg_match('/\A[A-Z]{2}[0-9]{2}[A-Z0-9]+\z/', $candidate) === 1
+            && self::validChecksum($candidate);
     }
 
     private static function validChecksum(string $iban): bool

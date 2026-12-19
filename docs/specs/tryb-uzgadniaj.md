@@ -8,6 +8,7 @@ execution_tier: deep
 - **D3 część 1 (czysta logika, §12): zaimplementowana 2026-12-16 w trybie max, zielona, po obu bramkach, zatwierdzona w `9ff6a73`.** Stan, decyzje [do potwierdzenia] podjęte przy implementacji, dowody Red i zgłoszenia obu bramek: §18. Reguła P13 (identyfikatory powtarzalne) zaimplementowana 2026-12-17: §7.4, §20. UZG-19 (§12.5) zrobione w osobnym przyroście 2026-12-17 (§19).
 - **D3 część 2, przyrost 2B (klej tylko do odczytu: `ReconcileService`, `DolibarrLedger`, reguły ze stałych modułu): zrobiony 2026-12-19, obie bramki, §28.** Nie ma jeszcze punktu wejścia HTTP ani zapisu.
 - **D3 część 2, przyrost 2A (magazyn trybu rachunku, blokada importu w trzech punktach §4.2, wybór trybu w ustawieniach): zrobiony 2026-12-19, obie bramki, §27.** Tabele `llx_bankimport_account_mode` i `llx_bankimport_mode_log` istnieją; reszta §11 nadal propozycją do przyrostów 2C–2D.
+- **H2-W1 (rachunek kontrahenta i `BkTxCd` tylko w pamięci, fasada odczytu `BankImport\Api\ReconcileReadApi` dla innych modułów): zrobiony 2026-12-19, obie bramki, §35.**
 - **D3 część 2 w zakresie „teraz” zamknięta 2026-12-19 przyrostem 2G (odbiór R2-B1…R2-B4 i UZG-63 na harnessie, §33).** Elementy po E13 i po N1: §33.4.
 - Pakiety: D2 (ta specyfikacja), D3 (implementacja: część 1 czysta logika, część 2 baza i ekrany), D4 (odbiór na kopii), D0a (prywatność, §14).
 - Podstawa: ustalenia architektury v1 (recenzja R2): dla każdego rachunku jest jeden wykonawca zapisu; BankImport w trybie „uzgadniaj” przechowuje dowód, pary, braki po obu stronach, konflikty i historię decyzji, a nie tworzy płatności, linii bankowych ani dekretów. Dotychczasowy import zostaje jako osobny tryb, wybierany dla rachunku i blokowany po stronie serwera.
@@ -397,7 +398,7 @@ Reguły odczytu:
 - Znak szczegółu z `TxDtls/CdtDbtInd`, a gdy go brak, z wpisu. Kwota szczegółu z `TxDtls/Amt`; inne warianty kwot (`AmtDtls`) nie są w v1 czytane i dają `amountMinor = null`.
 - Data księgowania z `BookgDt/Dt`, a gdy jest tylko `DtTm`, jego część z datą dokładnie tak, jak w pliku, bez przeliczania stref. [do potwierdzenia: odrzucona alternatywa — przeliczenie na strefę serwera, niedeterministyczne między instalacjami; dzisiejszy import robi to w kleju przez `dol_mktime`, `BankImport.class.php:942`.]
 - Salda: `Bal` typu `OPBD` i `CLBD` ze znakiem z własnego `CdtDbtInd`, jak `StatementSummary::extractBalances()` (`StatementSummary.php:124`); camt.054 ma oba `null`.
-- **Model kanoniczny w v1 nie zawiera nazwy ani IBAN kontrahenta ani tekstu tytułu płatności.** [do potwierdzenia] Powód: parowanie ich nie używa, a ich odczyt zależny od kierunku jest dziś wpleciony w `EntryPlan::planXmlEntry()` (`EntryPlan.php:74-116`); skopiowanie go złamałoby zasadę bez duplikacji, a wydzielenie zmienia ścieżkę importu. Odrzucona alternatywa: pełny model z kontrahentem już teraz. Teksty do wyświetlenia ustala D3 część 2.
+- **Model kanoniczny w v1 nie zawiera nazwy ani IBAN kontrahenta ani tekstu tytułu płatności.** (Nieaktualne: nazwa i tytuł od W-7, §31; rachunek kontrahenta i `BkTxCd` od H2-W1, §35 — wszystko tylko w pamięci, poza `toArray()`.) [do potwierdzenia] Powód: parowanie ich nie używa, a ich odczyt zależny od kierunku jest dziś wpleciony w `EntryPlan::planXmlEntry()` (`EntryPlan.php:74-116`); skopiowanie go złamałoby zasadę bez duplikacji, a wydzielenie zmienia ścieżkę importu. Odrzucona alternatywa: pełny model z kontrahentem już teraz. Teksty do wyświetlenia ustala D3 część 2.
 
 ### 12.3 Kontrole wyciągu
 
@@ -460,7 +461,7 @@ Dodatkowe klasy:
 | `FeeSplitter` | wydzielenie opłaty do osobnej linii przy imporcie | nieużywany: tryb `reconcile` niczego nie rozbija; opłata potrącona przez bank ujawnia się jako różnica kwoty (§9.1) |
 | `RemittanceRef` | referencja strukturalna i znacznik Swico z pierwszego szczegółu | używany dla każdego szczegółu po zmianie z §12.5 |
 | `ImportKey` | klucz deduplikacji importu | nieużywany i niezmieniany (§12.4) |
-| `IbanPseudonymizer` | HMAC rachunku kontrahenta | w części 1 nieużywany (model nie niesie IBAN kontrahenta); w części 2 do ewentualnego porównania rachunku |
+| `IbanPseudonymizer` | HMAC rachunku kontrahenta | w części 1 nieużywany (model nie niesie IBAN kontrahenta); w części 2 do ewentualnego porównania rachunku; od H2-W1 (§35) `canonicalize()` daje postać kanoniczną rachunku kontrahenta w pamięci |
 | `BankImport::loadXml()` | bezpieczne wczytanie XML w kleju | `CamtParser` powtarza kilka wierszy wczytania (`LIBXML_NONET`, usunięcie przestrzeni nazw). Przełączenie `loadXml()` na wspólny kod to zmiana ścieżki importu: razem z P7 |
 | `BankImport::MAX_FILE_SIZE` | limit wysyłki pliku (10 MiB) | `CamtParser::MAX_CONTENT_BYTES` jest **kopią tej wartości** (`10 * 1024 * 1024`): świadomy, zapisany dług (G2-3). `BankImport` jest sprzężony z Dolibarrem i nie da się go wczytać w czystej klasie; jedno źródło prawdy dla obu limitów powstanie razem z P7 |
 
@@ -1983,7 +1984,7 @@ Bramka 2 (jeden recenzent Opus, tylko odczyt, `git diff 78ab994` z drzewem roboc
 - **Uprawnienie** `bankimport` / `reconcile`, numer `numero + 1` (104002, W-6), domyślnie nienadane (`rights[][3] = 0`); opis z pliku językowego (`Permission104002`). Odczyt wyniku, wczytanie pliku, decyzje, cofnięcie i przebudowa wymagają tego uprawnienia; tryb rachunku nadal tylko administrator (§4.3). Natywne „Uzgodnij” zostaje przy `banque`/`consolidate` (2F).
 - **Menu** lewe w module Bank: „Uzgadnianie wyciągów” → `/custom/bankimport/reconcile.php`, widoczne tylko z uprawnieniem `reconcile`. Uprawnienie i menu powstają przy aktywacji, więc po aktualizacji moduł trzeba raz wyłączyć i włączyć (jak w 2A).
 - **`reconcile.php`** (klej HTTP, bez logiki domeny): `CSRFCHECK_WITH_TOKEN`, więc każde żądanie POST i każde żądanie z parametrem `action` wymaga ważnego tokenu niezależnie od konfiguracji instancji; kontrola uprawnienia przed jakąkolwiek akcją (`accessforbidden()`). Widok (GET bez `action`): wybór rachunku spośród rachunków bieżącego podmiotu w trybie `reconcile`, lista dowodów wczytanych dla rachunku (zakres przeliczenia z pól wyboru; domyślnie wszystkie, D2E-c), wynik `DecisionRegister::result()` i obowiązujące decyzje. Akcje (POST z tokenem, potem przekierowanie na widok): `upload` (`EvidenceRegistry::ingest()`, kanał `upload`, limit `BankImport::MAX_FILE_SIZE`), `decide` (`DecisionRegister::record()`: typ, pozycje banku, linie, notatka), `acceptall` (każda para proponowana przez `record(accept)`), `revoke`, `rebuild` (`EvidenceRegistry::rebuild()`, tylko przy `register_rebuild_needed`). Rachunek zawsze przez `DolibarrLedger::open()` (podmiot, tryb), więc rachunek innego podmiotu albo nie w trybie `reconcile` daje odmowę z komunikatem i żadnych danych.
-- **Opis pozycji banku (W-7):** odczyt tekstu z `EntryPlan::planXmlEntry()` wydzielony do czystego `EntryText` (`ofDetail()` dla jednego `TxDtls` z kierunkiem, `combine()` jak dotąd: pierwsza niepusta nazwa, IBAN i BIC, teksty sklejone `|`, w braku `AddtlNtryInf`). `EntryPlan` woła go bez zmiany wyniku (test niezmienności planu na wszystkich fiksturach XML z wzorcem wygenerowanym z `9f80c3f`). Parser trybu czyta przez `ofDetail()` nazwę kontrahenta i tekst każdego szczegółu oraz `AddtlNtryInf` wpisu **tylko w pamięci**: poza `toArray()`, więc tożsamości, odciski i skróty treści szczegółu się nie zmieniają; IBAN i BIC kontrahenta nie wchodzą do modelu. `BankPositions::description()` składa opis pozycji (wpis: `combine()` szczegółów; szczegół: własny).
+- **Opis pozycji banku (W-7):** odczyt tekstu z `EntryPlan::planXmlEntry()` wydzielony do czystego `EntryText` (`ofDetail()` dla jednego `TxDtls` z kierunkiem, `combine()` jak dotąd: pierwsza niepusta nazwa, IBAN i BIC, teksty sklejone `|`, w braku `AddtlNtryInf`). `EntryPlan` woła go bez zmiany wyniku (test niezmienności planu na wszystkich fiksturach XML z wzorcem wygenerowanym z `9f80c3f`). Parser trybu czyta przez `ofDetail()` nazwę kontrahenta i tekst każdego szczegółu oraz `AddtlNtryInf` wpisu **tylko w pamięci**: poza `toArray()`, więc tożsamości, odciski i skróty treści szczegółu się nie zmieniają; IBAN i BIC kontrahenta nie wchodzą do modelu (od H2-W1, §35, rachunek kontrahenta wchodzi tylko w pamięci, dla fasady odczytu; BIC nadal nie). `BankPositions::description()` składa opis pozycji (wpis: `combine()` szczegółów; szczegół: własny).
 - **Bez numeru rachunku na ekranie i w logach (UZG-63):** identyfikatory wyciągów w wyniku `ReconcileService` maskowane regułą `StatementRegister::mask()` numerami rachunku każdego wyciągu z plików i rachunku Dolibarra (dotąd wynik niósł `statementId` z pliku bez maskowania — znalezisko, §31.5); teksty opisu na ekranie dodatkowo maskują każdy poprawny IBAN (suma kontrolna ISO 13616) i numer rachunku Dolibarra. Rachunek na ekranie: numer referencyjny i nazwa Dolibarra, nigdy IBAN.
 - **Kwoty:** `Money::toDecimal()` (jednostki minimalne → zapis dziesiętny z wykładnikiem waluty), wyświetlane przez `price()` z walutą.
 - **Teksty:** wszystkie z plików językowych; kody odmów, błędów, kontroli, konfliktów, oznaczeń, powodów wykluczenia, typów decyzji i stanów mają klucze w `en_US` i `de_DE` (test kontraktowy wylicza stałe klas).
@@ -2012,7 +2013,7 @@ Bramka 2 (jeden recenzent Opus, tylko odczyt, `git diff 78ab994` z drzewem roboc
 - **D2E-c** Zakres przeliczenia na ekranie: domyślnie wszystkie dowody rachunku, zawężany polami wyboru. Odrzucona alternatywa: tylko ostatni plik (pozycje w drodze i nakładające się eksporty wymagają sąsiednich wyciągów).
 - **D2E-d** Akcje przez POST z przekierowaniem na widok (odświeżenie nie powtarza decyzji). Odrzucona alternatywa: wynik akcji w tej samej odpowiedzi.
 - **D2E-e** „Przyjmij wszystkie jednoznaczne” zapisuje każdą parę osobnym `record(accept)` (każda z własnym przeliczeniem i kontrolą R9); liczby przyjętych i odrzuconych w komunikacie. Odrzucona alternatywa: jedna zbiorcza decyzja (nowy typ, zmiana schematu).
-- **D2E-f** Opis pozycji tylko w pamięci, z pliku z archiwum przy każdym widoku; IBAN i BIC kontrahenta nie wchodzą do modelu. Każdy poprawny IBAN w tekście jest maskowany na ekranie. Odrzucona alternatywa: tekst bez maskowania (IBAN w tytule płatności bywa wpisany przez płatnika).
+- **D2E-f** Opis pozycji tylko w pamięci, z pliku z archiwum przy każdym widoku; IBAN i BIC kontrahenta nie wchodzą do modelu (od H2-W1, §35, rachunek kontrahenta wchodzi tylko w pamięci, dla fasady odczytu; BIC nadal nie). Każdy poprawny IBAN w tekście jest maskowany na ekranie. Odrzucona alternatywa: tekst bez maskowania (IBAN w tytule płatności bywa wpisany przez płatnika).
 - **D2E-g** Rachunek poza zasięgiem (inny podmiot, inny tryb) daje komunikat odmowy na stronie, a nie `accessforbidden()`; brak uprawnienia daje `accessforbidden()`. Powód: komunikat mówi, co zrobić (tryb wybiera administrator).
 - **D2E-h** Reguły parowania nadal tylko jako stałe (D2B-f); ekran pokazuje reguły użyte w przeliczeniu. Pola na stronie ustawień poza 2E.
 - **D2E-i** (G2E-2) „Przyjmij wszystkie” przyjmuje najwyżej `ReconcileScreen::ACCEPT_ALL_LIMIT` (50) par na żądanie i prosi o powtórzenie dla reszty: każda para to osobne przeliczenie, więc żądanie ma ograniczony czas. Odrzucona alternatywa: wiele par w jednym przeliczeniu rejestru (zmiana `DecisionRegister`, do rozważenia, gdy limit będzie uciążliwy).
@@ -2362,7 +2363,7 @@ Bramka 1 (w sesji): parsowanie i klucz importu bez zmian (DEP-1, złoty plan), �
 
 ## 35. Przyrost H2-W1: rachunek kontrahenta i kod operacji w pamięci, fasada odczytu (2026-12-19, tryb max, `deep`)
 
-**Status: w toku.** Polecenie sesji głównej; podstawa: decyzja właściciela 2026-12-19 (zatwierdzenie specyfikacji EntryReview H2, decyzja **W1** z doprecyzowaniem **W2**, zapisana w `AGENTS.md` „Decyzje właściciela”, `e43302b`): „osobny przyrost BankImport: parser czyta `RltdPties/{Dbtr|Cdtr}Acct/Id` (IBAN i `Othr/Id`) oraz `BkTxCd` (W2: `Domn/Cd`, `Fmly/Cd`, `SubFmlyCd` oraz `Prtry`) do modelu **tylko w pamięci** — poza `toArray()`, tożsamościami, odciskami, skrótami treści, tabelami i logami (jak W-7) — a moduł udostępnia fasadę tylko do odczytu z numerem wersji kontraktu (np. `BankImport\Api\ReconcileReadApi`) z kontrolą prawa `reconcile`; K1 §4a dostaje te pola w kolumnie B → P”. Specyfikacja EntryReview H2 (§4.1) nie była dostępna w tej sesji (dołączenie repozytorium odrzucone); projekt wynika z treści decyzji. Bez schematu, bez podbicia wersji (0.0.18), bez nowych zależności. Gałąź `claude/h2-w1`.
+**Status: zrobiony 2026-12-19, obie bramki.** Polecenie sesji głównej; podstawa: decyzja właściciela 2026-12-19 (zatwierdzenie specyfikacji EntryReview H2, decyzja **W1** z doprecyzowaniem **W2**, zapisana w `AGENTS.md` „Decyzje właściciela”, `e43302b`): „osobny przyrost BankImport: parser czyta `RltdPties/{Dbtr|Cdtr}Acct/Id` (IBAN i `Othr/Id`) oraz `BkTxCd` (W2: `Domn/Cd`, `Fmly/Cd`, `SubFmlyCd` oraz `Prtry`) do modelu **tylko w pamięci** — poza `toArray()`, tożsamościami, odciskami, skrótami treści, tabelami i logami (jak W-7) — a moduł udostępnia fasadę tylko do odczytu z numerem wersji kontraktu (np. `BankImport\Api\ReconcileReadApi`) z kontrolą prawa `reconcile`; K1 §4a dostaje te pola w kolumnie B → P”. Specyfikacja EntryReview H2 (§4.1) nie była dostępna w tej sesji (dołączenie repozytorium odrzucone); projekt wynika z treści decyzji. Bez schematu, bez podbicia wersji (0.0.18), bez nowych zależności. Gałąź `claude/h2-w1`.
 
 Przypadek użycia: moduł przeglądu zapisów (EntryReview, „podpowiedzi bankowe”), a ogólnie każdy inny moduł z tej samej instancji, czyta dla rachunku w trybie `reconcile` pozycje banku z wyciągów z archiwum (kwota, data, kontrahent, rachunek kontrahenta, tytuł, kod operacji) razem z liniami Dolibarra, z którymi tworzą parę, żeby podpowiedzieć człowiekowi kontrahenta albo konto. BankImport nic przy tym nie zapisuje i niczego nie utrwala.
 
@@ -2406,3 +2407,66 @@ Poza zakresem: wyświetlanie nowych pól na ekranie, utrwalanie ich, REST API Do
 - **DH2-e** Domyślny zakres fasady to wszystkie dowody rachunku (jak D2E-c); konsument może go zawęzić listą identyfikatorów dowodów. Odrzucona alternatywa: osobna metoda „dla linii” (konsument filtruje po `ledgerLineIds`).
 - **DH2-f** Fasada zwraca pozycje także bez pary (`ledgerLineIds` puste), np. braki w Dolibarrze, bo podpowiedź przy tworzeniu brakującej linii ma tę samą wartość. Odrzucona alternatywa: tylko pozycje w parach.
 - **DH2-g** `Prtry/Issr` czytany razem z `Prtry/Cd` (kod własny bez wystawcy bywa niejednoznaczny); W2 wymienia `Prtry` jako całość.
+- **DH2-h** (G2H2-10) Pozycja wyjaśniona decyzją (`explained`) bez linii wygląda w kontrakcie v1 jak pozycja bez pary (`ledgerLineIds` puste, `pairState` null). Dodanie stanu decyzji później jest zmianą zgodną (nowe pole). Odrzucona alternatywa: pole decyzji już w v1 (nikt go jeszcze nie potrzebuje).
+- **DH2-i** (G2H2-4) IBAN kontrahenta przyjmowany tylko po regule `EntryText::isIban()` (kraj z rejestru, długość kraju, suma kontrolna — ta sama co przy maskowaniu), nie samym wzorcem ISO. Odrzucona alternatywa: wzorzec `IBAN2007Identifier` (przepuszcza numery z błędną sumą, których maskowanie by nie rozpoznało).
+- W1 zastępuje D2E-f w części „IBAN kontrahenta nie wchodzi do modelu”: rachunek kontrahenta wchodzi tylko w pamięci; BIC nadal nie.
+
+### 35.4 Implementacja
+
+- `core/class/Reconcile/CounterpartyAccount.php`, `BankTransactionCode.php` (obiekty wartości z walidacją typów ISO, zrzut obiektu bez wartości), pola w `CanonicalDetail` i `CanonicalEntry` poza `toArray()` i `__debugInfo()`.
+- `EntryText::ofDetail()` zwraca też `otherId` (`RltdPties/{Dbtr|Cdtr}Acct/Id/Othr/Id`); `EntryText::combine()` i plan importu czytają tylko dotychczasowe pola.
+- `CamtParser`: rachunek kontrahenta z wyniku `EntryText::ofDetail()` przez `CounterpartyAccount::fromFile()`, `BkTxCd` wpisu i szczegółu przez `bankTransactionCode()`.
+- `BankPositions::facts()` (opis, rachunek, kod; `description()` korzysta z tych samych danych) i `all()`.
+- `core/class/Reconcile/ReadContract.php` (czysty kontrakt, `VERSION = 1`) i `core/class/Api/ReconcileReadApi.php` (prawo, zakres, `DecisionRegister::result()`; bez SQL i zapisu).
+- Testy: `tests/Unit/Reconcile/CounterpartyHintsTest.php` (9), `EntryTextTest::test_h2w1_1_other_id_of_the_counterparty_account`, `WritePathChokePointTest::test_h2w1_10_read_api_has_no_sql_and_no_writes`, `tests/Integration/ReconcileReadApiTest.php` (3); `CamtFixtureBuilder` umie `bkTxCd` wpisu i szczegółu oraz `debtorOtherId`/`creditorOtherId`.
+- Po bramce 2: wspólna reguła zakresu `EvidenceRegistry::scope()` (ekran i fasada; `null` i `[]` = wszystkie pliki rachunku), wspólne granice typów ISO `Reconcile\IsoText` (też `StatementRegister::FIELD_LIMITS`), `EntryText::isIban()` (publiczna reguła maskowania).
+- Dokumentacja: `INSTALL.md` („Lesezugriff für andere Module”), `PERMISSIONS.md`, `ChangeLog.md` („Niewydane”).
+
+### 35.5 Dowody Red i mutacje
+
+- Red (przed kodem produkcyjnym): `vendor/bin/phpunit --filter CounterpartyHintsTest` — Tests: 9, Errors: 9 (`unknown_property: counterpartyAccount` ×5, `unknown_property: bankTransactionCode` ×1, `Call to undefined method …BankPositions::facts()` ×1, `Class "BankImport\Reconcile\ReadContract" not found` ×2). Po modelu i parserze: 6 zielonych, 3 błędy (`facts()`, `ReadContract`). Pełny zestaw po zmianie `EntryText::ofDetail()`: 2 porażki `EntryTextTest` (przypięty kształt wyniku bez `otherId`) — zaktualizowane o nowe pole i nowy przypadek `Othr/Id`.
+- Red integracyjny: `tests/harness/run-integration.sh --filter ReconcileReadApiTest` bez pliku fasady — `Failed opening required …/core/class/Api/ReconcileReadApi.php`; z fasadą 3 zielone.
+- Mutacje (każda wyłapana, cofnięta z kopii): M1 fasada bez kontroli prawa (`test_h2w1_8_refusals`); M3 fasada loguje wynik `dol_syslog()` (`test_h2w1_9`, log procesu); M5 zapytanie SQL w fasadzie (`test_h2w1_10`); M2 rachunek kontrahenta w `CanonicalDetail::toArray()` i M2b kod w `CanonicalEntry::toArray()` (H2W1-3, H2W1-4); M6 szczegół bez kodu wpisu (H2W1-5); M7 `common()` bierze ostatni rachunek zamiast żadnego (H2W1-5); M8 `__debugInfo()` z numerem (H2W1-3); M9 odwrócony kierunek w `EntryText::ofDetail()` (H2W1-1, 8 porażek); M10 bez limitu długości `Othr/Id` (H2W1-1); po bramce 2: M11 `BankTransactionCode::__debugInfo()` z wartościami (H2W1-3), M12 prawo sprawdzane po odczycie zakresu (`test_h2w1_8_refusals`: odmowa rachunku zamiast `no_right`).
+
+### 35.6 Kryteria i dowody
+
+| Id | Dowód |
+| --- | --- |
+| H2W1-1 | `CounterpartyHintsTest::test_h2w1_1_*` (3), `EntryTextTest::test_h2w1_1_other_id_of_the_counterparty_account`; M9, M10 |
+| H2W1-2 | `CounterpartyHintsTest::test_h2w1_2_bank_transaction_codes_of_entries_and_details` (wersje .04 i .08) |
+| H2W1-3 | `CounterpartyHintsTest::test_h2w1_3_new_fields_stay_out_of_every_dump`; M2, M2b, M8 |
+| H2W1-4 | `CounterpartyHintsTest::test_h2w1_4_identities_hashes_and_outcome_do_not_depend_on_the_new_fields` (`EntryIdentity`, `StatementFingerprint`, `CanonicalHash`, `detailHash`, `ReconcileOutcome::toArray()`) |
+| H2W1-5 | `CounterpartyHintsTest::test_h2w1_5_*` (2, w tym dopięcie camt.054); M6, M7 |
+| H2W1-6 | `CounterpartyHintsTest::test_h2w1_6_read_contract` |
+| H2W1-7 | `EntryTextImportInvarianceTest` (wzorzec 128 planów z `9f80c3f`) zielony bez zmian |
+| H2W1-8 | `ReconcileReadApiTest::test_h2w1_8_*` (2): prawo zamiast flagi administratora, `not_reconcile_mode`, `account_unavailable` (inny podmiot), `unknown_evidence`, rachunek bez plików, para proponowana i potwierdzona, `InstanceSnapshot` i `FinancialSnapshot` bez zmian; M1 |
+| H2W1-9 | `ReconcileReadApiTest::test_h2w1_9_counterparty_account_and_code_stay_out_of_tables_and_logs` (tabele modułu, notatki linii, log procesu, log żądań WWW, strona); M3 |
+| H2W1-10 | `WritePathChokePointTest::test_h2w1_10_read_api_has_no_sql_and_no_writes`; M5 |
+
+### 35.7 Bramka 1 (sesja, od repozytorium na zewnątrz)
+
+Ścieżka importu: jedyna zmiana to dodatkowy klucz wyniku `EntryText::ofDetail()`, którego `combine()` nie czyta (wzorzec planu bez zmian: brak podwójnych linii i zmian klucza importu z konstrukcji). Parser: bez nowego ładowania XML, `LIBXML_NONET` i odmowa `DOCTYPE` bez zmian; nowe wartości z pliku walidowane typami ISO i nigdy nie są błędem pliku. Model: jedyne miejsca budowy `CanonicalDetail` i `CanonicalEntry` w kodzie produkcyjnym to parser (kopie w `withDetails()`/`withEntries()` zachowują pola); toArray, zrzuty, tożsamości, odciski i skróty bez nowych pól (testy i mutacje). Fasada: prawo przed jakimkolwiek odczytem (zamknięte domyślnie, także przy niewczytanych prawach), rachunek i podmiot przez `DolibarrLedger::open()` w `EvidenceRegistry::loaded()` i `DecisionRegister::result()`, bez SQL, bez zapisu, bez logowania; teksty z pliku do escapowania przez konsumenta (opis klasy). Rachunek kontrahenta i kod własny nie trafiają do tabel ani logów (H2W1-9). Ekran bez zmian (2E-8 zielone). Bez wysokich i średnich.
+
+### 35.8 Kontrole
+
+`vendor/bin/phpunit` (PHP 8.3) 760 zielonych, 9 pomijanych (749 + 11); `tests/harness/run-integration.sh` (Dolibarr 24.0.4, MariaDB 11.4, PHP 8.5, jako `www-data`) 127 zielonych (124 + 3), 0 deprecacji — oba po poprawkach bramki 2; `php -l` na `php:8.0-cli` każdego pliku PHP poza `vendor/`, `ebics/` i `docs/` czysto. Deskryptor, SQL, uprawnienia i wyzwalacze bez zmian, więc scenariusz aktualizacji `upgrade.sh` nie dotyczy tej zmiany. Nieuruchomione: zestaw `ebics/` (bez zmian; CI), PostgreSQL (brak w harnessie), formater i analiza statyczna (brak w `composer.json`).
+
+### 35.9 Bramka 2
+
+Jeden recenzent Opus, tylko odczyt, na niezatwierdzonym diffie: 0 wysokich, 2 średnie, 7 niskich, 4 informacyjne.
+
+| Id | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2H2-1 | średnie | reguła zakresu D2E-c powielona w fasadzie i na ekranie, z różnym znaczeniem `[]` | `EvidenceRegistry::scope()` użyte w obu; `[]` = wszystkie pliki (test) |
+| G2H2-2 | średnie | nieaktualne opisy: klasa `EntryText`, §12.2, §12.7, §31.1, D2E-f | poprawione; zastąpienie D2E-f zapisane w §35.3 |
+| G2H2-3 | niskie | powielone przycięcie z granicą i liczby ISO obok `StatementRegister::FIELD_LIMITS` | `Reconcile\IsoText` (stałe i `bounded()`), użyte też w `FIELD_LIMITS` |
+| G2H2-4 | niskie | druga, słabsza reguła ważności IBAN | `EntryText::isIban()` (DH2-i); test z błędną sumą kontrolną |
+| G2H2-5 | niskie | zrzut kodu operacji i `CamtParseResult` nie sprawdzane w H2W1-3 | dodane do `var_dump`/`print_r`; mutacja M11 wyłapana |
+| G2H2-6 | niskie | pusta asercja (`null` wobec `null`) | usunięta |
+| G2H2-7 | niskie | koperta kontraktu budowana trzy razy, brak `@return` | prywatne `envelope()` z typem |
+| G2H2-8 | niskie | literały kodów odmów w testach | stałe `AccountModePolicy`, `AccountModeStore` |
+| G2H2-9 | niskie | `var_export()`/`serialize()` pomijają `__debugInfo()` | opisane w klasie (to samo co numer rachunku wyciągu; czysta logika nie zna `var_export()`, test czystości); bez zmiany kodu |
+| G2H2-10 | info | kody odmów nieopisane dla konsumenta; „wyjaśnione” nieodróżnialne | lista odmów w opisie `ReadContract`; DH2-h |
+| G2H2-11 | info | koszt każdego wywołania | zdanie w opisie fasady („raz na żądanie”) |
+| G2H2-12 | info | kolejność „prawo przed odczytem” niesprawdzona testem | asercje `no_right` dla obcego rachunku i rachunku `unset`; mutacja M12 wyłapana |
+| G2H2-13 | info | podwójne wywołanie `ofDetail()` w teście | zmienna lokalna |

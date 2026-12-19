@@ -7,6 +7,8 @@ use BankImport\EntryText;
 require_once __DIR__ . '/../EntryText.php';
 require_once __DIR__ . '/CanonicalHash.php';
 require_once __DIR__ . '/CanonicalStatement.php';
+require_once __DIR__ . '/CounterpartyAccount.php';
+require_once __DIR__ . '/BankTransactionCode.php';
 require_once __DIR__ . '/EntryIdentity.php';
 require_once __DIR__ . '/PriorAssignment.php';
 require_once __DIR__ . '/ReconcileEngine.php';
@@ -34,8 +36,11 @@ final class BankPositions
     private array $byIdentity = [];
     /** @var array<string, string> klucz współrzędnych → tożsamość */
     private array $byCoordinates = [];
-    /** @var array<string, array{name: string, text: string}> tożsamość → opis (tylko w pamięci, W-7) */
-    private array $descriptions = [];
+    /**
+     * @var array<string, array{name: string, text: string, counterpartyAccount: ?CounterpartyAccount, bankTransactionCode: ?BankTransactionCode}>
+     *      tożsamość → fakty z pliku tylko w pamięci (opis W-7, rachunek kontrahenta i kod operacji W1)
+     */
+    private array $facts = [];
 
     private function __construct()
     {
@@ -95,7 +100,31 @@ final class BankPositions
      */
     public function description(string $identity): ?array
     {
-        return $this->descriptions[$identity] ?? null;
+        $facts = $this->facts($identity);
+        return $facts === null ? null : ['name' => $facts['name'], 'text' => $facts['text']];
+    }
+
+    /**
+     * Fakty pozycji z pliku tylko w pamięci, dla kontraktu odczytu innych modułów (W1, §35): opis jak
+     * description(), rachunek kontrahenta i kod operacji. Wpis: rachunek wspólny jego szczegółów
+     * (CounterpartyAccount::common(), DH2-b) i kod wpisu; szczegół: własny rachunek, własny kod albo
+     * kod wpisu (DH2-c). Null dla tożsamości spoza przeliczenia.
+     *
+     * @return array{name: string, text: string, counterpartyAccount: ?CounterpartyAccount, bankTransactionCode: ?BankTransactionCode}|null
+     */
+    public function facts(string $identity): ?array
+    {
+        return $this->facts[$identity] ?? null;
+    }
+
+    /**
+     * Pozycje w kolejności przeliczenia (plik, wyciąg, wpis, szczegół), każda raz.
+     *
+     * @return list<array<string, mixed>> jak find()
+     */
+    public function all(): array
+    {
+        return array_values($this->byIdentity);
     }
 
     /** Pozycja pod współrzędnymi; null, gdy plik albo pozycja nie należy do przeliczenia. */
@@ -163,9 +192,22 @@ final class BankPositions
                 static fn(CanonicalDetail $d): array => ['text' => $d->remittanceText, 'name' => $d->counterpartyName],
                 $entry->details
             ), $entry->additionalInfo);
-            $this->descriptions[$identity] = ['name' => $text['owner'], 'text' => $text['label']];
+            $this->facts[$identity] = [
+                'name'                => $text['owner'],
+                'text'                => $text['label'],
+                'counterpartyAccount' => CounterpartyAccount::common(array_map(
+                    static fn(CanonicalDetail $d): ?CounterpartyAccount => $d->counterpartyAccount,
+                    $entry->details
+                )),
+                'bankTransactionCode' => $entry->bankTransactionCode,
+            ];
         } else {
-            $this->descriptions[$identity] = ['name' => $detail->counterpartyName, 'text' => $detail->remittanceText];
+            $this->facts[$identity] = [
+                'name'                => $detail->counterpartyName,
+                'text'                => $detail->remittanceText,
+                'counterpartyAccount' => $detail->counterpartyAccount,
+                'bankTransactionCode' => $detail->bankTransactionCode ?? $entry->bankTransactionCode,
+            ];
         }
         $this->byIdentity[$identity] = [
             'identity'       => $identity,

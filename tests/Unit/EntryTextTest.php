@@ -9,8 +9,8 @@ use PHPUnit\Framework\TestCase;
 require_once __DIR__ . '/../../core/class/EntryText.php';
 
 /**
- * Odczyt tekstu wpisu (W-7, docs/specs/tryb-uzgadniaj.md §31): nazwa, tytuł, IBAN i BIC
- * kontrahenta jednego `TxDtls` według kierunku, sklejenie wpisu jak w planie importu i maskowanie
+ * Odczyt tekstu wpisu (W-7, docs/specs/tryb-uzgadniaj.md §31): nazwa, tytuł, IBAN, `Othr/Id` (§35)
+ * i BIC kontrahenta jednego `TxDtls` według kierunku, sklejenie wpisu jak w planie importu i maskowanie
  * IBAN w tekście do wyświetlenia. Wszystkie numery i nazwy fikcyjne.
  */
 final class EntryTextTest extends TestCase
@@ -28,7 +28,7 @@ final class EntryTextTest extends TestCase
             . '<RmtInf><Ustrd>Rechnung 1</Ustrd></RmtInf><AddtlTxInf>Zusatz</AddtlTxInf>');
 
         $this->assertSame(
-            ['text' => 'Rechnung 1', 'name' => 'Fikcja Zahler', 'iban' => 'CH1599999000000000002', 'bic' => 'FIKCCHZZXXX'],
+            ['text' => 'Rechnung 1', 'name' => 'Fikcja Zahler', 'iban' => 'CH1599999000000000002', 'bic' => 'FIKCCHZZXXX', 'otherId' => ''],
             EntryText::ofDetail($tx, EntryText::CREDIT)
         );
     }
@@ -40,9 +40,20 @@ final class EntryTextTest extends TestCase
             . '<AddtlTxInf>Nur Zusatz</AddtlTxInf>');
 
         $this->assertSame(
-            ['text' => 'Nur Zusatz', 'name' => 'Fikcja Auftraggeber', 'iban' => '', 'bic' => 'FIKDCHZZ'],
+            ['text' => 'Nur Zusatz', 'name' => 'Fikcja Auftraggeber', 'iban' => '', 'bic' => 'FIKDCHZZ', 'otherId' => ''],
             EntryText::ofDetail($tx, 'DBIT')
         );
+    }
+
+    /** H2W1-1 (§35): `Othr/Id` rachunku kontrahenta według kierunku, jak IBAN. */
+    public function test_h2w1_1_other_id_of_the_counterparty_account(): void
+    {
+        $tx = self::tx('<RltdPties><DbtrAcct><Id><Othr><Id> FIKTIV-ZAHLER-1 </Id></Othr></Id></DbtrAcct>'
+            . '<CdtrAcct><Id><Othr><Id>FIKTIV-EMPF-2</Id></Othr></Id></CdtrAcct></RltdPties>');
+
+        $credit = EntryText::ofDetail($tx, EntryText::CREDIT);
+        $this->assertSame(['FIKTIV-ZAHLER-1', ''], [$credit['otherId'], $credit['iban']]);
+        $this->assertSame('FIKTIV-EMPF-2', EntryText::ofDetail($tx, 'DBIT')['otherId']);
     }
 
     public function test_2e7_combine_takes_the_first_non_empty_value_and_joins_texts(): void

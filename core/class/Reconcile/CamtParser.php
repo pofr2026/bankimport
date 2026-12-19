@@ -376,8 +376,9 @@ final class CamtParser
             $valueDate,
             $batchCount,
             $details,
-            // Tylko w pamięci, do opisu pozycji (W-7); poza toArray().
-            (string) $this->text($entry, 'AddtlNtryInf')
+            // Tylko w pamięci, do opisu pozycji (W-7) i fasady odczytu (W1, §35); poza toArray().
+            (string) $this->text($entry, 'AddtlNtryInf'),
+            $this->bankTransactionCode($entry)
         );
     }
 
@@ -419,8 +420,8 @@ final class CamtParser
 
         // Referencja strukturalna i znacznik Swico: jedyna implementacja to RemittanceRef (§12.5).
         $keys = RemittanceRef::parseTxDtls($simpleDetail);
-        // Nazwa i tytuł kontrahenta: jedyna implementacja to EntryText (W-7); IBAN i BIC kontrahenta
-        // nie wchodzą do modelu, nazwa i tytuł tylko w pamięci (poza toArray()).
+        // Nazwa, tytuł i rachunek kontrahenta: jedyna implementacja to EntryText (W-7, W1). Tylko
+        // w pamięci (poza toArray()); BIC kontrahenta nie wchodzi do modelu.
         $text = EntryText::ofDetail($simpleDetail, (string) $creditDebit);
 
         return new CanonicalDetail(
@@ -435,7 +436,25 @@ final class CamtParser
             $keys['structured_ref_type'],
             $keys['invoice_ref_token'],
             $text['name'],
-            $text['text']
+            $text['text'],
+            CounterpartyAccount::fromFile($text['iban'], $text['otherId']),
+            $this->bankTransactionCode($detail)
+        );
+    }
+
+    /** `BkTxCd` wpisu albo szczegółu (W2: kod rodzinny i kod własny banku); null bez bloku. */
+    private function bankTransactionCode(\DOMElement $parent): ?BankTransactionCode
+    {
+        $code = $this->child($parent, 'BkTxCd');
+        if ($code === null) {
+            return null;
+        }
+        return BankTransactionCode::fromFile(
+            $this->text($code, 'Domn', 'Cd'),
+            $this->text($code, 'Domn', 'Fmly', 'Cd'),
+            $this->text($code, 'Domn', 'Fmly', 'SubFmlyCd'),
+            $this->text($code, 'Prtry', 'Cd'),
+            $this->text($code, 'Prtry', 'Issr')
         );
     }
 
