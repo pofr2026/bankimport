@@ -2470,3 +2470,53 @@ Jeden recenzent Opus, tylko odczyt, na niezatwierdzonym diffie: 0 wysokich, 2 ś
 | G2H2-11 | info | koszt każdego wywołania | zdanie w opisie fasady („raz na żądanie”) |
 | G2H2-12 | info | kolejność „prawo przed odczytem” niesprawdzona testem | asercje `no_right` dla obcego rachunku i rachunku `unset`; mutacja M12 wyłapana |
 | G2H2-13 | info | podwójne wywołanie `ofDetail()` w teście | zmienna lokalna |
+
+## 36. Przyrost H2b: zgodne rozszerzenie kontraktu odczytu 1 (2026-12-19, tryb max, `deep`)
+
+**Status: w toku.** Polecenie sesji głównej (zgłoszenie EntryReview H2b); podstawa: decyzja właściciela H2 W1 (`AGENTS.md` „Decyzje właściciela”, 2026-12-19) i słowa właściciela z 19.12.2026 („budujemy narzędzia uniwersalne a nie pod nas”). Specyfikacja EntryReview H2 (§4.1) i raport `2026-12-19-h2b.md` nie były dostępne w tej sesji (dołączenie repozytorium odrzucone); projekt wynika z listy pól w poleceniu. Bez schematu, bez podbicia wersji (0.1.0), bez nowych zależności. Gałąź `claude/fasada-v1-rozszerzenie`.
+
+Przypadek użycia: moduł przeglądu zapisów (i każdy inny moduł tej samej instancji) dostaje z jednego przeliczenia nie tylko fakty pozycji banku (§35), ale też to, w jakim są stanie (para, brak, konflikt, wykluczona, wyjaśniona), skąd pochodzą (plik, wyciąg, wpis, szczegół), referencje z pliku potrzebne do podpowiedzi faktury (H2c), linie Dolibarra bez pozycji banku oraz decyzje ludzi, z których może się uczyć (H2d); a przed wywołaniem — listę rachunków i zakresów, o które w ogóle może zapytać.
+
+### 36.1 Projekt
+
+Zasada zgodności: **kontrakt zostaje w wersji 1.** Każde istniejące pole koperty i pozycji ma tę samą nazwę, kolejność, typ i znaczenie; nowe pola są dopisane **po** istniejących. Odmowa i rachunek bez plików mają nowe listy puste.
+
+- **Koperta `positions()`** (nowe pola po `positions`): `ledgerLines`, `conflicts`, `ambiguous`, `decisions`.
+- **Pozycja** (nowe pola po `pairState`):
+  - `entryIdentity` (`?string`): tożsamość wpisu, do którego należy szczegół; dla wpisu `null`;
+  - `source` (`{evidenceId, statementIndex, entryIndex, detailIndex}`): współrzędne źródła jak w rejestrze decyzji (W-5 B; plik = identyfikator dowodu); ten sam wpis w kilku plikach ma współrzędne pierwszego pliku przeliczenia (jak `BankPositions`);
+  - `detailHash` (`?string`): skrót treści szczegółu (`BankPositions::detailHash()`); dla wpisu `null`;
+  - `category`: dokładnie jedna z `pair`, `ambiguous`, `conflict`, `missing` (brak w Dolibarrze), `excluded`, `expanded` (wpis paczki zastąpiony w wyniku szczegółami), `in_entry` (szczegół paczki, którą wynik pokazuje jako jeden wpis); konflikty `stale_assignment` i `competing_assignment` opisują decyzję i kategorii nie zmieniają (jak w `MatchResult`);
+  - `exclusionReason` (`?string`, kod silnika przy `excluded`), `flags` (`list<string>`: flagi silnika, w tym `explained`, `strong_id_contradiction`, `strong_id_repeated_no_candidate`, `batch_details_unusable`);
+  - `pairBasis` (`?string`: `strong_id`, `attributes`, `manual`) i `pairKind` (`?string`: `paired_decided` — para potwierdzona decyzją w rejestrze; `paired_native` — para proponowana, której wszystkie linie są uzgodnione natywnie w Dolibarrze (`rappro`); `paired_proposed` — pozostałe propozycje); `null` bez pary;
+  - `decisionIds` (`list<int>`): obowiązujące decyzje, które dotyczą pozycji (każdego typu, także `reject` i `explained`), rosnąco;
+  - pola G-3 (H2c): `valueDate` (`?string`, `ValDt` wpisu), `reversal` (`bool`, `RvslInd` wpisu), `additionalInfo` (`?string`, `AddtlNtryInf` wpisu, tylko w pamięci), `structuredRef`, `structuredRefType` (`QRR`/`SCOR`), `invoiceRefToken`, `endToEndId` (`?string`). Szczegół: własne referencje, data waluty, storno i informacja dodatkowa wpisu. Wpis: referencje wspólne jego szczegółów regułą DH2-b (dokładnie jedna różna wartość wśród podanych, inaczej `null`; dla wpisu z jednym szczegółem to wartości tego szczegółu; `structuredRef` i `structuredRefType` jako para).
+- **Linia Dolibarra** (`ledgerLines`, każda linia przeliczenia raz, rosnąco po identyfikatorze): `ledgerLineId`, `category` (`pair`, `ambiguous`, `conflict`, `missing` (brak na wyciągu), `in_transit`, `reconciled_elsewhere`, `excluded`), `amountMinor`, `operationDate`, `reconciledNatively` (`rappro`), `exclusionReason`, `flags`, `bankIdentities` (pozycje pary), `decisionIds`. Bez etykiety i notatki linii (konsument czyta je z Dolibarra).
+- **Konflikty i grupy niejednoznaczne** (`conflicts`, `ambiguous`): rekordy silnika bez zmian (`type`, `bankIdentities`, `ledgerLineIds`, `attribute`, `deltaMinor`, `decisionId`; `bankIdentities`, `ledgerLineIds`).
+- **Decyzje** (`decisions`, rosnąco po identyfikatorze): każda obowiązująca decyzja rachunku podana przeliczeniu: `decisionId`, `type`, `state` (`applied`; `conflict` — opisuje ją konflikt `stale_assignment` albo `competing_assignment`; `unplaced` — żadnej jej pozycji nie ma w zakresie albo nie da się jej wskazać), `bankIdentities` (tożsamości bieżącego przepisu), `ledgerLineIds`, `decidedAt`, `userId`, `note` (z historii rejestru; `null`, gdy historii nie podano).
+- **Rachunki i zakresy:** `ReconcileReadApi::accounts()` → `{contractVersion, refusal, accounts}`; rachunek: `accountId`, `ref`, `label` (z Dolibarra), `refusal` (`?string`, odmowa odczytu zakresu tego rachunku) i `evidence`: wczytane pliki jak `EvidenceRegistry::loaded()` (`evidenceId`, `loadedAt`, `messageType`, `channel`, `statements` z maskowanym `statementId`, `dateFrom`, `dateTo`, `seq`). Tylko rachunki bieżącego podmiotu w trybie `reconcile`; prawo `reconcile` przed jakimkolwiek odczytem. Jedna reguła wyboru rachunków `reconcile` dla ekranu i fasady (`AccountModeStore::inMode()`).
+- **Czystość i prywatność bez zmian (§35):** `ReadContract` pozostaje czystą projekcją; `ReconcileOutcome` niesie dodatkowo linie przeliczenia (`ledgerLines`, poza `toArray()`), żeby kontrakt znał `rappro`; fasada czyta historię rejestru (`DecisionRegister::history()`) i nic nie zapisuje ani nie loguje. Dane kontrahenta i treści z pliku (nazwa, tytuł, rachunek, kod, `additionalInfo`) tylko w pamięci; numery rachunku maskowane tam, gdzie §35 to robi (identyfikatory wyciągów w zakresach).
+
+### 36.2 Kryteria akceptacji
+
+| Id | Kryterium | Weryfikacja |
+| --- | --- | --- |
+| H2b-1 | Zgodność: istniejące pola koperty i pozycji mają te same nazwy, kolejność i wartości co w §35 (test H2W1-6 bez zmian wartości); nowe pola po istniejących; `VERSION` = 1; odmowa i brak plików z pustymi nowymi listami | J |
+| H2b-2 | Kategoria każdej pozycji: para, niejednoznaczna, konflikt, brak, wykluczona (z powodem), wpis rozwinięty i szczegół w wpisie; konflikt decyzji (`stale_assignment`) nie zmienia kategorii; flagi z `explained` | J |
+| H2b-3 | `entryIdentity`, `source` i `detailHash` zgodne z `BankPositions` i `EntryIdentity` dla wpisu i szczegółu paczki | J |
+| H2b-4 | Pola G-3 wpisu i szczegółu: `valueDate`, `reversal`, `additionalInfo`, `structuredRef` + `structuredRefType` (QRR, SCOR), `invoiceRefToken`, `endToEndId`; wpis paczki z różnymi referencjami `null`, ze wspólną — ta wartość | J |
+| H2b-5 | Linie: każda linia przeliczenia raz z kategorią (para, brak na wyciągu, w drodze, uzgodniona gdzie indziej, wykluczona z powodem, konflikt, niejednoznaczna), `reconciledNatively`, pozycje pary; konflikty i grupy z tożsamościami | J |
+| H2b-6 | Rodzaj pary: `paired_decided` (decyzja), `paired_native` (`rappro` wszystkich linii propozycji), `paired_proposed`; `decisionIds` pozycji i linii; lista decyzji ze stanem `applied`, `conflict`, `unplaced` i danymi z historii | J |
+| H2b-7 | Fasada na harnessie: `accounts()` — prawo przed odczytem (`no_right`), tylko rachunki `reconcile` bieżącego podmiotu z wczytanymi plikami i maskowanym identyfikatorem wyciągu; `positions()` z nowymi polami (kategoria, decyzja, `paired_decided`, linia bez pozycji, rodzaj `paired_native` po natywnym uzgodnieniu); bez zapisu (`InstanceSnapshot`, `FinancialSnapshot`) | I |
+| H2b-8 | Prywatność: `additionalInfo` i pozostałe nowe pola nie trafiają do tabel modułu, notatek, logów (H2W1-9 rozszerzony o `accounts()` i `AddtlNtryInf`); `ReconcileOutcome::toArray()` i zrzut bez linii | I, J |
+| H2b-9 | Ekran i fasada wybierają rachunki `reconcile` jedną regułą; fasada bez SQL i zapisu (`WritePathChokePointTest`) | J, K |
+
+### 36.3 Decyzje sesji [do potwierdzenia]
+
+- **DH2b-a** `paired_native` = para proponowana przez silnik, której wszystkie linie są już uzgodnione natywnie w Dolibarrze (`rappro`), czyli potwierdzona przez człowieka w rdzeniu, nie w rejestrze. Para z decyzją jest zawsze `paired_decided`, także po natywnym uzgodnieniu. Odrzucona alternatywa: `paired_native` = każda propozycja silnika (dla uczenia H2d byłaby to nauka na własnych zgadywaniach silnika); dla niej zostaje osobny rodzaj `paired_proposed`.
+- **DH2b-b** Referencje wpisu paczki regułą wspólnej wartości DH2-b (jedna różna wartość albo `null`), a nie „pierwsza niepusta” ani zawsze `null`: wspólna referencja wszystkich szczegółów jest prawdziwa dla całego wpisu, a wpis z jednym szczegółem dostaje jego referencje (jak silne identyfikatory silnika, §9.2).
+- **DH2b-c** Szczegół dziedziczy `valueDate`, `reversal` i `additionalInfo` wpisu (ISO nie ma tych pól w `TxDtls` w używanym zakresie; data księgowania szczegółu już dziś jest datą wpisu). Odrzucona alternatywa: `null` dla szczegółu.
+- **DH2b-d** Lista decyzji niesie notatkę człowieka (`note`), datę i użytkownika z historii rejestru: wyjaśnienie (`explained`) bez notatki nie uczy niczego. Notatka jest tekstem użytkownika Dolibarra, nie z pliku; jest już w tabeli i na ekranie dla tego samego prawa. Odrzucona alternatywa: tylko typ i strony decyzji.
+- **DH2b-e** Linie w kontrakcie: wszystkie linie przeliczenia (także w parach), bez etykiety i notatki. Odrzucona alternatywa: tylko linie bez pozycji (konsument musiałby składać dwie listy, żeby znać stan każdej linii).
+- **DH2b-f** `accounts()` zwraca odmowę odczytu zakresu na poziomie rachunku (`refusal` rachunku), a nie całej listy: jeden nieczytelny rachunek nie ukrywa pozostałych.
+- **DH2b-g** Kategorie wpisu paczki `expanded` i szczegółu `in_entry` są częścią kontraktu, bo `BankPositions` (a więc `positions`) zawiera szczegóły każdej paczki, także gdy wynik pokazuje ją jako jeden wpis. Odrzucona alternatywa: pomijać takie pozycje (zmieniłoby to zawartość istniejącej listy, czyli kontrakt 1).
