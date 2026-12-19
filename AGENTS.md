@@ -175,3 +175,4 @@ Jeśli zmiana łamałaby którąś z tych zasad, zatrzymaj się i zgłoś to, za
 | 2026-12-16 | Wspólny proces v1.0 dla wszystkich repozytoriów projektu, tryb max, zasady po polsku. |
 | 2026-12-16 | Push na `main` po każdym zamkniętym przyroście. Bez wydań, bez podbicia wersji, bez force push. |
 | 2026-12-19 | Specyfikacja D6 Odbiór EBICS zatwierdzona (E-P1…E-P8 według rekomendacji); decyzje sesji z D6-1, D6-2a i D6-2b przyjęte w całości. Zgoda na zgłoszenie błędu autorowi `ebics-api/ebics-client-php` (bez danych firmy). |
+| 2026-12-19 | D3 część 2 (`docs/specs/tryb-uzgadniaj.md` §25.7): W-0…W-10 przyjęte według rekomendacji. P6 zmienione: schemat budujemy teraz na danych fikcyjnych; publiczne wydanie z rejestrem decyzji dopiero po potwierdzeniu przepisu tożsamości w N1. Zgoda na zmianę ścieżki zapisu w 2A (blokada dodaje tylko odmowy). Priorytet: narzędzie uniwersalne, nie pod jedną firmę. |
