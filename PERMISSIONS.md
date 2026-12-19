@@ -18,7 +18,7 @@ Wenn Sie die Meldung "Zugriff verweigert" erhalten, müssen die Berechtigungen f
 1. Gehen Sie zu **Setup** → **Users & Groups** → **Permissions**
 2. Wählen Sie die gewünschte Benutzergruppe aus (z.B. "Users" oder "Administrators")
 3. Scrollen Sie zum Abschnitt **BankImport**
-4. Aktivieren Sie die Berechtigung **"Bankauszüge importieren"**
+4. Aktivieren Sie die Berechtigung **"Bankauszüge importieren"** (Import) und, für Konten im Modus Abgleichen, **"Kontoauszüge abgleichen"** (Abgleich-Ergebnis lesen, Dateien laden, Entscheidungen erfassen und widerrufen; für neue Benutzer nicht voreingestellt)
 5. Klicken Sie auf **Speichern**
 
 ### Schritt 3: Benutzer-Berechtigungen prüfen
@@ -62,7 +62,7 @@ Gehen Sie zu **Setup** → **Module/Applications** und stellen Sie sicher, dass:
 
 ### 2. Menü-Eintrag prüfen
 
-Gehen Sie zu **Bank** und prüfen Sie, ob der Menüpunkt **"Kontoauszüge importieren"** angezeigt wird.
+Gehen Sie zu **Bank** und prüfen Sie, ob der Menüpunkt **"Kontoauszüge importieren"** angezeigt wird. Der Menüpunkt **"Kontoauszüge abgleichen"** erscheint nur für Benutzer mit der Berechtigung *Kontoauszüge abgleichen*.
 
 ### 3. Berechtigungen testen
 

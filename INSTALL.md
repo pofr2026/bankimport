@@ -48,7 +48,7 @@ Ein Bankkonto ohne gewählten Modus erlaubt keinen Import. Als Administrator:
 
 **Abgleichen** ist für Konten, deren Buchungen ein Mensch oder ein anderes Modul erfasst: BankImport schreibt dort nie Bankbuchungen. Ein Konto, das im Modus Abgleichen war, kann nicht zum Import zurück. Jede Änderung wird mit Benutzer und Zeitpunkt protokolliert.
 
-**Aktualisierung von einer früheren Version:** Nach dem Kopieren der neuen Dateien das Modul einmal deaktivieren und wieder aktivieren (legt die neuen Tabellen an, vorhandene Daten bleiben unverändert), dann den Modus jedes genutzten Kontos wählen. Bis dahin lehnt der Import mit einer Meldung ab.
+**Aktualisierung von einer früheren Version:** Nach dem Kopieren der neuen Dateien das Modul einmal deaktivieren und wieder aktivieren (legt die neuen Tabellen, die Berechtigung *Kontoauszüge abgleichen* und den Menüpunkt an, vorhandene Daten bleiben unverändert), dann den Modus jedes genutzten Kontos wählen. Bis dahin lehnt der Import mit einer Meldung ab.
 
 ### 4. Berechtigungen konfigurieren
 
@@ -56,6 +56,7 @@ Ein Bankkonto ohne gewählten Modus erlaubt keinen Import. Als Administrator:
 2. Wählen Sie den gewünschten Benutzer oder die gewünschte Benutzergruppe aus
 3. Klicken Sie auf den Tab **Berechtigungen**
 4. Aktivieren Sie die Berechtigung *Transaktionen erstellen/bearbeiten/löschen und vergleichen* unter dem Bank-Modul
+5. Für den Abgleich (Konten im Modus **Abgleichen**): Aktivieren Sie unter **BankImport** die Berechtigung *Kontoauszüge abgleichen*. Sie ist für neue Benutzer nicht voreingestellt; Administratoren erhalten sie bei der Aktivierung des Moduls.
 
 ## Verwendung
 
@@ -71,6 +72,14 @@ Das Modul akzeptiert zwei Dateiformate und erkennt das Format beim Upload automa
 3. Wählen Sie die CSV- oder XML-Datei aus
 4. Wählen Sie die Kodierung (nur für CSV relevant)
 5. Klicken Sie auf **Importieren**
+
+### Abgleich durchführen (Konten im Modus Abgleichen)
+
+1. Gehen Sie zu **Bank** → **Kontoauszüge abgleichen** und wählen Sie das Bankkonto
+2. Laden Sie die camt.053-Datei (und gegebenenfalls camt.054-Avis); die Datei wird unverändert archiviert, in die Bankbuchungen wird nichts geschrieben
+3. Der Bildschirm zeigt die Prüfungen der Auszüge, die vorgeschlagenen Paare, mehrdeutige Posten, Konflikte, Posten nur im Auszug oder nur in Dolibarr, Posten unterwegs und die Saldenbrücke
+4. Übernehmen oder lehnen Sie Paare ab, ordnen Sie Posten manuell zu oder erklären Sie sie mit einer Notiz; jede Entscheidung kann widerrufen werden, der Verlauf bleibt erhalten
+5. Den eigentlichen Abgleich (Häkchen „abgeglichen“ und Auszugsnummer) bestätigen Sie weiterhin in der Bankansicht von Dolibarr
 
 ### Import-Ergebnisse
 

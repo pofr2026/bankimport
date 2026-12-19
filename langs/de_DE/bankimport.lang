@@ -120,6 +120,7 @@ BANKIMPORT_Reconcile_Message=Nachricht
 BANKIMPORT_Reconcile_Statement=Auszug
 BANKIMPORT_Reconcile_Period=Zeitraum
 BANKIMPORT_Reconcile_Recalculate=Ausgewählte Dateien abgleichen
+BANKIMPORT_Reconcile_NoFileSelected=Bitte mindestens eine Datei zum Abgleich auswählen.
 BANKIMPORT_Reconcile_None=Keine
 BANKIMPORT_Reconcile_Checks=Prüfungen der Auszüge
 BANKIMPORT_Reconcile_ChecksOk=%s weitere Prüfung(en) bestanden.

@@ -5,6 +5,7 @@ namespace BankImport\Tests\Integration;
 use BankImport\AccountModeStore;
 use BankImport\DecisionRegister;
 use BankImport\EvidenceRegistry;
+use BankImport\ReconcileScreen;
 use BankImport\Reconcile\AccountModePolicy;
 use BankImport\Tests\Support\CamtFixtureBuilder;
 use BankImport\Tests\Support\Integration\AccountModeFixture;
@@ -12,12 +13,14 @@ use BankImport\Tests\Support\Integration\FinancialSnapshot;
 use BankImport\Tests\Support\Integration\HarnessFixtures;
 use BankImport\Tests\Support\Integration\ImportPage;
 use BankImport\Tests\Support\Integration\ImportRunner;
+use BankImport\Tests\Support\Integration\HttpSession;
 use BankImport\Tests\Support\Integration\LedgerFixture;
+use BankImport\Tests\Support\Integration\ReconcilePage;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 
 /**
- * 2A-7 and 2C (docs/specs/tryb-uzgadniaj.md §25.4, §27, §29; W-3): update from an older tree with imported
+ * 2A-7, 2C, 2D and 2E (docs/specs/tryb-uzgadniaj.md §25.4, §27, §29–§31; W-3): update from an older tree with imported
  * lines. Runs only through tests/harness/upgrade.sh, which seeds the older module and copies the
  * new files without reactivating; one test, because the steps happen in this order on one instance.
  */
@@ -47,7 +50,11 @@ final class UpgradeTest extends TestCase
         }
         $this->assertSame([], $seeded->diff(FinancialSnapshot::capture($db)), 'before reactivation');
 
+        // 2E: the reconcile right and menu come with the activation of the new descriptor.
+        $this->assertSame([0, 0], self::rightAndMenu(), 'no reconcile right or menu before reactivation');
+
         $this->assertSame([], HarnessFixtures::reactivateModule());
+        $this->assertSame([1, 1], self::rightAndMenu(), '2E: right and menu after reactivation');
 
         // Nothing that existed changes; every module table exists, the new ones empty.
         $this->assertSame([], $seeded->diff(FinancialSnapshot::capture($db)), 'after reactivation');
@@ -112,5 +119,24 @@ final class UpgradeTest extends TestCase
         $this->assertSame([$recorded['decision']], array_map(static fn($d): int => $d->decisionId, $decisions->effective($account)));
         $this->assertNull($decisions->revoke($account, $recorded['decision'], '', $user)['refusal']);
         $this->assertSame([], $beforeLoad->diff(FinancialSnapshot::capture($db)), 'after 2D decisions');
+
+        // 2E after the update: the administrator (granted the new right on activation) opens the screen.
+        $page = ReconcilePage::view(HttpSession::loginAsHarnessAdmin(), $account);
+        $this->assertStringContainsString(ReconcilePage::text('BANKIMPORT_Reconcile_Pairs'), $page, '2E screen after the update');
+        $this->assertSame([], $beforeLoad->diff(FinancialSnapshot::capture($db)), 'after 2E screen');
+    }
+
+    /** @return array{0: int, 1: int} rows of the reconcile right and of its menu entry */
+    private static function rightAndMenu(): array
+    {
+        global $db;
+        $count = static function (string $sql) use ($db): int {
+            $resql = $db->query($sql);
+            return $resql ? (int) $db->fetch_object($resql)->n : -1;
+        };
+        return [
+            $count('SELECT COUNT(*) AS n FROM ' . MAIN_DB_PREFIX . "rights_def WHERE module = 'bankimport' AND perms = '" . ReconcileScreen::RIGHT . "'"),
+            $count('SELECT COUNT(*) AS n FROM ' . MAIN_DB_PREFIX . "menu WHERE module = 'bankimport' AND url = '" . $db->escape(ReconcileScreen::PAGE) . "'"),
+        ];
     }
 }

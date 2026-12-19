@@ -120,6 +120,7 @@ BANKIMPORT_Reconcile_Message=Message
 BANKIMPORT_Reconcile_Statement=Statement
 BANKIMPORT_Reconcile_Period=Period
 BANKIMPORT_Reconcile_Recalculate=Reconcile the selected files
+BANKIMPORT_Reconcile_NoFileSelected=Select at least one file to reconcile.
 BANKIMPORT_Reconcile_None=None
 BANKIMPORT_Reconcile_Checks=Checks of the statements
 BANKIMPORT_Reconcile_ChecksOk=%s further check(s) passed.

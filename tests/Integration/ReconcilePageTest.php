@@ -352,6 +352,19 @@ final class ReconcilePageTest extends TestCase
         }
     }
 
+    /** D2E-c: zakres bez żadnego pliku nie znaczy „wszystkie pliki”; ekran prosi o wybór i nic nie liczy. */
+    public function test_2e5_an_empty_file_selection_computes_nothing(): void
+    {
+        $m = self::month();
+        $http = HttpSession::loginAsHarnessAdmin();
+
+        $page = $http->get(ReconcilePage::PATH . '?' . http_build_query(['accountid' => $m['account'], 'scope' => 1]));
+
+        $this->assertStringContainsString(ReconcilePage::text('BANKIMPORT_Reconcile_NoFileSelected'), $page);
+        $this->assertStringNotContainsString(ReconcilePage::text('BANKIMPORT_Reconcile_Pairs'), $page);
+        $this->assertStringContainsString(ReconcilePage::text('BANKIMPORT_Reconcile_Pairs'), ReconcilePage::view($http, $m['account']), 'control: the default scope computes');
+    }
+
     /** 2E-9: wczytanie pliku przez ekran, ponowne wczytanie i odmowy. */
     public function test_2e9_upload_through_the_screen(): void
     {

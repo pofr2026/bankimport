@@ -90,6 +90,8 @@ $langs->loadLangs(array('banks', 'bankimport@bankimport'));
 $action = GETPOST('action', 'aZ09');
 $accountId = GETPOSTINT('accountid');
 $evidenceIds = array_values(array_filter(array_map('intval', (array) GETPOST('evidence', 'array:int'))));
+// The file choice was submitted (scope=1): no file chosen then means none, not every file (D2E-c).
+$scopeChosen = GETPOSTINT('scope') === 1;
 
 $registry = new EvidenceRegistry($db);
 $register = new DecisionRegister($db);
@@ -269,10 +271,10 @@ if ($ledger !== null) {
 	if (is_string($loaded)) {
 		print '<div class="error">'.dol_escape_htmltag($refusal($loaded)).'</div>';
 		$loaded = array();
-	} elseif ($scope === array()) {
+	} elseif ($scope === array() && !$scopeChosen) {
 		$scope = array_column($loaded, 'evidence');
 	}
-	print '<form method="get" action="'.dol_buildpath(ReconcileScreen::PAGE_PATH, 1).'"><input type="hidden" name="accountid" value="'.$accountId.'">';
+	print '<form method="get" action="'.dol_buildpath(ReconcileScreen::PAGE_PATH, 1).'"><input type="hidden" name="accountid" value="'.$accountId.'"><input type="hidden" name="scope" value="1">';
 	print '<table class="noborder centpercent"><tr class="liste_titre"><td></td><td>'.$langs->trans('BANKIMPORT_Reconcile_LoadedOn').'</td><td>'.$langs->trans('BANKIMPORT_Reconcile_Message').'</td>';
 	print '<td>'.$langs->trans('BANKIMPORT_Reconcile_Statement').'</td><td>'.$langs->trans('BANKIMPORT_Reconcile_Period').'</td></tr>';
 	foreach ($loaded as $file) {
@@ -289,6 +291,9 @@ if ($ledger !== null) {
 		$none(5);
 	}
 	print '</table><input type="submit" class="button smallpaddingimp" value="'.$langs->trans('BANKIMPORT_Reconcile_Recalculate').'"></form>';
+	if ($scope === array() && $loaded !== array()) {
+		print '<div class="info">'.$langs->trans('BANKIMPORT_Reconcile_NoFileSelected').'</div>';
+	}
 
 	$outcome = $scope === array() ? null : $register->result($accountId, $scope);
 	if ($outcome !== null && $outcome->status !== ReconcileOutcome::STATUS_COMPUTED) {
