@@ -4,7 +4,7 @@ execution_tier: deep
 
 # Odbiór wyciągów przez EBICS (pakiet D6)
 
-- **Status: zatwierdzona przez właściciela 2026-12-19** (wszystkie rekomendacje E-P1…E-P8 i decyzje z §4 i §9 przyjęte, §14a). Napisana 2026-12-18 w trybie max. Implementacja jeszcze nie ruszyła: kolejność według §15, start D6-0 na słowo właściciela; połączenie z bankiem dopiero po W-1…W-3. E-P3 (wersja camt.053) to fakt do potwierdzenia w W-1, nie decyzja.
+- **Status: zatwierdzona przez właściciela 2026-12-19** (wszystkie rekomendacje E-P1…E-P8 i decyzje z §4 i §9 przyjęte, §14a). Napisana 2026-12-18 w trybie max. Zrobione: D6-0, D6-1, D6-2a, D6-2b (§16–§20); połączenie z bankiem dopiero po W-1…W-3. E-P3 (wersja camt.053) to fakt do potwierdzenia w W-1, nie decyzja.
 - Podstawa: ADR-0003 część G (R4-D4) i karta D6 w `melody-meads-ops`; ADR-0001 pkt 4a (odbiór wyciągów należy do BankImport i nie jest zapisem finansowym); przegląd R4 §6. Przyrost poprzedzający: D3 część 2 (rejestr dowodów, `tryb-uzgadniaj.md` §11, P6).
 - Moduł jest uniwersalny: profil banku (parametry zlecenia, adres serwera, identyfikatory) jest konfiguracją, nie kodem. Pierwszym profilem jest PostFinance (EBICS 3.0, BTD). Wszystkie przykłady są fikcyjne.
 
@@ -98,6 +98,8 @@ Jeden przebieg odbiornika:
 Archiwum odbiornika jest źródłem prawdy o tym, co przyszło z banku. Kopia w `incoming/` i rejestr modułu są wtórne i dają się odtworzyć z archiwum.
 
 Fakt sprawdzony w źródłach biblioteki (§14 E-P1, `ebics-api/ebics-client-php` 3.x, `EbicsClient::executeDownloadOrder`): potwierdzenie wysyłane jest wewnątrz tego samego wywołania, po odszyfrowaniu; wywołujący wpływa na nie funkcją `RequestContext::setAckClosure`, która dostaje transakcję i zwraca `true` (potwierdzenie pozytywne) albo `false` (negatywne). Krok 4 wykonuje się w tej funkcji. **Do sprawdzenia w próbie S-1 (§12), zanim cokolwiek się na tym oprze:** czy funkcja dostaje kontener ZIP, czy już rozpakowane pliki; co dzieje się, gdy funkcja rzuci wyjątek (czy potwierdzenie nie odchodzi); czy błąd wysłania potwierdzenia zwraca dane czy tylko wyjątek.
+
+**Wynik próby S-1 (2026-12-19, §19):** potwierdzone — funkcja dostaje kontener ZIP bajt w bajt; wyjątek w niej oznacza brak potwierdzenia i wychodzi bez zmian; błąd potwierdzenia daje wyjątek po zapisie. Znaleziska (odpowiedzi bez podpisu, wiele segmentów, X.509) obsługuje adapter (§20).
 
 ## 6. Archiwum i dziennik odbioru
 
@@ -242,7 +244,7 @@ Paczki z EBICS są tylko dowodami. Dla rachunku w trybie `import` moduł nie uru
 
 | Nr | Pytanie | Rekomendacja |
 | --- | --- | --- |
-| E-P1 | Biblioteka EBICS (nowa zależność). Sprawdzone 2026-12-18: `ebics-api/ebics-client-php`, licencja MIT, wersja 3.2.1 (27.08.2026), EBICS 3.0 i BTD, wymaga PHP ^8.5 i rozszerzeń bcmath, curl, dom, json, openssl, zip, zlib; potwierdzenie sterowane funkcją `setAckClosure`; nie weryfikuje sama skrótów kluczy banku; atrapa serwera tylko w płatnej wersji. Innych bibliotek PHP nie sprawdzono. | ta biblioteka w odbiorniku (osobny proces, §4), zablokowana wersja, po próbie S-1; licencja MIT zgodna z GPL modułu |
+| E-P1 | Biblioteka EBICS (nowa zależność). **Po próbie S-1 (§19): utrzymana z trzema warunkami, spełnionymi w adapterze (§20).** Sprawdzone 2026-12-18: `ebics-api/ebics-client-php`, licencja MIT, wersja 3.2.1 (27.08.2026), EBICS 3.0 i BTD, wymaga PHP ^8.5 i rozszerzeń bcmath, curl, dom, json, openssl, zip, zlib; potwierdzenie sterowane funkcją `setAckClosure`; nie weryfikuje sama skrótów kluczy banku; atrapa serwera tylko w płatnej wersji. Innych bibliotek PHP nie sprawdzono. | ta biblioteka w odbiorniku (osobny proces, §4), zablokowana wersja, po próbie S-1; licencja MIT zgodna z GPL modułu |
 | E-P2 | Gdzie działa odbiornik: ten sam serwer co Dolibarr, osobny użytkownik systemu, PHP 8.5 CLI (pakiet systemowy albo kontener) | ten sam serwer, osobny użytkownik, timer systemu |
 | E-P3 | Wersja camt.053 w BTD: przegląd R4 według arkusza banku 01765 podaje wersję 08 (ISO 2019) dla EBICS 3.0, a tabela mapowania SIX (fragment wyszukiwarki, nie sam dokument) podaje 04 dla odpowiednika Z53. Arkusza banku w tej sesji nie dało się pobrać (blokada sieci). | potwierdzić w arkuszu 01765 i w potwierdzeniu banku W-1; parser obsługuje obie wersje (`tryb-uzgadniaj.md` §9.4) |
 | E-P4 | Retencja archiwum i dziennika (dane źródłowe księgowości) | bez usuwania automatycznego; okres według obowiązku przechowywania dokumentów, decyzja z biurem rachunkowym |
@@ -280,6 +282,7 @@ Właściciel przyjął wszystkie rekomendacje z §14 oraz dwie decyzje projektow
 
 ## 16. Stan
 
+- 2026-12-19: **D6-2b zaimplementowany** (tryb max, wykonawca): adapter biblioteki, strażnik odpowiedzi (podpis, jeden segment, tylko pobranie), weryfikacja kluczy banku, lista zleceń, konfiguracja JSON z kontrolami startu, profil pierwszego banku (start odrzucony do W-1), polecenie `ebics/bin/receive`; zestaw `ebics/phpunit.xml` 57 testów na PHP 8.5; bramka 1 (§20.5); bramka 2 do uruchomienia. Dalej: D6-3 po D3 cz. 2; D6-4 po W-1…W-3.
 - 2026-12-19: **D6-1 zaimplementowany** (tryb max): §17.
 - 2026-12-19: **D6-0 (próba S-1) zrobiona**: założenie §5 potwierdzone, trzy warunki dla adaptera (§19). **D6-2a (rdzeń odbiornika) zaimplementowany**, obie bramki (§18). Dalej D6-2b (adapter biblioteki, konfiguracja, CLI, klucze banku).
 - 2026-12-19: zatwierdzona przez właściciela, wszystkie rekomendacje przyjęte (§14a). Następny krok: D6-0 (próba S-1 biblioteki bez banku) albo D6-1 (czysta logika, może ruszyć przed N1), na słowo właściciela.
@@ -465,3 +468,126 @@ Wniosek: założenie §5 („zapis w funkcji, potem potwierdzenie; wyjątek ⇒ 
 1. **Wymuszenie podpisu banku:** adapter opakowuje klienta HTTP i odrzuca każdą odpowiedź na zlecenia pobrania bez `AuthSignature`, zanim zobaczy ją biblioteka (biblioteka sama tego nie robi).
 2. **Wiele segmentów:** błąd biblioteki zgłosić autorowi; do poprawki adapter odmawia paczek wielosegmentowych czytelnym błędem (`multi_segment_unsupported`) zamiast `TypeError`, a odbiór dzienny mieści się w jednym segmencie. Odrzucone: wstrzykiwanie klucza transakcji do odpowiedzi transferu (zmiana treści odpowiedzi banku w adapterze). Rozmiar segmentu i paczki sprawdzić w S-2.
 3. **Certyfikaty X.509** dla EBICS 3.0: procedura kluczy (§8.2) obejmuje certyfikaty; które (samopodpisane czy wystawione) — według wymagań banku w W-1.
+
+## 20. Przyrost D6-2b: adapter biblioteki, konfiguracja, CLI (2026-12-19, tryb max)
+
+Zakres z §18 (podział D6-2) i trzy warunki z §19. Kod w `ebics/src/` (przestrzeń `BankImport\Ebics`), polecenie `ebics/bin/receive`, profil banku `ebics/profiles/`. Odbiornik dostaje własny pakiet Composera (`ebics/composer.json`, PHP ^8.5, `ebics-api/ebics-client-php` w wersji dokładnie 3.2.1, `ebics/composer.lock` w repozytorium, `ebics/vendor/` poza repozytorium). Moduł (główny `composer.json`) nie zależy od biblioteki (E-P1, E-P7). Testy D6-2b w osobnym zestawie `ebics/phpunit.xml` (`ebics/tests/`) na PHP 8.5 z bcmath, wyłącznie z atrapą banku w procesie (`docker run --network none`); rdzeń z D6-2a zostaje w głównym zestawie. Składnia `ebics/src` i `ebics/tests` zgodna z PHP 8.0 (lint CI).
+
+### 20.1 Elementy
+
+| Element | Rola |
+| --- | --- |
+| `EbicsLibraryTransport` (`DownloadTransport`) | przed każdym zleceniem sprawdza klucze banku (`BankKeyVerifier`); buduje zlecenie BTD (EBICS 3.0, H005) z `BtdParameters`, bez zakresu dat; `RequestContext::setAckClosure` wywołuje `$persist($transaction->getOrderData(), $transaction->getId())` i zwraca jego wynik; `NoDownloadDataAvailableException` → `DownloadResult::noData()`, każdy inny wyjątek wychodzi bez zmian. Klient HTTP biblioteki to zawsze `DownloadResponseGuard` wokół klienta podanego z zewnątrz. Wynik biblioteki bez parsowania (format „text”): odbiornik nie rozpakowuje niezaufanego kontenera, robi to moduł (§7.2) |
+| `DownloadResponseGuard` (`HttpClientInterface`) | §19 warunek 1 i 2 oraz druga linia EB-18: wysyła tylko żądania `ebicsRequest` H005 w fazie `Initialisation` z typem zlecenia z listy pobrań (`AllowedOrders::DOWNLOAD`) albo `Receipt`; żądanie fazy `Transfer` nigdy nie wychodzi (`multi_segment_unsupported`); odpowiedź bez dokładnie jednego `AuthSignature` w korzeniu `ebicsResponse` → `response_unsigned`; odpowiedź inicjalizacji z `NumSegments` > 1 albo `lastSegment="false"` → `multi_segment_unsupported` — wszystko zanim odpowiedź zobaczy biblioteka |
+| `BankKeyVerifier` | §8.3: dla klucza uwierzytelnienia (X002) i szyfrowania (E002) banku w pliku kluczy porównuje skrót certyfikatu ze wzorcem z konfiguracji i sprawdza, że klucz publiczny w pliku kluczy jest kluczem z certyfikatu |
+| `AllowedOrders` | §8.4: stała lista typów zleceń (pobranie: BTD; klucze: INI, HIA, HPB) |
+| `BtdParameters` | parametry BTD (usługa, zakres, komunikat, wersja, kontener) z profilu i konfiguracji |
+| `ReceiverConfig` | wczytanie i walidacja pliku konfiguracyjnego JSON i profilu banku, kontrole startu (§8.5, §10) |
+| `ReceiverApplication`, `ExitCode`, `bin/receive` | złożenie: konfiguracja → hasło (poświadczenie usługi) → plik kluczy → `Receiver` z `EbicsLibraryTransport` → jeden przebieg → kod wyjścia |
+
+Co porównuje `BankKeyVerifier` (ustalone w źródłach biblioteki 3.2.1): dla EBICS 3.0 biblioteka liczy skrót klucza banku w `DigestResolverV3::confirmDigest()` (ten sam, który drukuje w liście inicjalizacyjnym `BankLetterService`): `bin2hex(openssl_x509_fingerprint(certyfikat, 'sha256'))`, czyli SHA-256 certyfikatu X.509 w postaci DER, szesnastkowo małymi literami. Odbiornik woła ten sam `DigestResolverV3`, nie liczy skrótu sam. Wzorzec z konfiguracji może mieć spacje, dwukropki i wielkie litery (zapis z listu banku) — przed porównaniem są usuwane; po normalizacji musi mieć 64 znaki szesnastkowe. Klucz publiczny biblioteka bierze przy weryfikacji podpisu z pola klucza, nie z certyfikatu; plik kluczy przechowuje oba osobno, więc odbiornik sprawdza też ich zgodność (moduł i wykładnik). **Do sprawdzenia z listem banku w W-1:** czy bank podaje skrót certyfikatu (jak wyżej), czy skrót samego klucza publicznego (EBICS 2.x); w drugim przypadku zmienia się tylko funkcja skrótu w `BankKeyVerifier`.
+
+### 20.2 Konfiguracja
+
+Plik konfiguracyjny odbiornika to JSON (poza katalogiem WWW, właściciel użytkownik odbiornika), profil banku to JSON w `ebics/profiles/<nazwa>.json`. Klucze pliku konfiguracyjnego: `environment` (`production` | `test`), `profile` (nazwa profilu), `bank` (`url`, `host_id`, `partner_id`, `user_id`), `btd` (opcjonalnie: nadpisania parametrów profilu), `bank_key_digests` (`authentication`, `encryption`), `keyring` (`file`, `password_credential`), `paths` (`archive`, `journal`, `lock`, `incoming`, `requests`), `incoming_mode` (ósemkowo, np. `"0640"`), `max_packages_per_run`, `http` (`timeout_seconds`, `connect_timeout_seconds`). Nieznany klucz, brak klucza, zły typ, pusta wartość → odmowa startu z kodem i ścieżką klucza (bez wartości). Hasło do pliku kluczy: plik poświadczenia `password_credential` w katalogu `$CREDENTIALS_DIRECTORY` (mechanizm poświadczeń usługi systemd, E-P8), nigdy w pliku konfiguracyjnym.
+
+Kontrole startu (każda kończy się kodem `ExitCode::START_REFUSED` bez żadnego żądania do banku): `environment = test` (odbiornik ma zawsze klucze, więc w środowisku testowym nie startuje wcale, §8.5, W-4); adres banku nie `https` albo z danymi logowania; host adresu spoza `allowed_hosts` profilu (pusta lista = każdy host odrzucony); profil nieznany albo bez kompletu parametrów BTD po nałożeniu nadpisań; wersja EBICS profilu inna niż 3.0; wzorzec skrótu klucza banku w złym formacie; brak katalogów z `paths`; brak pliku kluczy albo plik dostępny dla grupy lub innych (§8.1); brak poświadczenia z hasłem.
+
+Profil pierwszego banku (`ebics/profiles/postfinance.json`): EBICS 3.0, usługa EOP, zakres CH, komunikat camt.053, kontener ZIP, **bez wersji komunikatu** (E-P3: 04 czy 08 potwierdza W-1, administrator wpisuje ją w `btd.message_version`) i z **pustą listą hostów** (adres serwera zna dopiero list banku; host dopisuje się w przeglądzie zmiany profilu). Do tego czasu start jest odrzucany.
+
+### 20.3 Kryteria i testy
+
+| Nr | Kryterium | Test (`ebics/tests/`) |
+| --- | --- | --- |
+| B-1 | zlecenie BTD H005 z parametrami z `BtdParameters` (inne wartości niż profil pierwszego banku, więc nic wpisanego na sztywno), bez zakresu dat; `$persist` dostaje kontener bajt w bajt i identyfikator transakcji banku; `true` → `ReceiptCode` 0, wynik `handled(tx)` | `EbicsLibraryTransportTest::test_b1_btd_order_from_parameters_persists_exact_bytes_then_positive_receipt` |
+| B-2 | `false` z `$persist` → `ReceiptCode` 1, wynik `handled(tx)` | `…::test_b2_negative_persist_result_sends_negative_receipt` |
+| B-3 | brak danych (090005, podpisany) → `noData()`, `$persist` niewywołany, bez potwierdzenia | `…::test_b3_no_data_is_no_data_without_persist_or_receipt` |
+| B-4 | wyjątek z `$persist` wychodzi bez zmian, potwierdzenie nie odchodzi; inny błąd banku (np. 091101 przy potwierdzeniu) wychodzi jako wyjątek biblioteki | `…::test_b4_persist_exception_propagates_without_receipt`, `…::test_b4_other_bank_error_propagates` |
+| B-5 | przez `Receiver` (rdzeń D6-2a): paczka w archiwum i w `incoming/` przed pozytywnym potwierdzeniem; dziennik `stored`, `acknowledged`, `handed_over` | `…::test_b5_receiver_with_library_archives_before_positive_receipt` |
+| B-6 (§19 w. 1) | odpowiedź bez podpisu na inicjalizację z danymi, na „brak danych” i na potwierdzenie → `ReceiverFailure('response_unsigned')`; przy inicjalizacji `$persist` niewywołany i brak potwierdzenia; podpis zmieniony po podpisaniu odrzuca biblioteka (charakterystyka, zmiana w `header`); podpis w `body`, podwójny albo w obcej przestrzeni nazw → `response_unsigned` (charakterystyka, po bramce 2) | `DownloadResponseGuardTest::test_b6_*` (7) |
+| B-7 (§19 w. 2) | `NumSegments` 2 albo `lastSegment="false"` → `multi_segment_unsupported`; jedno żądanie do banku, bez `$persist`, transferu i potwierdzenia | `…::test_b7_*` (2) |
+| B-8 (EB-18, w czasie pracy) | strażnik nie wysyła żądania inicjalizacji innego typu niż z `AllowedOrders::DOWNLOAD`, żądania fazy `Transfer` ani żądania bez fazy | `…::test_b8_*` (3) |
+| B-9 (EB-17) | zgodne skróty i klucz = certyfikat → pobranie idzie; niezgodny skrót (X002 albo E002), brak wzorca, brak certyfikatu banku, klucz publiczny ≠ klucz certyfikatu → `ReceiverFailure`, **zero żądań do banku**; wzorzec w zapisie z listu (spacje, wielkie litery) przyjęty | `BankKeyVerifierTest` (8) |
+| B-10 (EB-18) | test kontraktowy: w kodzie `ebics/src` i `ebics/bin` (bez komentarzy) tylko klasy zleceń biblioteki z `AllowedOrders`; żaden identyfikator ani tekst z „upload” ani typ BTU/FUL; skaner znajduje BTD (niepusty) i wykrywa wstawione naruszenie | `AllowedOrdersContractTest` (3) |
+| B-11 (§10) | konfiguracja wzorcowa wczytana; nadpisanie parametru BTD; brak klucza, nieznany klucz, zły typ, niepoprawny JSON, zły wzorzec skrótu, brak katalogu → odmowa z kodem i ścieżką klucza bez wartości | `ReceiverConfigTest` |
+| B-12 (EB-19) | `environment = test` → `test_environment_with_keys`; host spoza listy profilu, pusta lista, adres nie-https → odmowa; plik kluczy dostępny dla innych → odmowa | `ReceiverConfigTest::test_b12_*` |
+| B-13 | profil pierwszego banku z repozytorium: parametry BTD jak w §2, pusta lista hostów, bez wersji komunikatu → start odrzucony | `ReceiverConfigTest::test_b13_*` |
+| B-14 | kod wyjścia: 0 (pobrano albo brak danych), 1 `failed` (ma pierwszeństwo), 2 `uncertain`, 3 blokada zajęta, 78 odmowa startu — nazwane stałe | `ExitCodeTest` |
+| B-15 | `ReceiverApplication` z atrapą banku: przebieg z paczką → 0, archiwum; niezgodny klucz banku → 1, zero żądań, dziennik `transport_failed` z `bank_key_mismatch`; potwierdzenie bez podpisu → 2; odmowa startu → 78, na stderr tylko kod; `bin/receive` bez `--config` i z konfiguracją odrzuconą → 78 (proces potomny, bez sieci) | `ReceiverApplicationTest` |
+| B-16 (EB-21) | dziennik i stderr bez treści paczki, IBAN z fikstury, tekstu odpowiedzi banku i haseł we wszystkich scenariuszach B-15 | `ReceiverApplicationTest::test_b16_*` |
+
+Uruchomienie: zestaw odbiornika `cd ebics && composer install` (repozytorium VCS z `no-api`: źródło przez https, commit `c0cd3d4`; w CI `--prefer-dist`) (biblioteka wymaga PHP 8.5; poza kontenerem z PHP 8.5 dodać `--ignore-platform-req=php --ignore-platform-req=ext-bcmath`), potem `docker build -t ebics-spike-php:8.5 docs/spikes/ebics-s1/docker` i `docker run --rm --network none -v "$PWD":/w -w /w/ebics ebics-spike-php:8.5 vendor/bin/phpunit`; CI: zadanie `ebics` (PHP 8.5, bcmath). Główny zestaw bez zmian: `vendor/bin/phpunit`.
+
+### 20.4 Dowody Red
+
+Wszystkie testy napisane przed kodem `ebics/src/` tego przyrostu (bez `AllowedOrders`, `BtdParameters`, `DownloadResponseGuard`, `BankKeyVerifier`, `EbicsLibraryTransport`, `ReceiverConfig`, `ExitCode`, `ReceiverApplication`, `bin/receive`, `profiles/`):
+
+```
+docker run --rm --network none … ebics-spike-php:8.5 vendor/bin/phpunit      (PHP 8.5.14, PHPUnit 12.5.50)
+Tests: 57, Assertions: 17, Errors: 54, Failures: 2, Warnings: 2.
+Błędy (54): Class "BankImport\Ebics\EbicsLibraryTransport" not found (18: B-1…B-9 przez transport),
+  "…\ReceiverConfig" not found (16), "…\ExitCode" not found (12: B-14 i B-15/B-16 przez stałe),
+  "…\DownloadResponseGuard" not found (3: B-8), "…\ReceiverApplication" not found (2),
+  "…\BankKeyVerifier" not found (1: normalizacja), "…\AllowedOrders" not found (1), JsonException (1: brak profilu).
+Porażki (2): AllowedOrdersContractTest — „skaner musi widzieć zlecenie pobrania (test nie jest pusty)”
+  (brak kodu adaptera); EbicsLibraryTransportTest::test_b4_other_bank_error_propagates („zapis był przed
+  potwierdzeniem”: 0 wywołań). Ostrzeżenia (2): brak ebics/bin/receive i ebics/profiles/postfinance.json.
+```
+
+Zielony od razu: `AllowedOrdersContractTest::test_b10_comments_are_not_code` (sprawdza sam skaner testu, nie kod odbiornika). Pierwsza implementacja: 56/57; porażka `test_b11_reference_configuration_loads` z kolejności kluczy w oczekiwanej tablicy (poprawiony test: porównanie bez kolejności), potem 57/57.
+
+Kontrola siły testów (mutacje kodu, każda cofnięta): bez wymuszenia podpisu 4 porażki; bez odmowy wielu segmentów w odpowiedzi inicjalizacji 1 (dwa segmenty zatrzymuje i tak odmowa żądania transferu — druga linia); bez weryfikacji kluczy 6; bez zgodności klucz–certyfikat 1; bez odmowy środowiska testowego 2; bez kodu `failed` 3; bez listy zleceń w strażniku 1.
+
+### 20.5 Bramka 1
+
+| Oś | Wynik |
+| --- | --- |
+| Utrata pliku | `$persist` jest funkcją potwierdzenia biblioteki: potwierdzenie pozytywne tylko po zapisie i wpisie `stored` (B-5 sprawdza archiwum i dziennik w chwili potwierdzenia); wyjątek z `$persist` → brak potwierdzenia (B-4); odmowy strażnika przy inicjalizacji są przed zapisem i bez potwierdzenia (bank zatrzymuje dane); odmowa odpowiedzi na potwierdzenie → `ack_uncertain`, paczka w archiwum (B-15) |
+| Autentyczność banku | podpis wymagany na każdej odpowiedzi (B-6), klucz banku zgodny z listem i z certyfikatem przed każdym zleceniem (B-9); zmieniona odpowiedź odrzucana przez bibliotekę — sprawdzone tylko dla zmiany w podpisanym `header` (zob. §20.6 G2-3) |
+| Wyłącznie odbiór | lista zleceń statycznie (B-10) i w czasie pracy (B-8): strażnik nie wysyła niczego poza inicjalizacją BTD i potwierdzeniem |
+| Niezaufane dane | odbiornik nie rozpakowuje kontenera (format „text”); konfiguracja i profil to JSON (bez wykonywania kodu), każdy klucz sprawdzany, nieznane odrzucane |
+| Prywatność (EB-21) | stderr: kod przyczyny i klasa wyjątku; dziennik bez zmian w zasadach (§18); B-16 sprawdza brak IBAN, nazwy pliku z kontenera, tekstu odpowiedzi banku, hasła, materiału PEM i adresu banku. Rejestrator biblioteki (`ArrayLogger`) trzyma tekst odpowiedzi banku tylko w pamięci procesu i niczego nie zapisuje |
+| Sekrety | hasło tylko z poświadczenia usługi; plik kluczy `0600` wymagany (start odrzucony przy bitach grupy/innych); cURL wyłącznie HTTPS z weryfikacją certyfikatu i bez przekierowań |
+| Duplikacja | opis wyjątku jeden (`Receiver::describe`, teraz publiczny, używany też przez polecenie); normalizacja skrótu jedna (`BankKeyVerifier::normalizeDigest`, używana przez konfigurację); `FakeEbicsBank` przenosi atrapę z próby S-1 (zamrożony dowód w `docs/spikes/`) i podpis z pomocnika testów biblioteki (niedostępny przez autoload, składnia 8.5) |
+| Wartości na sztywno | parametry BTD, host, ścieżki, limity, tryb plików, czasy HTTP z konfiguracji/profilu; stałe nazwane: fazy i przestrzeń nazw H005, kody wyjścia, opcje cURL, wzorce nazw |
+| Ograniczenia | ścieżka produkcyjna cURL (`ReceiverApplication` bez wstrzykniętego klienta) nie jest wykonywana w testach (zakaz łączenia z bankiem); próba S-2 (EB-26) |
+
+Decyzje [do potwierdzenia]:
+
+- **D62b-a** Konfiguracja i profil w JSON. Odrzucone: plik PHP zwracający tablicę (kod wykonywany z prawami użytkownika, który ma klucze; komentarze zastępuje §20.2).
+- **D62b-b** `environment = test` zawsze odmawia startu (odbiornik zawsze ma klucze, §8.5 dosłownie). Odrzucone: rozpoznawanie „kluczy produkcyjnych” po liście skrótów (lista certyfikatów produkcyjnych na serwerze testowym, krucha).
+- **D62b-c** Profil pierwszego banku bez wersji komunikatu i z pustą listą hostów; start odrzucony do W-1. Odrzucone: wersja 08 i host z przeglądu R4 jako domyślne (fakt niepotwierdzony, E-P3).
+- **D62b-d** Weryfikacja kluczy banku w transporcie przed każdym zleceniem: niezgodność to `transport_failed` z przyczyną w dzienniku (widoczna w module), kod 1; żądania z `requests/` zużyte (D62-d). Odrzucone: sprawdzenie tylko przy starcie polecenia (brak wpisu w dzienniku, transport bez zabezpieczenia).
+- **D62b-e** Kody wyjścia 0/1/2/3/78, `failed` przed `uncertain`; blokada zajęta to 3 (w D6-4 jednostka systemd z `SuccessExitStatus=3`, jeśli ma nie alarmować). Odrzucone: blokada jako 0 (żądanie wyraźnie odróżnialne).
+- **D62b-f** Odpowiedź bez podpisu odrzucana także dla „brak danych” i błędów banku (`response_unsigned` zamiast kodu banku). Odrzucone: przepuszczanie niepodpisanych błędów (podrobione „brak danych” ukrywałoby paczki). Do sprawdzenia w S-2, czy bank podpisuje odpowiedzi błędów (schemat H005 wymaga `AuthSignature`).
+- **D62b-g** Strażnik odmawia też żądania transferu (druga linia warunku 2). Odrzucone: tylko kontrola odpowiedzi inicjalizacji.
+- **D62b-h** Biblioteka z repozytorium VCS w `ebics/composer.json`: Packagist podaje dla 3.2.1 commit `11c2caf`, którego nie ma w repozytorium (znacznik `v3.2.1` wskazuje `c0cd3d4`, ten z próby S-1; instalacja z Packagist się wywraca). `composer.lock` blokuje `c0cd3d4`. Odrzucone: metadane Packagist (nieinstalowalne), `dev-master#c0cd3d4` (bez wersji).
+- **D62b-i** Wynik zlecenia bez parsowania (format „text”). Odrzucone: `zip_files` (rozpakowanie niezaufanego kontenera w procesie z kluczami, a wyjątek parsera po pozytywnym potwierdzeniu dawałby fałszywe `ack_uncertain`).
+- **D62b-j** Komplet pięciu parametrów BTD wymagany. Odrzucone: opcjonalny zakres i kontener dla innych banków (zmiana przy następnym profilu).
+- **D62b-k** Skrót klucza banku = SHA-256 certyfikatu (jak `DigestResolverV3`) plus zgodność klucza z certyfikatem; do sprawdzenia z listem banku w W-1 (§20.1).
+
+Bramka 2 (niezależny recenzent Opus, tylko odczyt): do uruchomienia przez sesję główną przed dodaniem do indeksu.
+
+Otwarte: zgłoszenie błędu wielu segmentów autorowi biblioteki (§19 w. 2, poza repozytorium); instrukcja instalacji odbiornika (jednostka systemd, poświadczenie, uprawnienia katalogów) w D6-4; wpis w `ChangeLog.md` dopiero, gdy odbiornik da się użyć (D6-3/D6-4).
+
+### 20.6 Bramka 2 (recenzent Opus, tylko odczyt, sesja główna)
+
+0 wysokich. Wszystkie twarde wymagania potwierdzone przez recenzenta: na zewnątrz wychodzi tylko inicjalizacja BTD H005 i potwierdzenie; dokładnie jeden `AuthSignature` w korzeniu każdej odpowiedzi; klucze banku sprawdzane przed `executeDownloadOrder`; zapis przed potwierdzeniem zgodny z 3.2.1; odmowa startu dla `environment=test` i pustej listy hostów; lock: tylko biblioteka `c0cd3d4` i zależności deweloperskie PHPUnit.
+
+| # | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2-1 | średnia | `FileKeyringManager::loadKeyring()` niczego nie odszyfrowuje: złe hasło przechodziło start i każdy przebieg harmonogramu kończył się kodem 1 zamiast 78 | poprawione z Red: start sprawdza klucz prywatny podpisu hasłem (`CryptService::checkPrivateKey`) → `keyring_password_wrong`, kod 78; brak klucza → `keyring_incomplete` |
+| G2-2 | średnia | brak testów podpisu w `body`, podwójnego, w obcej przestrzeni nazw | dopisane (3, charakterystyka — strażnik już odrzucał); atrapa banku: `signaturePlacement` |
+| G2-3 | niska | biblioteka przyjmuje `DigestValue` obejmujący tylko `header`; gdyby bank podpisywał tylko nagłówek, `DataEncryptionInfo` i `ReturnCode` w `body` nie byłyby uwierzytelnione | **otwarte, do S-2**: sprawdzić, co podpisuje bank (H005 wymaga `authenticate="true"` także w `body`); jeśli tylko nagłówek — strażnik liczy skrót sam. Twierdzenie w §20.5 zawężone |
+| G2-4 | niska | inny wyjątek niż `ReceiverFailure` przy starcie szedł do domyślnej obsługi PHP (komunikat i ślad stosu na stderr) | poprawione: odmowa startu z klasą i własnym kodem; test (charakterystyka) |
+| G2-5 | niska | `incoming_mode` dopuszczał zapis dla grupy i innych | poprawione z Red: `mode & 0022` → odmowa |
+| G2-6 | niska | adres banku: port dowolny, `HTTPS://` odrzucane, brak testów sztuczek | poprawione z Red: tylko port domyślny, schemat bez rozróżniania wielkości liter, odrzucane `\`, `@`, `#`, odstępy; testy (port, kropka na końcu, `\@`, `#@`, wielkie litery) |
+| G2-7 | niska | lock: źródło `git@github.com` (SSH), pusty `shasum` | poprawione: repozytorium VCS z `no-api: true`, lock odtworzony — źródło `https://github.com/...` na `c0cd3d4`; `shasum` archiwum GitHuba pusty (archiwum generowane), pinem jest commit |
+| G2-8 | niska | paczka modułu (`release.yml`) zawierała `ebics/` w katalogu WWW Dolibarra | poprawione: `--exclude 'ebics'` (odbiornik instalowany osobno, D6-4) [do potwierdzenia] |
+| G2-9 | info | liczba testów `BankKeyVerifierTest`, nieaktualny „następny krok”, opis kodu 78 | poprawione |
+| G2-10 | info | stała przestrzeni nazw powielona w atrapie; `BtdParameters::toArray()` tylko w testach | atrapa używa `DownloadResponseGuard::NAMESPACE_H005`; `toArray()` zostaje (porównania w testach) |
+| G2-11 | info | `ebics/bin/receive` poza lintem PHP 8.0; brak `failOnDeprecation` | lint dodany w CI; deprecacje biblioteki na 8.5 tylko wyświetlane (nie nasz kod) |
+
+Dowód Red poprawek bramki 2 (zestaw odbiornika, przed zmianą `ebics/src/`): `Tests: 65, Errors: 1, Failures: 3` — `ReceiverApplicationTest::test_b15_wrong_keyring_password_refuses_start_without_any_request` (kod 1 zamiast 78), `ReceiverConfigTest::test_b12_bank_url_tricks_are_refused` (przyjęty `https://…:8443/…`), `test_b12_scheme_and_host_are_case_insensitive` (`bank_url_not_allowed` dla `HTTPS://`), `test_b11_incoming_mode_with_group_or_other_write_is_refused`. Po poprawkach: 65/65.
+
+Znane i otwarte (dla D6-4): zgłoszenie błędu wielu segmentów autorowi biblioteki; rozbieżność Packagist (3.2.1 → commit spoza repozytorium biblioteki) — sygnał ostrzegawczy łańcucha dostaw, instalacja przypięta do commitu z repozytorium; procedura instalacji, jednostka timera, certyfikaty X.509 i weryfikacja przepisu na skrót klucza banku z listem banku (W-1).

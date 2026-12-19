@@ -1,0 +1,23 @@
+#!/usr/bin/env php
+<?php
+
+/*
+ * Jeden przebieg odbiornika EBICS (docs/specs/odbior-ebics.md §4, §20): uruchamiany przez timer
+ * systemu jako użytkownik odbiornika, z hasłem do kluczy z poświadczenia usługi
+ * ($CREDENTIALS_DIRECTORY). Użycie: receive --config=/ścieżka/do/receiver.json
+ * Kod wyjścia: BankImport\Ebics\ExitCode.
+ */
+
+use BankImport\Ebics\ExitCode;
+use BankImport\Ebics\ReceiverApplication;
+
+require dirname(__DIR__) . '/vendor/autoload.php';
+
+$configFile = ReceiverApplication::configPath(array_slice($argv, 1));
+if ($configFile === null) {
+    fwrite(STDERR, 'usage: receive ' . ReceiverApplication::CONFIG_OPTION . "PATH\n");
+    exit(ExitCode::START_REFUSED);
+}
+$credentials = getenv('CREDENTIALS_DIRECTORY');
+$application = new ReceiverApplication(dirname(__DIR__) . '/profiles', $credentials === false ? null : $credentials, null, STDERR);
+exit($application->run($configFile));

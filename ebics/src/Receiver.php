@@ -173,12 +173,13 @@ final class Receiver
     }
 
     /**
-     * Opis wyjątku do dziennika: klasa i — tylko dla własnych błędów odbiornika — kod przyczyny.
-     * Komunikat obcego wyjątku może zawierać tekst odpowiedzi banku, więc nigdy nie jest zapisywany.
+     * Opis wyjątku do dziennika i na stderr polecenia: klasa i — tylko dla własnych błędów odbiornika —
+     * kod przyczyny. Komunikat obcego wyjątku może zawierać tekst odpowiedzi banku, więc nigdy nie jest
+     * zapisywany.
      *
      * @return array{exception: string, reason?: string}
      */
-    private static function describe(\Throwable $error): array
+    public static function describe(\Throwable $error): array
     {
         $fields = ['exception' => get_class($error)];
         if ($error instanceof ReceiverFailure) {

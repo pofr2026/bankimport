@@ -2,6 +2,7 @@
 
 namespace BankImport\Tests\Support\Ebics;
 
+use BankImport\Ebics\DownloadTransport;
 use BankImport\Ebics\PackageArchive;
 use BankImport\Ebics\ReceiptJournal;
 use BankImport\Ebics\Receiver;
@@ -40,7 +41,7 @@ final class ReceiverWorkspace
     }
 
     /** @param (callable(): string)|null $clock zegar dziennika; domyślnie stały CLOCK */
-    public function receiver(ScriptedTransport $transport, int $maxPackages = self::MAX_PACKAGES, ?callable $clock = null): Receiver
+    public function receiver(DownloadTransport $transport, int $maxPackages = self::MAX_PACKAGES, ?callable $clock = null): Receiver
     {
         return new Receiver(
             $transport,

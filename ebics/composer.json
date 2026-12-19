@@ -1,0 +1,41 @@
+{
+    "name": "bankimport/ebics-receiver",
+    "description": "Odbiornik wyciągów EBICS modułu BankImport (osobny proces CLI, docs/specs/odbior-ebics.md §4).",
+    "type": "project",
+    "license": "MIT",
+    "repositories": [
+        {
+            "type": "vcs",
+            "url": "https://github.com/ebics-api/ebics-client-php.git",
+            "no-api": true
+        }
+    ],
+    "require": {
+        "php": "^8.5",
+        "ext-bcmath": "*",
+        "ext-openssl": "*",
+        "ext-dom": "*",
+        "ext-json": "*",
+        "ebics-api/ebics-client-php": "3.2.1"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^12.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "BankImport\\Ebics\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "BankImport\\Ebics\\Tests\\": "tests/",
+            "BankImport\\Tests\\Support\\Ebics\\": "../tests/Support/Ebics/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "scripts": {
+        "test": "phpunit"
+    }
+}

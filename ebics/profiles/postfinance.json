@@ -1,0 +1,10 @@
+{
+    "ebics_version": "3.0",
+    "btd": {
+        "service_name": "EOP",
+        "scope": "CH",
+        "message_name": "camt.053",
+        "container": "ZIP"
+    },
+    "allowed_hosts": []
+}

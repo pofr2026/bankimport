@@ -31,8 +31,9 @@ jobs:
 
       - name: Syntax check (php -l)
         run: |
-          find . \( -path ./vendor -o -path ./build -o -path ./.git \) -prune -o -type f -name '*.php' -print0 \
+          find . \( -path ./vendor -o -path ./ebics/vendor -o -path ./build -o -path ./.git \) -prune -o -type f -name '*.php' -print0 \
             | xargs -0 -n1 php -l > /dev/null
+          php -l ebics/bin/receive > /dev/null
 
   test:
     name: Test (PHP ${{ matrix.php }})
@@ -49,6 +50,30 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: PHPUnit
+        run: vendor/bin/phpunit
+
+  ebics:
+    # Odbiornik EBICS (docs/specs/odbior-ebics.md §20): własny pakiet w ebics/, PHP 8.5 z bcmath
+    # jak biblioteka ebics-api/ebics-client-php; testy tylko z atrapą banku w procesie.
+    name: Receiver EBICS (PHP 8.5)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ebics
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: bcmath, curl, dom, json, openssl, zip, zlib
 
       - name: Install dependencies
         run: composer install --no-interaction --prefer-dist
