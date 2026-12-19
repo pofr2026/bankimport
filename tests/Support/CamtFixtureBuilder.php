@@ -19,10 +19,11 @@ namespace BankImport\Tests\Support;
  * Wpis:
  *   amount, cd (CRDT|DBIT), status (domyślnie BOOK), bookingDate, bookingDateTime,
  *   valueDate, ref (AcctSvcrRef), ntryRef, currency, reversal, batch (Btch/NbOfTxs),
- *   omit (lista: 'Amt', 'CdtDbtInd', 'Sts', 'BookgDt'), details.
+ *   omit (lista: 'Amt', 'CdtDbtInd', 'Sts', 'BookgDt'), details, additionalInfo (AddtlNtryInf).
  * Szczegół:
  *   amount (null = bez Amt), cd, currency, ref, e2e, txId, uetr (tylko wersja 08).
- *   rmtInf (surowa zawartość bloku RmtInf, np. `<Strd>…</Strd>`; dopisywana po CdtDbtInd).
+ *   rmtInf (surowa zawartość bloku RmtInf, np. `<Strd>…</Strd>`; dopisywana po CdtDbtInd),
+ *   debtor, creditor (nazwa w RltdPties), debtorIban, creditorIban (IBAN kontrahenta, §31).
  */
 final class CamtFixtureBuilder
 {
@@ -246,6 +247,7 @@ final class CamtFixtureBuilder
             }
             $xml .= "        </NtryDtls>\n";
         }
+        $xml .= self::optionalLine('AddtlNtryInf', $e['additionalInfo'] ?? null);
         return $xml . "      </Ntry>\n";
     }
 
@@ -265,6 +267,18 @@ final class CamtFixtureBuilder
             $xml .= '<Amt Ccy="' . ($d['currency'] ?? $entryCurrency) . '">' . $d['amount'] . '</Amt>';
         }
         $xml .= self::optional('CdtDbtInd', $d['cd'] ?? null);
+        $parties = '';
+        foreach (['Dbtr' => 'debtor', 'Cdtr' => 'creditor'] as $tag => $key) {
+            if (isset($d[$key])) {
+                $parties .= '<' . $tag . '><Nm>' . htmlspecialchars($d[$key], ENT_XML1) . '</Nm></' . $tag . '>';
+            }
+            if (isset($d[$key . 'Iban'])) {
+                $parties .= '<' . $tag . 'Acct><Id><IBAN>' . $d[$key . 'Iban'] . '</IBAN></Id></' . $tag . 'Acct>';
+            }
+        }
+        if ($parties !== '') {
+            $xml .= '<RltdPties>' . $parties . '</RltdPties>';
+        }
         if (isset($d['rmtInf'])) {
             $xml .= '<RmtInf>' . $d['rmtInf'] . '</RmtInf>';
         }

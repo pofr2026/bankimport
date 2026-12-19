@@ -21,7 +21,7 @@ final class WritePathChokePointTest extends TestCase
     private const ROOT = __DIR__ . '/../..';
 
     /** Katalogi i pliki z kodem wykonywanym przez Dolibarra (bez vendor, testów i dokumentacji). */
-    private const SOURCES = ['core', 'admin', 'import.php'];
+    private const SOURCES = ['core', 'admin', 'import.php', 'reconcile.php'];
 
     /**
      * Wywołania i klasy rdzenia, które zapisują dane finansowe. `Payment\w*` obejmuje klasy
@@ -163,6 +163,20 @@ final class WritePathChokePointTest extends TestCase
         )), $writes, 'every write of the decision register is inventoried');
         $this->assertSame($writes, $ownTable, 'and names one of its own tables');
         $this->assertSame([], self::calls($file, $source, '/->\s*(' . self::CORE_WRITE_METHODS . '|writePlan)\s*\(/'));
+    }
+
+    /**
+     * 2E-11: ekran wyniku (reconcile.php) jest tylko klejem HTTP: żadnego zapytania SQL, żadnej
+     * metody zapisu rdzenia ani writePlan(); zapisuje wyłącznie przez rejestry modułu.
+     */
+    public function test_2e11_reconcile_page_has_no_sql_and_no_core_writes(): void
+    {
+        $file = 'reconcile.php';
+        $source = (string) file_get_contents(self::ROOT . '/' . $file);
+        $this->assertSame([], self::sqlWrites($file, $source));
+        $this->assertSame(0, preg_match('/->\s*query\s*\(|MAIN_DB_PREFIX|\bllx_/', PhpSource::withoutComments($source)), 'no SQL of its own');
+        $this->assertSame([], self::calls($file, $source, '/->\s*(' . self::CORE_WRITE_METHODS . '|writePlan|create|update|delete)\s*\(|\bnew\s+\\\\?(Account|AccountLine)\b/'));
+        $this->assertContains($file, self::phpFiles(), 'part of the inventory');
     }
 
     public function test_the_inventory_recognises_new_write_paths(): void

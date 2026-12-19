@@ -159,6 +159,30 @@ final class DolibarrLedger implements LedgerSource
     }
 
     /**
+     * Etykiety linii tego rachunku do ekranu wyniku (§31); linie innego rachunku pomijane.
+     *
+     * @param list<int> $ids
+     * @return array<int, string> etykieta po identyfikatorze linii
+     */
+    public function labels(array $ids): array
+    {
+        $ids = array_map('intval', $ids);
+        if ($ids === array()) {
+            return array();
+        }
+        $resql = $this->db->query('SELECT rowid, label FROM ' . MAIN_DB_PREFIX . 'bank WHERE fk_account = ' . $this->ledgerAccount->accountId
+            . ' AND rowid IN (' . implode(', ', $ids) . ')');
+        if (!$resql) {
+            $this->fail('labels ' . $this->db->lasterror());
+        }
+        $labels = array();
+        while ($obj = $this->db->fetch_object($resql)) {
+            $labels[(int) $obj->rowid] = (string) $obj->label;
+        }
+        return $labels;
+    }
+
+    /**
      * Linie tylko tego rachunku (warunek `fk_account` zawsze, także dla odczytu po identyfikatorze:
      * linia przeniesiona na inny rachunek przestaje należeć do decyzji tego rachunku).
      *

@@ -1,0 +1,608 @@
+<?php
+/* BankImport — reconcile result screen (docs/specs/tryb-uzgadniaj.md §31).
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+// HTTP glue only: the register classes decide (account of the current entity in reconcile mode,
+// rules of every decision, archive) and never write outside the module's tables. This page checks the
+// right and, through main.inc.php, the CSRF token of every action: CSRFCHECK_WITH_TOKEN makes every POST
+// and every request with `action` need a valid token whatever MAIN_SECURITY_CSRF_WITH_TOKEN says.
+if (!defined('CSRFCHECK_WITH_TOKEN')) {
+	define('CSRFCHECK_WITH_TOKEN', '1');
+}
+
+// Load Dolibarr environment
+$res = 0;
+// Try main.inc.php into web root known defined into CONTEXT_DOCUMENT_ROOT (not always defined)
+if (!$res && !empty($_SERVER["CONTEXT_DOCUMENT_ROOT"])) {
+	$res = @include $_SERVER["CONTEXT_DOCUMENT_ROOT"]."/main.inc.php";
+}
+// Try main.inc.php into web root detected using web root calculated from SCRIPT_FILENAME
+$tmp = empty($_SERVER['SCRIPT_FILENAME']) ? '' : $_SERVER['SCRIPT_FILENAME'];
+$tmp2 = realpath(__FILE__);
+$i = strlen($tmp) - 1;
+$j = strlen($tmp2) - 1;
+while ($i > 0 && $j > 0 && isset($tmp[$i]) && isset($tmp2[$j]) && $tmp[$i] == $tmp2[$j]) {
+	$i--;
+	$j--;
+}
+if (!$res && $i > 0 && file_exists(substr($tmp, 0, ($i + 1))."/main.inc.php")) {
+	$res = @include substr($tmp, 0, ($i + 1))."/main.inc.php";
+}
+if (!$res && $i > 0 && file_exists(dirname(substr($tmp, 0, ($i + 1)))."/main.inc.php")) {
+	$res = @include dirname(substr($tmp, 0, ($i + 1)))."/main.inc.php";
+}
+// Try main.inc.php using relative path
+if (!$res && file_exists("../main.inc.php")) {
+	$res = @include "../main.inc.php";
+}
+if (!$res && file_exists("../../main.inc.php")) {
+	$res = @include "../../main.inc.php";
+}
+if (!$res && file_exists("../../../main.inc.php")) {
+	$res = @include "../../../main.inc.php";
+}
+if (!$res) {
+	die("Include of main fails");
+}
+
+require_once __DIR__ . '/core/class/ReconcileScreen.php';
+
+use BankImport\AccountModeStore;
+use BankImport\DecisionRegister;
+use BankImport\DolibarrLedger;
+use BankImport\EvidenceRegistry;
+use BankImport\ReconcileScreen;
+use BankImport\Reconcile\AccountModePolicy;
+use BankImport\Reconcile\LedgerLine;
+use BankImport\Reconcile\Money;
+use BankImport\Reconcile\PriorAssignment;
+use BankImport\Reconcile\ReconcileEngine;
+use BankImport\Reconcile\ReconcileOutcome;
+use BankImport\Reconcile\StatementChecks;
+use BankImport\Reconcile\StatementFingerprint;
+
+// Security check before anything else: reading the result and every action need the reconcile right.
+if (!$user->hasRight('bankimport', ReconcileScreen::RIGHT)) {
+	accessforbidden();
+}
+
+require_once __DIR__ . '/core/class/BankImport.class.php';
+require_once __DIR__ . '/core/class/AccountModeStore.php';
+require_once __DIR__ . '/core/class/DecisionRegister.php';
+require_once __DIR__ . '/core/class/EvidenceRegistry.php';
+require_once __DIR__ . '/core/class/DolibarrLedger.php';
+
+$langs->loadLangs(array('banks', 'bankimport@bankimport'));
+
+$action = GETPOST('action', 'aZ09');
+$accountId = GETPOSTINT('accountid');
+$evidenceIds = array_values(array_filter(array_map('intval', (array) GETPOST('evidence', 'array:int'))));
+
+$registry = new EvidenceRegistry($db);
+$register = new DecisionRegister($db);
+$refusal = static function (string $code) use ($langs): string {
+	return ReconcileScreen::label($langs, ReconcileScreen::KEY_REFUSED, $code);
+};
+// The view of the account and scope; actions end with a redirect to it, so a reload repeats nothing (D2E-d).
+$viewUrl = static function (int $accountId, array $evidenceIds): string {
+	$query = array('accountid' => $accountId);
+	if ($evidenceIds !== array()) {
+		$query['evidence'] = $evidenceIds;
+	}
+	return dol_buildpath(ReconcileScreen::PAGE_PATH, 1).'?'.http_build_query($query);
+};
+// Scope of a run: the chosen files, or every file loaded for the account (D2E-c).
+$scopeOf = static function (int $accountId, array $evidenceIds) use ($registry) {
+	if ($evidenceIds !== array()) {
+		return $evidenceIds;
+	}
+	$loaded = $registry->loaded($accountId);
+	return is_string($loaded) ? $loaded : array_column($loaded, 'evidence');
+};
+
+/*
+ * Actions (POST with a valid token, checked by main.inc.php)
+ */
+if ($action !== '' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+	$note = GETPOST('note', 'alphanohtml');
+	if ($action === 'upload') {
+		$file = $_FILES['statement'] ?? array();
+		if (empty($file['tmp_name']) || !is_uploaded_file($file['tmp_name'])) {
+			setEventMessages($langs->trans('BANKIMPORT_Choose_file'), null, 'errors');
+		} elseif ($file['size'] > BankImport::MAX_FILE_SIZE) {
+			setEventMessages($langs->trans('BANKIMPORT_Reconcile_FileTooLarge', BankImport::maxFileSizeLabel()), null, 'errors');
+		} else {
+			$result = $registry->ingest($accountId, (string) file_get_contents($file['tmp_name']), EvidenceRegistry::CHANNEL_UPLOAD, $user);
+			if ($result['refusal'] !== null) {
+				setEventMessages($refusal($result['refusal']), null, 'errors');
+			} else {
+				$registered = count(array_filter(array_column($result['statements'], 'registered')));
+				setEventMessages($langs->trans($registered > 0 ? 'BANKIMPORT_Reconcile_Uploaded' : 'BANKIMPORT_Reconcile_AlreadyRegistered', $registered), null, 'mesgs');
+				$conflicting = array_filter($result['statements'], static function (array $s): bool {
+					return $s['classification'] === StatementFingerprint::CONTENT_CONFLICT;
+				});
+				if ($conflicting !== array()) {
+					setEventMessages($langs->trans('BANKIMPORT_Reconcile_ContentConflicts', count($conflicting)), null, 'warnings');
+				}
+			}
+		}
+	} elseif ($action === 'decide' || $action === 'acceptall') {
+		$scope = $scopeOf($accountId, $evidenceIds);
+		if (is_string($scope)) {
+			setEventMessages($refusal($scope), null, 'errors');
+		} elseif ($action === 'decide') {
+			$bank = array_values(array_filter((array) GETPOST('bank', 'array:aZ09'), 'strlen'));
+			$lines = array_values(array_filter(array_map('intval', (array) GETPOST('line', 'array:int'))));
+			$result = $register->record($accountId, $scope, GETPOST('type', 'aZ09'), $bank, $lines, $note, $user);
+			if ($result['refusal'] !== null) {
+				// A broken rule names its errors (ManualDecisionValidator and register codes) below the refusal.
+				$details = $result['errors'] === array() ? null : array_map($refusal, $result['errors']);
+				setEventMessages($refusal($result['refusal']), $details, 'errors');
+			} else {
+				setEventMessages($langs->trans('BANKIMPORT_Reconcile_DecisionSaved'), null, 'mesgs');
+			}
+			if ($result['invalidated'] !== array()) {
+				setEventMessages($langs->trans('BANKIMPORT_Reconcile_Invalidated', count($result['invalidated'])), null, 'warnings');
+			}
+		} else {
+			// Every proposed pair through its own record(accept): each one checked against a fresh run (D2E-e).
+			$outcome = $register->result($accountId, $scope);
+			$accepted = 0;
+			$refused = 0;
+			foreach ($outcome->status === ReconcileOutcome::STATUS_COMPUTED ? $outcome->match->pairs : array() as $pair) {
+				if ($pair['state'] !== ReconcileEngine::STATE_PROPOSED) {
+					continue;
+				}
+				$result = $register->record($accountId, $scope, PriorAssignment::TYPE_ACCEPT, array($pair['bankIdentity']), array($pair['ledgerLineId']), '', $user);
+				$result['refusal'] === null ? $accepted++ : $refused++;
+			}
+			if ($outcome->status !== ReconcileOutcome::STATUS_COMPUTED) {
+				setEventMessages($refusal((string) $outcome->refusal), null, 'errors');
+			} else {
+				setEventMessages($langs->trans('BANKIMPORT_Reconcile_AcceptedAll', $accepted, $refused), null, $refused > 0 ? 'warnings' : 'mesgs');
+			}
+		}
+	} elseif ($action === 'revoke') {
+		$result = $register->revoke($accountId, GETPOSTINT('decision'), $note, $user);
+		setEventMessages($result['refusal'] === null ? $langs->trans('BANKIMPORT_Reconcile_DecisionRevoked') : $refusal($result['refusal']), null, $result['refusal'] === null ? 'mesgs' : 'errors');
+	} elseif ($action === 'rebuild') {
+		$result = $registry->rebuild($accountId);
+		setEventMessages($result === null ? $langs->trans('BANKIMPORT_Reconcile_Rebuilt') : $refusal($result), null, $result === null ? 'mesgs' : 'errors');
+	}
+	header('Location: '.$viewUrl($accountId, $evidenceIds));
+	exit;
+}
+
+/*
+ * View
+ */
+llxHeader('', $langs->trans('BANKIMPORT_Reconcile_Title'));
+print load_fiche_titre($langs->trans('BANKIMPORT_Reconcile_Title'));
+
+// Accounts of the current entity in reconcile mode (the mode is chosen by an administrator, §4.1).
+$modeAccounts = (new AccountModeStore($db))->accounts();
+$reconcileAccounts = array_values(array_filter((array) $modeAccounts, static function (array $a): bool {
+	return $a['mode'] === AccountModePolicy::MODE_RECONCILE;
+}));
+print '<form method="get" action="'.dol_buildpath(ReconcileScreen::PAGE_PATH, 1).'">';
+print $langs->trans('BANKIMPORT_Bank_account').' <select name="accountid">';
+print '<option value="0">&nbsp;</option>';
+foreach ($reconcileAccounts as $a) {
+	print '<option value="'.((int) $a['id']).'"'.($a['id'] === $accountId ? ' selected' : '').'>'.dol_escape_htmltag($a['ref'].' - '.$a['label']).'</option>';
+}
+print '</select> <input type="submit" class="button smallpaddingimp" value="'.$langs->trans('BANKIMPORT_Reconcile_Show').'"></form><br>';
+if ($modeAccounts !== null && $reconcileAccounts === array()) {
+	print '<div class="info">'.$langs->trans('BANKIMPORT_Reconcile_NoAccount').'</div>';
+}
+
+$ledger = $accountId > 0 ? DolibarrLedger::open($db, $accountId) : null;
+if (is_string($ledger)) {
+	print '<div class="error">'.dol_escape_htmltag($refusal($ledger)).'</div>';
+	$ledger = null;
+}
+
+if ($ledger !== null) {
+	$account = $ledger->account();
+	$currency = $account->currency;
+	$amount = static function (?int $minor) use ($langs, $currency): string {
+		return $minor === null ? '' : price(Money::toDecimal($minor, $currency), 0, $langs, 1, -1, -1, $currency);
+	};
+	$day = static function (?string $date): string {
+		return $date === null ? '' : dol_print_date(dol_stringtotime($date, 1), 'day', 'gmt');
+	};
+	$text = static function (string $value) use ($account): string {
+		$shown = ReconcileScreen::displayText($value, $account);
+		return '<span title="'.dol_escape_htmltag($shown).'">'.dol_escape_htmltag(dol_trunc($shown, ReconcileScreen::DESCRIPTION_LENGTH)).'</span>';
+	};
+	$label = static function (string $prefix, ?string $code) use ($langs): string {
+		return $code === null ? '' : dol_escape_htmltag(ReconcileScreen::label($langs, $prefix, $code));
+	};
+	$hidden = static function (int $accountId, array $evidenceIds): string {
+		$html = '<input type="hidden" name="token" value="'.newToken().'"><input type="hidden" name="accountid" value="'.$accountId.'">';
+		foreach ($evidenceIds as $id) {
+			$html .= '<input type="hidden" name="evidence[]" value="'.((int) $id).'">';
+		}
+		return $html;
+	};
+	$section = static function (string $key) use ($langs): void {
+		print '<br>'.load_fiche_titre($langs->trans($key), '', '');
+	};
+	$none = static function (int $columns) use ($langs): void {
+		print '<tr class="oddeven"><td colspan="'.$columns.'"><span class="opacitymedium">'.$langs->trans('BANKIMPORT_Reconcile_None').'</span></td></tr>';
+	};
+
+	// Upload of a bank file (camt.053 or camt.054) into the archive of this account.
+	print '<form method="post" enctype="multipart/form-data" action="'.dol_buildpath(ReconcileScreen::PAGE_PATH, 1).'">';
+	print $hidden($accountId, $evidenceIds).'<input type="hidden" name="action" value="upload"><input type="hidden" name="uploadform" value="1">';
+	print $langs->trans('BANKIMPORT_Reconcile_LoadFile').' <input type="file" name="statement" accept=".xml,text/xml,application/xml" required> ';
+	print '<input type="submit" class="button smallpaddingimp" value="'.$langs->trans('BANKIMPORT_Reconcile_Load').'"></form>';
+
+	// Register state: headers of another fingerprint recipe need a rebuild (D2C-o); content conflicts.
+	$conflicts = $registry->conflicts($accountId);
+	if ($conflicts === EvidenceRegistry::REFUSED_REBUILD_NEEDED) {
+		print '<div class="warning">'.dol_escape_htmltag($refusal($conflicts));
+		print ' <form method="post" style="display:inline" action="'.dol_buildpath(ReconcileScreen::PAGE_PATH, 1).'">'.$hidden($accountId, $evidenceIds);
+		print '<input type="hidden" name="action" value="rebuild"><input type="submit" class="button smallpaddingimp" value="'.$langs->trans('BANKIMPORT_Reconcile_Rebuild').'"></form></div>';
+	} elseif (is_string($conflicts)) {
+		print '<div class="error">'.dol_escape_htmltag($refusal($conflicts)).'</div>';
+	} elseif ($conflicts !== array()) {
+		print '<div class="warning">'.$langs->trans('BANKIMPORT_Reconcile_ContentConflicts', count($conflicts)).'</div>';
+	}
+
+	// Files loaded for the account: the scope of the run.
+	$section('BANKIMPORT_Reconcile_Evidence');
+	$loaded = $registry->loaded($accountId);
+	$scope = $evidenceIds;
+	if (is_string($loaded)) {
+		print '<div class="error">'.dol_escape_htmltag($refusal($loaded)).'</div>';
+		$loaded = array();
+	} elseif ($scope === array()) {
+		$scope = array_column($loaded, 'evidence');
+	}
+	print '<form method="get" action="'.dol_buildpath(ReconcileScreen::PAGE_PATH, 1).'"><input type="hidden" name="accountid" value="'.$accountId.'">';
+	print '<table class="noborder centpercent"><tr class="liste_titre"><td></td><td>'.$langs->trans('BANKIMPORT_Reconcile_LoadedOn').'</td><td>'.$langs->trans('BANKIMPORT_Reconcile_Message').'</td>';
+	print '<td>'.$langs->trans('BANKIMPORT_Reconcile_Statement').'</td><td>'.$langs->trans('BANKIMPORT_Reconcile_Period').'</td></tr>';
+	foreach ($loaded as $file) {
+		print '<tr class="oddeven"><td><input type="checkbox" name="evidence[]" value="'.$file['evidence'].'"'.(in_array($file['evidence'], $scope, true) ? ' checked' : '').'></td>';
+		print '<td>'.dol_escape_htmltag($file['date']).'</td><td>'.dol_escape_htmltag($file['messageType'].' ('.$file['channel'].')').'</td><td>';
+		print implode('<br>', array_map(static function (array $s) use ($text): string {
+			return $text((string) $s['statementId']).($s['seq'] === null ? '' : ' #'.dol_escape_htmltag($s['seq']));
+		}, $file['statements']));
+		print '</td><td>'.implode('<br>', array_map(static function (array $s) use ($day): string {
+			return $day($s['dateFrom']).' – '.$day($s['dateTo']);
+		}, $file['statements'])).'</td></tr>';
+	}
+	if ($loaded === array()) {
+		$none(5);
+	}
+	print '</table><input type="submit" class="button smallpaddingimp" value="'.$langs->trans('BANKIMPORT_Reconcile_Recalculate').'"></form>';
+
+	$outcome = $scope === array() ? null : $register->result($accountId, $scope);
+	if ($outcome !== null && $outcome->status !== ReconcileOutcome::STATUS_COMPUTED) {
+		print '<br><div class="error">'.dol_escape_htmltag($refusal((string) $outcome->refusal)).'</div>';
+	}
+
+	if ($outcome !== null) {
+		// Files the parser refused, and the checks of every statement and notification (§6).
+		$section('BANKIMPORT_Reconcile_Checks');
+		print '<table class="noborder centpercent"><tr class="liste_titre"><td>'.$langs->trans('BANKIMPORT_Reconcile_Statement').'</td>';
+		print '<td>'.$langs->trans('BANKIMPORT_Verification_Check').'</td><td>'.$langs->trans('BANKIMPORT_Verification_Status').'</td>';
+		print '<td>'.$langs->trans('BANKIMPORT_Verification_Detail').'</td></tr>';
+		foreach ($outcome->files as $file) {
+			foreach ($file['errors'] as $error) {
+				$where = array_diff_key($error, array('code' => true));
+				print '<tr class="oddeven"><td>#'.((int) $file['file']).'</td><td colspan="2">'.$label(ReconcileScreen::KEY_FILE_ERROR, (string) $error['code']).'</td>';
+				print '<td>'.dol_escape_htmltag(implode(' ', $where)).'</td></tr>';
+			}
+		}
+		$checkCount = 0;
+		foreach (array_merge($outcome->statements, array(array('statementId' => '', 'checks' => $outcome->continuity))) as $statement) {
+			foreach ($statement['checks'] as $check) {
+				if ($check['status'] === StatementChecks::STATUS_OK) {
+					$checkCount++;
+					continue;
+				}
+				$shown = static function ($value) use ($check, $amount): string {
+					return is_int($value) && in_array($check['check'], ReconcileScreen::AMOUNT_CHECKS, true) ? $amount($value) : (string) $value;
+				};
+				$compared = is_int($check['expected']) || is_int($check['actual'])
+					? $langs->trans('BANKIMPORT_Reconcile_ExpectedActual', $shown($check['expected']), $shown($check['actual'])) : '';
+				print '<tr class="oddeven"><td>'.$text((string) $check['stmt']).'</td><td>'.$label(ReconcileScreen::KEY_CHECK, $check['check']).'</td>';
+				print '<td>'.$label(ReconcileScreen::KEY_STATUS, $check['status']).'</td>';
+				print '<td>'.$label(ReconcileScreen::KEY_CHECK_DETAIL, (string) $check['detail']).' '.dol_escape_htmltag(trim((string) $check['ref'].' '.$compared)).'</td></tr>';
+			}
+		}
+		print '<tr class="oddeven"><td colspan="4"><span class="opacitymedium">'.$langs->trans('BANKIMPORT_Reconcile_ChecksOk', $checkCount).'</span></td></tr>';
+		foreach ((array) ($outcome->link['unlinked'] ?? array()) as $unlinked) {
+			print '<tr class="oddeven"><td>'.$text((string) $unlinked['notificationId']).'</td><td>'.$langs->trans('BANKIMPORT_Reconcile_NotificationUnlinked').'</td>';
+			print '<td></td><td>'.$label(ReconcileScreen::KEY_UNLINKED, (string) ($unlinked['reason'] ?? '')).'</td></tr>';
+		}
+		foreach ((array) ($outcome->link['conflicts'] ?? array()) as $linkConflict) {
+			print '<tr class="oddeven"><td>'.$text((string) $linkConflict['notificationId']).'</td><td>'.$label(ReconcileScreen::KEY_CONFLICT, (string) $linkConflict['type']).'</td><td></td><td></td></tr>';
+		}
+		print '</table>';
+	}
+
+	if ($outcome !== null && $outcome->status === ReconcileOutcome::STATUS_COMPUTED) {
+		$match = $outcome->match;
+		$positions = $outcome->positions;
+		$decisions = $register->effective($accountId);
+		$history = $register->history($accountId);
+		$decisions = is_string($decisions) ? array() : $decisions;
+		$historyById = is_string($history) ? array() : array_column($history, null, 'id');
+
+		// Lines of every list, read once, with their labels.
+		$lineIds = array();
+		$matchRows = $match->toArray();
+		array_walk_recursive($matchRows, static function ($value, $key) use (&$lineIds): void {
+			if ($key === 'ledgerLineId' && $value !== null) {
+				$lineIds[] = (int) $value;
+			}
+		});
+		foreach (array_merge($match->ambiguous, $match->conflicts) as $group) {
+			$lineIds = array_merge($lineIds, $group['ledgerLineIds']);
+		}
+		foreach ($decisions as $decision) {
+			$lineIds = array_merge($lineIds, $decision->ledgerLineIds());
+		}
+		$lineIds = array_values(array_unique($lineIds));
+		try {
+			$lines = array();
+			foreach ($ledger->linesById($lineIds) as $line) {
+				$lines[$line->id] = $line;
+			}
+			$labels = $ledger->labels($lineIds);
+		} catch (\RuntimeException $e) {
+			$lines = array();
+			$labels = array();
+			print '<div class="error">'.dol_escape_htmltag($refusal(AccountModeStore::UNREADABLE)).'</div>';
+		}
+
+		// Cells of a bank position (date, amount, description) and of a line (link, date, amount, label).
+		$bankCells = static function (string $identity) use ($positions, $day, $amount, $text, $label): string {
+			$position = $positions->find($identity);
+			if ($position === null) {
+				return '<td colspan="3"><span class="opacitymedium">'.$label(ReconcileScreen::KEY_REFUSED, DecisionRegister::ERROR_UNKNOWN_BANK_ITEM).'</span></td>';
+			}
+			$description = $positions->description($identity);
+			$level = $position['level'] === ReconcileEngine::LEVEL_DETAIL ? $label(ReconcileScreen::KEY_LEVEL, $position['level']).' · ' : '';
+			return '<td>'.$day($position['bookingDate']).'</td><td class="right nowraponall">'.$amount($position['amountMinor']).'</td>'
+				.'<td>'.$level.$text(trim($description['name'].' · '.$description['text'], ' ·')).'</td>';
+		};
+		$lineCells = static function (int $lineId) use ($lines, $labels, $day, $amount, $text): string {
+			$line = $lines[$lineId] ?? null;
+			$link = '<a href="'.DOL_URL_ROOT.'/compta/bank/line.php?rowid='.$lineId.'">'.$lineId.'</a>';
+			if (!$line instanceof LedgerLine) {
+				return '<td>'.$link.'</td><td colspan="3"></td>';
+			}
+			return '<td>'.$link.'</td><td>'.$day($line->operationDate).'</td><td class="right nowraponall">'.$amount($line->amountMinor).'</td>'
+				.'<td>'.$text($labels[$lineId] ?? '').'</td>';
+		};
+		$flags = static function (array $codes) use ($label): string {
+			return implode(', ', array_map(static function (string $flag) use ($label): string {
+				return $label(ReconcileScreen::KEY_FLAG, $flag);
+			}, $codes));
+		};
+		$pairForm = static function (string $type, string $identity, int $lineId, string $buttonKey) use ($hidden, $accountId, $evidenceIds, $langs): string {
+			return '<form method="post" style="display:inline" action="'.dol_buildpath(ReconcileScreen::PAGE_PATH, 1).'">'.$hidden($accountId, $evidenceIds)
+				.'<input type="hidden" name="action" value="decide"><input type="hidden" name="type" value="'.$type.'">'
+				.'<input type="hidden" name="bank[]" value="'.dol_escape_htmltag($identity).'"><input type="hidden" name="line[]" value="'.$lineId.'">'
+				.'<input type="submit" class="button smallpaddingimp" value="'.$langs->trans($buttonKey).'"></form>';
+		};
+		$bankHead = '<td>'.$langs->trans('BANKIMPORT_Reconcile_BookingDate').'</td><td class="right">'.$langs->trans('BANKIMPORT_Preview_Col_Amount').'</td><td>'.$langs->trans('BANKIMPORT_Reconcile_Description').'</td>';
+		$lineHead = '<td>'.$langs->trans('BANKIMPORT_Reconcile_Line').'</td><td>'.$langs->trans('BANKIMPORT_Preview_Col_Date').'</td><td class="right">'.$langs->trans('BANKIMPORT_Preview_Col_Amount').'</td><td>'.$langs->trans('BANKIMPORT_Preview_Col_Label').'</td>';
+
+		// Rules and period of this run (constants of the module, D2E-h).
+		$section('BANKIMPORT_Reconcile_Rules');
+		print '<table class="noborder centpercent">';
+		foreach ($outcome->rules->toArray() as $rule => $value) {
+			print '<tr class="oddeven"><td>'.$label(ReconcileScreen::KEY_RULE, $rule).'</td><td>'.dol_escape_htmltag(is_int($value) ? (string) $value : $day((string) $value)).'</td></tr>';
+		}
+		print '</table>';
+
+		// Pairs: proposals of the engine and confirmed decisions.
+		$section('BANKIMPORT_Reconcile_Pairs');
+		$proposed = count(array_filter($match->pairs, static function (array $p): bool {
+			return $p['state'] === ReconcileEngine::STATE_PROPOSED;
+		}));
+		if ($proposed > 0) {
+			print '<form method="post" action="'.dol_buildpath(ReconcileScreen::PAGE_PATH, 1).'">'.$hidden($accountId, $evidenceIds);
+			print '<input type="hidden" name="action" value="acceptall"><input type="submit" class="button" value="'.$langs->trans('BANKIMPORT_Reconcile_AcceptAll', $proposed).'"></form>';
+		}
+		print '<table class="noborder centpercent"><tr class="liste_titre">'.$bankHead.$lineHead.'<td>'.$langs->trans('BANKIMPORT_Reconcile_Basis').'</td><td>'.$langs->trans('BANKIMPORT_Preview_Col_Status').'</td><td></td></tr>';
+		foreach ($match->pairs as $pair) {
+			print '<tr class="oddeven">'.$bankCells($pair['bankIdentity']).$lineCells($pair['ledgerLineId']);
+			print '<td>'.$label(ReconcileScreen::KEY_BASIS, $pair['basis']).'</td><td>'.$label(ReconcileScreen::KEY_STATE, $pair['state']).'</td><td class="nowraponall">';
+			if ($pair['state'] === ReconcileEngine::STATE_PROPOSED) {
+				print $pairForm(PriorAssignment::TYPE_ACCEPT, $pair['bankIdentity'], $pair['ledgerLineId'], 'BANKIMPORT_Reconcile_Accept').' ';
+				print $pairForm(PriorAssignment::TYPE_REJECT, $pair['bankIdentity'], $pair['ledgerLineId'], 'BANKIMPORT_Reconcile_Reject');
+			} elseif ($pair['decisionId'] !== null) {
+				print '#'.((int) $pair['decisionId']);
+			}
+			print '</td></tr>';
+		}
+		if ($match->pairs === array()) {
+			$none(9);
+		}
+		print '</table>';
+
+		// Open items in one form: select positions and lines, then record a decision about them (§7.6).
+		print '<form method="post" action="'.dol_buildpath(ReconcileScreen::PAGE_PATH, 1).'">'.$hidden($accountId, $evidenceIds).'<input type="hidden" name="action" value="decide">';
+		$bankBox = static function (string $identity): string {
+			return '<td><input type="checkbox" name="bank[]" value="'.dol_escape_htmltag($identity).'"></td>';
+		};
+		$lineBox = static function (int $lineId): string {
+			return '<td><input type="checkbox" name="line[]" value="'.$lineId.'"></td>';
+		};
+
+		$section('BANKIMPORT_Reconcile_Ambiguous');
+		print '<table class="noborder centpercent"><tr class="liste_titre"><td></td>'.$bankHead.'<td></td>'.$lineHead.'</tr>';
+		foreach ($match->ambiguous as $group) {
+			$rows = max(count($group['bankIdentities']), count($group['ledgerLineIds']));
+			for ($row = 0; $row < $rows; $row++) {
+				$identity = $group['bankIdentities'][$row] ?? null;
+				$lineId = $group['ledgerLineIds'][$row] ?? null;
+				print '<tr class="oddeven">'.($identity === null ? '<td colspan="4"></td>' : $bankBox($identity).$bankCells($identity));
+				print $lineId === null ? '<td colspan="5"></td>' : $lineBox($lineId).$lineCells($lineId);
+				print '</tr>';
+			}
+		}
+		if ($match->ambiguous === array()) {
+			$none(10);
+		}
+		print '</table>';
+
+		$section('BANKIMPORT_Reconcile_Conflicts');
+		print '<table class="noborder centpercent"><tr class="liste_titre"><td>'.$langs->trans('BANKIMPORT_Reconcile_Conflict').'</td><td></td>'.$bankHead.'<td></td>'.$lineHead.'</tr>';
+		foreach ($match->conflicts as $conflict) {
+			$what = $label(ReconcileScreen::KEY_CONFLICT, $conflict['type']);
+			$what .= $conflict['attribute'] === null ? '' : ' · '.$label(ReconcileScreen::KEY_ATTRIBUTE, $conflict['attribute']);
+			$what .= $conflict['deltaMinor'] === null ? '' : ' · '.$amount($conflict['deltaMinor']);
+			$what .= $conflict['decisionId'] === null ? '' : ' · #'.((int) $conflict['decisionId']);
+			$rows = max(1, count($conflict['bankIdentities']), count($conflict['ledgerLineIds']));
+			for ($row = 0; $row < $rows; $row++) {
+				$identity = $conflict['bankIdentities'][$row] ?? null;
+				$lineId = $conflict['ledgerLineIds'][$row] ?? null;
+				print '<tr class="oddeven"><td>'.($row === 0 ? $what : '').'</td>'.($identity === null ? '<td colspan="4"></td>' : $bankBox($identity).$bankCells($identity));
+				print $lineId === null ? '<td colspan="5"></td>' : $lineBox($lineId).$lineCells($lineId);
+				print '</tr>';
+			}
+		}
+		if ($match->conflicts === array()) {
+			$none(11);
+		}
+		print '</table>';
+
+		$section('BANKIMPORT_Reconcile_MissingInLedger');
+		print '<table class="noborder centpercent"><tr class="liste_titre"><td></td>'.$bankHead.'<td>'.$langs->trans('BANKIMPORT_Reconcile_Flags').'</td></tr>';
+		foreach ($match->missingInLedger as $item) {
+			print '<tr class="oddeven">'.$bankBox($item['bankIdentity']).$bankCells($item['bankIdentity']).'<td>'.$flags($item['flags']).'</td></tr>';
+		}
+		if ($match->missingInLedger === array()) {
+			$none(5);
+		}
+		print '</table>';
+
+		foreach (array('BANKIMPORT_Reconcile_MissingInStatement' => $match->missingInStatement, 'BANKIMPORT_Reconcile_InTransit' => $match->inTransit) as $title => $items) {
+			$section($title);
+			print '<table class="noborder centpercent"><tr class="liste_titre"><td></td>'.$lineHead.'<td>'.$langs->trans('BANKIMPORT_Reconcile_Flags').'</td></tr>';
+			foreach ($items as $item) {
+				print '<tr class="oddeven">'.$lineBox($item['ledgerLineId']).$lineCells($item['ledgerLineId']).'<td>'.$flags($item['flags']).'</td></tr>';
+			}
+			if ($items === array()) {
+				$none(6);
+			}
+			print '</table>';
+		}
+
+		// The decision about the selected items.
+		print '<br><div class="center">'.$langs->trans('BANKIMPORT_Reconcile_DecideSelected').' <select name="type">';
+		foreach (array(PriorAssignment::TYPE_MANUAL_PAIR, PriorAssignment::TYPE_MANUAL_GROUP, PriorAssignment::TYPE_EXPLAINED, PriorAssignment::TYPE_REJECT) as $type) {
+			print '<option value="'.$type.'">'.$label(ReconcileScreen::KEY_DECISION, $type).'</option>';
+		}
+		print '</select> <input type="text" name="note" maxlength="'.DecisionRegister::NOTE_MAX_LENGTH.'" size="40" placeholder="'.dol_escape_htmltag($langs->trans('BANKIMPORT_Reconcile_Note')).'"> ';
+		print '<input type="submit" class="button" value="'.$langs->trans('BANKIMPORT_Reconcile_Record').'"></div>';
+		print '<div class="opacitymedium center">'.$langs->trans('BANKIMPORT_Reconcile_NoteHelp').'</div></form>';
+
+		$section('BANKIMPORT_Reconcile_ReconciledElsewhere');
+		print '<table class="noborder centpercent"><tr class="liste_titre">'.$lineHead.'</tr>';
+		foreach ($match->reconciledElsewhere as $item) {
+			print '<tr class="oddeven">'.$lineCells($item['ledgerLineId']).'</tr>';
+		}
+		if ($match->reconciledElsewhere === array()) {
+			$none(4);
+		}
+		print '</table>';
+
+		$section('BANKIMPORT_Reconcile_Excluded');
+		print '<table class="noborder centpercent"><tr class="liste_titre">'.$bankHead.$lineHead.'<td>'.$langs->trans('BANKIMPORT_Reconcile_Reason').'</td></tr>';
+		foreach ($match->excluded as $item) {
+			print '<tr class="oddeven">'.($item['bankIdentity'] === null ? '<td colspan="3"></td>' : $bankCells($item['bankIdentity']));
+			print ($item['ledgerLineId'] === null ? '<td colspan="4"></td>' : $lineCells($item['ledgerLineId'])).'<td>'.$label(ReconcileScreen::KEY_EXCLUDED, $item['reason']).'</td></tr>';
+		}
+		if ($match->excluded === array()) {
+			$none(8);
+		}
+		print '</table>';
+
+		$section('BANKIMPORT_Reconcile_Batches');
+		print '<table class="noborder centpercent"><tr class="liste_titre">'.$bankHead.'<td>'.$langs->trans('BANKIMPORT_Preview_Col_Status').'</td><td>'.$langs->trans('BANKIMPORT_Reconcile_PairedDetails').'</td></tr>';
+		foreach ($match->batches as $batch) {
+			print '<tr class="oddeven">'.$bankCells($batch['bankIdentity']).'<td>'.$label(ReconcileScreen::KEY_BATCH, $batch['state']).'</td>';
+			print '<td>'.((int) $batch['pairedCount']).' / '.((int) $batch['detailCount']).'</td></tr>';
+		}
+		if ($match->batches === array()) {
+			$none(5);
+		}
+		print '</table>';
+
+		// Balance bridge (§8): the lists are complete when the difference is zero.
+		$section('BANKIMPORT_Reconcile_Bridge');
+		print '<table class="noborder centpercent">';
+		if ($match->bridge === null) {
+			print '<tr class="oddeven"><td>'.$label(ReconcileScreen::KEY_BRIDGE_UNAVAILABLE, (string) $match->bridgeUnavailableReason).'</td></tr>';
+		} else {
+			foreach ($match->bridge as $key => $minor) {
+				$strong = $key === 'differenceMinor' && $minor !== 0;
+				print '<tr class="oddeven"><td>'.$label(ReconcileScreen::KEY_BRIDGE, $key).'</td><td class="right'.($strong ? ' error' : '').'">'.$amount($minor).'</td></tr>';
+			}
+		}
+		print '</table>';
+
+		// Decisions in force, each one revocable (the history stays, UZG-61).
+		$section('BANKIMPORT_Reconcile_Decisions');
+		print '<table class="noborder centpercent"><tr class="liste_titre"><td>#</td><td>'.$langs->trans('BANKIMPORT_Reconcile_Decision').'</td>'.$bankHead;
+		print '<td>'.$langs->trans('BANKIMPORT_Reconcile_Lines').'</td><td>'.$langs->trans('BANKIMPORT_Reconcile_Note').'</td><td>'.$langs->trans('BANKIMPORT_Reconcile_By').'</td><td></td></tr>';
+		$users = array();
+		foreach ($decisions as $decision) {
+			$row = $historyById[$decision->decisionId] ?? array('note' => null, 'user' => 0, 'date' => '');
+			if (!isset($users[$row['user']])) {
+				$author = new User($db);
+				$users[$row['user']] = $author->fetch($row['user']) > 0 ? $author->login : '';
+			}
+			foreach ($decision->bankItems === array() ? array(null) : $decision->bankItems as $index => $item) {
+				print '<tr class="oddeven"><td>'.($index === 0 ? '#'.$decision->decisionId : '').'</td><td>'.($index === 0 ? $label(ReconcileScreen::KEY_DECISION, $decision->type) : '').'</td>';
+				if ($item === null) {
+					print '<td colspan="3"></td>';
+				} elseif ($positions->find($item['identity']) !== null) {
+					print $bankCells($item['identity']);
+				} else {
+					print '<td>'.$day($item['bookingDate']).'</td><td class="right nowraponall">'.$amount($item['amountMinor']).'</td><td><span class="opacitymedium">'.$langs->trans('BANKIMPORT_Reconcile_OutsideScope').'</span></td>';
+				}
+				if ($index === 0) {
+					print '<td>'.implode(', ', array_map(static function (int $id): string {
+						return '<a href="'.DOL_URL_ROOT.'/compta/bank/line.php?rowid='.$id.'">'.$id.'</a>';
+					}, $decision->ledgerLineIds())).'</td>';
+					print '<td>'.dol_escape_htmltag((string) $row['note']).'</td><td>'.dol_escape_htmltag($users[$row['user']].' '.$row['date']).'</td><td class="nowraponall">';
+					print '<form method="post" action="'.dol_buildpath(ReconcileScreen::PAGE_PATH, 1).'">'.$hidden($accountId, $evidenceIds);
+					print '<input type="hidden" name="action" value="revoke"><input type="hidden" name="decision" value="'.$decision->decisionId.'">';
+					print '<input type="text" name="note" size="12" maxlength="'.DecisionRegister::NOTE_MAX_LENGTH.'" placeholder="'.dol_escape_htmltag($langs->trans('BANKIMPORT_Reconcile_Note')).'"> ';
+					print '<input type="submit" class="button smallpaddingimp" value="'.$langs->trans('BANKIMPORT_Reconcile_Revoke').'"></form></td>';
+				} else {
+					print '<td colspan="4"></td>';
+				}
+				print '</tr>';
+			}
+		}
+		if ($decisions === array()) {
+			$none(9);
+		}
+		print '</table>';
+	}
+}
+
+llxFooter();
+$db->close();

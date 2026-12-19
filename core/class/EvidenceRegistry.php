@@ -351,6 +351,46 @@ final class EvidenceRegistry
     }
 
     /**
+     * Files loaded for the account, newest first, with their registered statements (the scope choice
+     * of the result screen, §31): statement ids masked as in the headers, period, sequence number.
+     *
+     * @return list<array{evidence: int, date: string, messageType: string, channel: string,
+     *               statements: list<array{statementId: ?string, dateFrom: ?string, dateTo: ?string, seq: ?string}>}>|string
+     *         or a refusal
+     */
+    public function loaded(int $accountId)
+    {
+        $account = $this->open($accountId);
+        if (is_string($account)) {
+            return $account;
+        }
+        $rows = $this->select(
+            'SELECT e.rowid, e.date_creation, e.message_type, e.channel, h.statement_id, h.date_from, h.date_to, h.electronic_seq_nb FROM '
+            . MAIN_DB_PREFIX . self::EVIDENCE_TABLE . ' AS e JOIN ' . MAIN_DB_PREFIX . self::SOURCE_TABLE . ' AS s ON s.fk_evidence = e.rowid'
+            . ' LEFT JOIN ' . MAIN_DB_PREFIX . self::HEADER_TABLE . ' AS h ON h.fk_account = s.fk_account AND h.fingerprint = s.fingerprint'
+            . ' WHERE s.fk_account = ' . $accountId . ' ORDER BY e.rowid DESC, s.statement_index'
+        );
+        if ($rows === null) {
+            return AccountModeStore::UNREADABLE;
+        }
+        $files = array();
+        foreach ($rows as $row) {
+            $id = (int) $row->rowid;
+            if (!isset($files[$id])) {
+                $files[$id] = array('evidence' => $id, 'date' => (string) $row->date_creation, 'messageType' => (string) $row->message_type,
+                    'channel' => (string) $row->channel, 'statements' => array());
+            }
+            $files[$id]['statements'][] = array(
+                'statementId' => $row->statement_id === null ? null : (string) $row->statement_id,
+                'dateFrom'    => $row->date_from === null ? null : substr((string) $row->date_from, 0, 10),
+                'dateTo'      => $row->date_to === null ? null : substr((string) $row->date_to, 0, 10),
+                'seq'         => $row->electronic_seq_nb === null ? null : (string) $row->electronic_seq_nb,
+            );
+        }
+        return array_values($files);
+    }
+
+    /**
      * Archived files of the account for a reconcile run with decisions (docs/specs/tryb-uzgadniaj.md
      * §30.2): every id must be evidence registered for the account, and every file must still hash to
      * its name.

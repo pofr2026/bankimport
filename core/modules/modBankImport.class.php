@@ -58,6 +58,15 @@ class modBankImport extends DolibarrModules
         $this->rights[$r][3] = 1;
         $this->rights[$r][4] = 'import';
         $r++;
+        // Reconcile mode (docs/specs/tryb-uzgadniaj.md §4.3, §31; W-6): read the result, load bank files,
+        // record and revoke decisions. Module number + 1 (ReconcileScreen::RIGHT_OFFSET; written out like
+        // the page below, so this descriptor loads no reconcile class). Not granted by default (D2E-a);
+        // the label comes from the language file (Permission<number>).
+        $this->rights[$r][0] = $this->numero + $r;
+        $this->rights[$r][1] = 'Reconcile bank statements';
+        $this->rights[$r][3] = 0;
+        $this->rights[$r][4] = 'reconcile';
+        $r++;
 
         // --- Menu definition ---
         $r = 0;
@@ -72,6 +81,20 @@ class modBankImport extends DolibarrModules
             'position'  => 100,
             'enabled'   => '1',
             'perms'     => '1',
+            'target'    => '',
+            'user'      => 0
+        );
+        $this->menu[$r++] = array(
+            'fk_menu'   => 'fk_mainmenu=bank',
+            'type'      => 'left',
+            'titre'     => 'BANKIMPORT_Menu_Reconcile',
+            'mainmenu'  => 'bank',
+            'leftmenu'  => 'bankimport_reconcile',
+            'url'       => '/custom/bankimport/reconcile.php',
+            'langs'     => 'bankimport@bankimport',
+            'position'  => 101,
+            'enabled'   => 'isModEnabled("bankimport")',
+            'perms'     => "\$user->hasRight('bankimport', 'reconcile')",
             'target'    => '',
             'user'      => 0
         );
