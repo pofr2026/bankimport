@@ -2,6 +2,8 @@
 
 namespace BankImport\Tests\Support\Integration;
 
+use BankImport\Reconcile\CalendarDate;
+
 /**
  * Dolibarr's own screen for a bank line without invoice ("various payment",
  * compta/bank/various_payment/card.php), the default way a person adds a line by hand in 24.0.4 (the
@@ -25,12 +27,12 @@ final class VariousPaymentPage
      */
     public static function add(HttpSession $http, int $accountId, string $date, string $amount, string $label): string
     {
-        [$year, $month, $day] = explode('-', $date);
+        [$year, $month, $day] = CalendarDate::parts($date);
         $form = $http->get(self::PATH . '?action=create');
         return $http->post(self::PATH, [
             'token' => HttpSession::token($form), 'action' => 'add', 'accountid' => (string) $accountId,
             'label' => $label, 'amount' => ltrim($amount, '-'), 'sens' => $amount[0] === '-' ? self::SENS_OUT : self::SENS_IN,
-            'paymenttype' => self::TRANSFER, 'datepday' => $day, 'datepmonth' => $month, 'datepyear' => $year,
+            'paymenttype' => self::TRANSFER, 'datepday' => (string) $day, 'datepmonth' => (string) $month, 'datepyear' => (string) $year,
         ]);
     }
 }

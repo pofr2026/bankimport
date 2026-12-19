@@ -96,10 +96,11 @@ final class ReconcileAcceptanceTest extends TestCase
      */
     private static function fullRun(HttpSession $http, array $m): array
     {
+        global $db;
         $account = $m['account'];
         $pages = [];
         $pages[] = $page = SetupPage::changeMode($http, $account, AccountModePolicy::MODE_RECONCILE);
-        self::assertSame(AccountModePolicy::MODE_RECONCILE, AccountModeFixture::storedMode($GLOBALS['db'], $account), 'mode chosen on the setup page');
+        self::assertSame(AccountModePolicy::MODE_RECONCILE, AccountModeFixture::storedMode($db, $account), 'mode chosen on the setup page');
 
         $pages[] = $page = ReconcilePage::upload($http, $account, $m['statement']);
         self::assertTrue(ImportPage::showsMessage($page, ReconcilePage::text('BANKIMPORT_Reconcile_Uploaded', 1)), 'camt.053 loaded');
@@ -226,8 +227,8 @@ final class ReconcileAcceptanceTest extends TestCase
     public function test_r2b2_line_added_by_hand_is_found_again_and_an_overlapping_export_adds_nothing(): void
     {
         global $db, $user;
-        $account = LedgerFixture::reconcileAccount($db, $user, CamtFixtureBuilder::fictionalIban());
-        $iban = self::accountIban($account);
+        $iban = CamtFixtureBuilder::fictionalIban();
+        $account = LedgerFixture::reconcileAccount($db, $user, $iban);
         $currency = LedgerFixture::currency($db, $account);
         $known = LedgerFixture::line($db, $user, $account, '2026-03-05', '40.00');
         $refs = ['known' => 'BANK-2G-' . $account . '-F', 'missing' => 'BANK-2G-' . $account . '-E'];
@@ -266,6 +267,8 @@ final class ReconcileAcceptanceTest extends TestCase
         $outcome = self::outcome($account);
         $positions = array_merge(array_column($outcome->match->pairs, 'bankIdentity'), array_column($outcome->match->missingInLedger, 'bankIdentity'));
         $this->assertSame(1, count(array_keys($positions, $missing, true)), 'one position for the entry in both exports');
+        $this->assertNotContains(8500, array_column($outcome->match->missingInLedger, 'amountMinor'), 'no second position of it under another identity');
+        $this->assertSame([], $outcome->match->ambiguous);
         $this->assertSame([$added], array_keys(self::pairIdentities($outcome), $missing, true), 'one pair for it');
         $this->assertSame([], $outcome->match->conflicts);
         $states = array_column($outcome->match->pairs, 'state', 'ledgerLineId');
@@ -288,7 +291,8 @@ final class ReconcileAcceptanceTest extends TestCase
     public function test_r2b3_ambiguity_and_conflicts_leave_both_sides_open(): void
     {
         global $db, $user;
-        $account = LedgerFixture::reconcileAccount($db, $user, CamtFixtureBuilder::fictionalIban());
+        $iban = CamtFixtureBuilder::fictionalIban();
+        $account = LedgerFixture::reconcileAccount($db, $user, $iban);
         $currency = LedgerFixture::currency($db, $account);
         $l = static fn(string $date, string $amount): int => LedgerFixture::line($db, $user, $account, $date, $amount);
         $lines = [
@@ -297,7 +301,7 @@ final class ReconcileAcceptanceTest extends TestCase
         ];
         $duplicated = 'BANK-2G-' . $account . '-DUP';
         $content = (new CamtFixtureBuilder())->messageId('MSG-2G-B3-' . $account)->statement([
-            'id' => 'STMT-2G-B3', 'iban' => self::accountIban($account), 'seq' => '3', 'from' => '2026-03-01', 'to' => '2026-03-31', 'currency' => $currency,
+            'id' => 'STMT-2G-B3', 'iban' => $iban, 'seq' => '3', 'from' => '2026-03-01', 'to' => '2026-03-31', 'currency' => $currency,
             'entries' => [
                 ['cd' => 'CRDT', 'amount' => '80.00', 'bookingDate' => '2026-03-15'],
                 ['cd' => 'CRDT', 'amount' => '120.00', 'bookingDate' => '2026-03-05', 'details' => [[
@@ -378,17 +382,10 @@ final class ReconcileAcceptanceTest extends TestCase
         $compact = static fn(string $text): string => preg_replace('/[^A-Z0-9]/', '', strtoupper($text));
         foreach ($m['ibans'] as $iban) {
             foreach (['module tables' => $dump, 'line notes' => $notes, 'debug log' => $log, 'pages' => $allPages] as $where => $text) {
-                $this->assertStringNotContainsString(substr($iban, 4), $compact($text), $where . ' (BBAN, any spacing)');
+                // Not assertStringNotContainsString: its failure would print the whole dump.
+                $this->assertFalse(strpos($compact($text), substr($iban, 4)) !== false, $where . ': account number found (BBAN, any spacing)');
             }
         }
-    }
-
-    /** IBAN stored on the account (the file's account number, LedgerFixture). */
-    private static function accountIban(int $accountId): string
-    {
-        global $db;
-        $resql = $db->query('SELECT iban_prefix FROM ' . MAIN_DB_PREFIX . 'bank_account WHERE rowid = ' . $accountId);
-        return (string) $db->fetch_object($resql)->iban_prefix;
     }
 
     /** Newest bank line of the account. */

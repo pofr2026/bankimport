@@ -54,8 +54,10 @@ final class ImportPageRefusesNonImportAccountTest extends TestCase
         $before = FinancialSnapshot::capture($db);
 
         // ...and the commit is replayed with the hidden account id swapped.
-        ImportPage::commit($http, $preview, $blocked);
+        $page = ImportPage::commit($http, $preview, $blocked);
 
         $this->assertSame([], $before->diff(FinancialSnapshot::capture($db)));
+        // R2-B4 (a)(b): the refusal is told also on the forged commit (2G-3, §33).
+        $this->assertTrue(ImportPage::showsMessage($page, ImportPage::refusalText($mode)), 'refusal message shown');
     }
 }
