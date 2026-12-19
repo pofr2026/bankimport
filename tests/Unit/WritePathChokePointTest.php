@@ -36,12 +36,14 @@ final class WritePathChokePointTest extends TestCase
      * Dozwolone wywołania zapisu: writePlan() tworzy rachunek, woła jedyne `addline`
      * i `updateImportKey`. AccountModeStore tworzy rachunek wyłącznie do odczytu (`fetch()`
      * i `canBeConciliated()` przy wyborze trybu `reconcile`, UZG-04); żadnej metody zapisu nie woła.
+     * DolibarrLedger (klej trybu „uzgadniaj”, 2B) tworzy rachunek tylko do `fetch()` i `solde()`.
      */
     private const ALLOWED_CORE_WRITE_CALLS = [
         'core/class/AccountModeStore.php::changeRefusal::new Account' => 1,
         'core/class/BankImport.class.php::writePlan::->addline(' => 1,
         'core/class/BankImport.class.php::writePlan::->updateImportKey(' => 1,
         'core/class/BankImport.class.php::writePlan::new Account' => 1,
+        'core/class/DolibarrLedger.php::open::new Account' => 1,
     ];
 
     /**
@@ -79,6 +81,24 @@ final class WritePathChokePointTest extends TestCase
     public function test_writeplan_is_reached_only_from_the_two_import_branches(): void
     {
         $this->assertSame(self::WRITE_PLAN_CALLERS, self::inventory(fn (string $file, string $source) => self::calls($file, $source, '/->\s*writePlan\s*\(/')));
+    }
+
+    /**
+     * 2B-5 (UZG-03 dla kleju): kod trybu „uzgadniaj” nie zawiera żadnego zapytania modyfikującego,
+     * żadnego wywołania metody zapisu rdzenia i nie sięga po writePlan(); jedyne trafienie wzorca
+     * klas zapisu to rachunek tworzony do odczytu w DolibarrLedger::open() (inwentarz wyżej).
+     */
+    public function test_2b5_reconcile_glue_reads_only(): void
+    {
+        $writeMethods = '/->\s*(addline|add_url_line|update_conciliation|updateImportKey|addPaymentToBank|writePlan|create|update|delete)\s*\(/';
+        foreach (self::phpFiles() as $relative) {
+            if ($relative !== 'core/class/DolibarrLedger.php' && strpos($relative, 'core/class/Reconcile/') !== 0) {
+                continue;
+            }
+            $source = (string) file_get_contents(self::ROOT . '/' . $relative);
+            $this->assertSame([], self::sqlWrites($relative, $source), $relative);
+            $this->assertSame([], self::calls($relative, $source, $writeMethods), $relative);
+        }
     }
 
     public function test_the_inventory_recognises_new_write_paths(): void

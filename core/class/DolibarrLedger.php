@@ -1,0 +1,185 @@
+<?php
+
+namespace BankImport;
+
+use BankImport\Reconcile\AccountModePolicy;
+use BankImport\Reconcile\CalendarDate;
+use BankImport\Reconcile\LedgerAccount;
+use BankImport\Reconcile\LedgerLine;
+use BankImport\Reconcile\LedgerSource;
+use BankImport\Reconcile\MatchRules;
+use BankImport\Reconcile\Money;
+use BankImport\Reconcile\ReconcileOutcome;
+use BankImport\Reconcile\ReconcileService;
+
+require_once DOL_DOCUMENT_ROOT . '/compta/bank/class/account.class.php';
+require_once __DIR__ . '/AccountModeStore.php';
+require_once __DIR__ . '/Reconcile/CalendarDate.php';
+require_once __DIR__ . '/Reconcile/LedgerAccount.php';
+require_once __DIR__ . '/Reconcile/LedgerLine.php';
+require_once __DIR__ . '/Reconcile/LedgerSource.php';
+require_once __DIR__ . '/Reconcile/MatchRules.php';
+require_once __DIR__ . '/Reconcile/Money.php';
+require_once __DIR__ . '/Reconcile/ReconcileOutcome.php';
+require_once __DIR__ . '/Reconcile/ReconcileService.php';
+
+/**
+ * Strona Dolibarra trybu „uzgadniaj” (docs/specs/tryb-uzgadniaj.md §7.1, §8, §12.1, §28): klej
+ * tylko do odczytu między bazą a czystym ReconcileService.
+ *
+ * - Rachunek wyłącznie z bieżącego podmiotu (AccountModeStore i Account::fetch() filtrują
+ *   `getEntity('bank_account')`) i wyłącznie w trybie `reconcile` (§4.1: `unset` i `import`
+ *   nie pozwalają uzgadniać).
+ * - Linie `llx_bank` tylko tego rachunku, czytane przy każdym przeliczeniu (bez bufora, §7.5);
+ *   podmiot i waluta linii to podmiot i waluta rachunku (`llx_bank` nie ma tych kolumn).
+ * - Kwoty (`double` w bazie) zaokrąglane funkcją Dolibarra price2num() do wykładnika waluty
+ *   i zamieniane na jednostki minimalne tekstowo (Money); saldo z Account::solde().
+ *
+ * Niczego nie zapisuje (WritePathChokePointTest, UZG-03). Logowany jest tylko błąd bazy, nigdy
+ * numer rachunku.
+ */
+final class DolibarrLedger implements LedgerSource
+{
+    /** Rachunek nie jest w trybie `reconcile` (także `unset` i `import`, §4.1). */
+    public const REFUSED_NOT_RECONCILE_MODE = 'not_reconcile_mode';
+
+    /** @var \DoliDB */
+    private $db;
+    /** @var \Account */
+    private $account;
+    private LedgerAccount $ledgerAccount;
+
+    /** @param \DoliDB $db */
+    private function __construct($db, \Account $account, LedgerAccount $ledgerAccount)
+    {
+        $this->db = $db;
+        $this->account = $account;
+        $this->ledgerAccount = $ledgerAccount;
+    }
+
+    /**
+     * Jedno przeliczenie dla rachunku z treści plików camt.053 i camt.054; reguły ze stałych
+     * modułu (MatchRules::SETTINGS).
+     *
+     * @param \DoliDB      $db
+     * @param list<string> $contents
+     */
+    public static function reconcile($db, int $accountId, array $contents): ReconcileOutcome
+    {
+        $ledger = self::open($db, $accountId);
+        if (!$ledger instanceof self) {
+            return ReconcileOutcome::refused($ledger);
+        }
+        $settings = array();
+        foreach (MatchRules::SETTINGS as $name) {
+            $settings[$name] = getDolGlobalString($name);
+        }
+        return ReconcileService::run($ledger->ledgerAccount, $ledger, $contents, $settings);
+    }
+
+    /**
+     * Strona Dolibarra rachunku albo powód odmowy.
+     *
+     * @param \DoliDB $db
+     * @return self|string AccountModeStore::ACCOUNT_UNAVAILABLE, AccountModeStore::UNREADABLE
+     *                     albo REFUSED_NOT_RECONCILE_MODE
+     */
+    public static function open($db, int $accountId)
+    {
+        $mode = (new AccountModeStore($db))->read($accountId);
+        if ($mode === AccountModeStore::ACCOUNT_UNAVAILABLE || $mode === AccountModeStore::UNREADABLE) {
+            return $mode;
+        }
+        if (!AccountModePolicy::allowsReconcile($mode)) {
+            return self::REFUSED_NOT_RECONCILE_MODE;
+        }
+        // Tylko odczyt: fetch() i solde() niczego nie zapisują (WritePathChokePointTest).
+        $account = new \Account($db);
+        if ($account->fetch($accountId) <= 0) {
+            return AccountModeStore::ACCOUNT_UNAVAILABLE;
+        }
+        return new self($db, $account, new LedgerAccount(
+            (int) $account->entity,
+            (int) $account->id,
+            (string) $account->currency_code,
+            self::nonEmpty($account->iban),
+            self::nonEmpty($account->number)
+        ));
+    }
+
+    public function lines(string $from, string $to): array
+    {
+        $sql = 'SELECT rowid, amount, dateo, rappro, num_releve FROM ' . MAIN_DB_PREFIX . 'bank'
+            . ' WHERE fk_account = ' . $this->ledgerAccount->accountId
+            . " AND dateo >= '" . $this->db->escape($from) . "' AND dateo <= '" . $this->db->escape($to) . "'"
+            . ' ORDER BY rowid';
+        $resql = $this->db->query($sql);
+        if (!$resql) {
+            $this->fail('lines ' . $this->db->lasterror());
+        }
+        $lines = array();
+        while ($obj = $this->db->fetch_object($resql)) {
+            $date = substr((string) $obj->dateo, 0, 10);
+            if (!CalendarDate::isValid($date)) {
+                $this->fail('line ' . (int) $obj->rowid . ' without operation date');
+            }
+            $lines[] = new LedgerLine(
+                (int) $obj->rowid,
+                $this->ledgerAccount->entity,
+                $this->ledgerAccount->accountId,
+                $this->ledgerAccount->currency,
+                $this->minor($obj->amount, 'line ' . (int) $obj->rowid),
+                $date,
+                (int) $obj->rappro === 1,
+                self::nonEmpty($obj->num_releve)
+            );
+        }
+        return $lines;
+    }
+
+    public function balanceAt(string $date): int
+    {
+        if (!CalendarDate::isValid($date)) {
+            $this->fail('balance date');
+        }
+        [$year, $month, $day] = array_map('intval', explode('-', $date));
+        // solde(1, …) bierze linie z dateo <= idate(chwila); południe w strefie serwera to ten sam
+        // dzień w zapisie idate(), więc wchodzą wszystkie linie dnia i żadna z następnego.
+        $this->account->errors = array();
+        $balance = $this->account->solde(1, dol_mktime(12, 0, 0, $month, $day, $year, 'tzserver'));
+        if (!empty($this->account->errors)) {
+            $this->fail('balance ' . implode(' ', $this->account->errors));
+        }
+        return $this->minor($balance, 'balance');
+    }
+
+    /**
+     * Kwota z bazy w jednostkach minimalnych: zaokrąglenie Dolibarra do wykładnika waluty,
+     * potem zamiana tekstu bez liczb zmiennoprzecinkowych (2B-2, D25).
+     *
+     * @param mixed $amount
+     */
+    private function minor($amount, string $what): int
+    {
+        try {
+            $currency = $this->ledgerAccount->currency;
+            return Money::toMinorSigned((string) price2num((string) $amount, Money::exponent($currency)), $currency);
+        } catch (\InvalidArgumentException $e) {
+            $this->fail($what . ' ' . $e->getMessage());
+        }
+    }
+
+    /** @return never */
+    private function fail(string $reason): void
+    {
+        dol_syslog(__CLASS__ . ' account ' . $this->ledgerAccount->accountId . ': ' . $reason, LOG_ERR);
+        throw new \RuntimeException(LedgerSource::UNREADABLE);
+    }
+
+    /** @param mixed $value */
+    private static function nonEmpty($value): ?string
+    {
+        $text = trim((string) $value);
+        return $text === '' ? null : $text;
+    }
+}

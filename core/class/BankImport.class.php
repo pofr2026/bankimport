@@ -211,22 +211,17 @@ class BankImport extends CommonObject
     }
 
     /**
-     * Whether a bank account with this id exists. Used to validate the chosen account on BOTH the
-     * preview-upload step and the commit step (the id rides in a hidden field between them), so the
-     * existence query lives here once instead of being inlined on both call sites. A lightweight
-     * indexed check — we only need yes/no, not a full Account::fetch().
+     * Whether a bank account with this id exists in the current entity. Used to validate the chosen
+     * account on BOTH the preview-upload step and the commit step (the id rides in a hidden field
+     * between them). An account of another entity does not exist for this request (UZG-05, G2A-6):
+     * the same lookup as the mode store, AccountModeStore::visibleEntity().
      *
      * @param int $accountid
      * @return bool
      */
     public function accountExists($accountid)
     {
-        $id = (int) $accountid;
-        if ($id <= 0) {
-            return false;
-        }
-        $resql = $this->db->query("SELECT rowid FROM ".MAIN_DB_PREFIX."bank_account WHERE rowid = ".$id);
-        return ($resql && $this->db->num_rows($resql) > 0);
+        return is_int((new AccountModeStore($this->db))->visibleEntity((int) $accountid));
     }
 
     /**

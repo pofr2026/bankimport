@@ -61,6 +61,17 @@ final class AccountModeStore
     }
 
     /**
+     * Entity of the account when it is visible in the current entity: the one definition of
+     * "this account exists for this request" (UZG-05), also behind BankImport::accountExists().
+     *
+     * @return int|string the entity, or ACCOUNT_UNAVAILABLE / UNREADABLE
+     */
+    public function visibleEntity(int $accountId)
+    {
+        return $this->accountEntity($accountId, false);
+    }
+
+    /**
      * Accounts of the current entity with what the setup page needs to offer a change.
      *
      * @return list<array{id: int, ref: string, label: string, mode: string, targets: list<string>}>|null
