@@ -67,7 +67,7 @@ final class MatchInputBuilder
 
     /**
      * @param list<array<string, mixed>> $entries tablice dla entry()
-     * @param array<string, mixed>       $o id, seq, currency, iban, from, to, opening, closing
+     * @param array<string, mixed>       $o id, seq, currency, iban, otherId (`Othr/Id`), from, to, opening, closing
      */
     public static function statement(array $entries, array $o = []): CanonicalStatement
     {
@@ -82,14 +82,17 @@ final class MatchInputBuilder
             $o['id'] ?? 'STMT-2026-01',
             $o['seq'] ?? '1',
             null,
-            array_key_exists('iban', $o) ? $o['iban'] : CamtFixtureBuilder::IBAN,
+            // ISO daje wybór IBAN albo `Othr`: sam `otherId` oznacza rachunek bez IBAN.
+            array_key_exists('iban', $o) ? $o['iban'] : (isset($o['otherId']) ? null : CamtFixtureBuilder::IBAN),
             $o['currency'] ?? self::CURRENCY,
             array_key_exists('from', $o) ? $o['from'] : '2026-01-01',
             array_key_exists('to', $o) ? $o['to'] : '2026-01-31',
             $opening,
             array_key_exists('closing', $o) ? $o['closing'] : ($opening === null ? null : $opening + $booked),
             null,
-            $built
+            $built,
+            null,
+            $o['otherId'] ?? null
         );
     }
 

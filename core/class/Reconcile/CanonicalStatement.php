@@ -20,6 +20,8 @@ require_once __DIR__ . '/Money.php';
  *                                             kolejności w ReconcileEngine::statementKey())
  * @property-read ?string $accountIban         tylko w pamięci, do porównania z rachunkiem
  *                                             Dolibarra; nie trafia do toArray()
+ * @property-read ?string $accountOtherId      `Acct/Id/Othr/Id`, gdy plik opisuje rachunek bez IBAN
+ *                                             (§25.2 N-9); tylko w pamięci, jak IBAN
  * @property-read string  $accountCurrency
  * @property-read ?string $dateFrom            RRRR-MM-DD
  * @property-read ?string $dateTo              RRRR-MM-DD
@@ -37,6 +39,7 @@ final class CanonicalStatement
     private ?string $legalSeqNb;
     private ?string $copyDuplicateIndicator;
     private ?string $accountIban;
+    private ?string $accountOtherId;
     private string $accountCurrency;
     private ?string $dateFrom;
     private ?string $dateTo;
@@ -62,7 +65,8 @@ final class CanonicalStatement
         ?int $closingBalanceMinor,
         ?DeclaredSummary $summary,
         array $entries,
-        ?string $copyDuplicateIndicator = null
+        ?string $copyDuplicateIndicator = null,
+        ?string $accountOtherId = null
     ) {
         Money::assertInRange($openingBalanceMinor);
         Money::assertInRange($closingBalanceMinor);
@@ -71,6 +75,7 @@ final class CanonicalStatement
         $this->legalSeqNb = $legalSeqNb;
         $this->copyDuplicateIndicator = $copyDuplicateIndicator;
         $this->accountIban = $accountIban;
+        $this->accountOtherId = $accountOtherId;
         $this->accountCurrency = $accountCurrency;
         $this->dateFrom = $dateFrom;
         $this->dateTo = $dateTo;
@@ -78,6 +83,18 @@ final class CanonicalStatement
         $this->closingBalanceMinor = $closingBalanceMinor;
         $this->summary = $summary;
         $this->entries = array_values($entries);
+    }
+
+    /**
+     * Czy oba dokumenty opisują ten sam rachunek według pliku: ten sam IBAN i ten sam numer
+     * `Othr/Id`, porównane dokładnie i tylko w pamięci. Jedna definicja dla każdego porównania
+     * plik–plik (MatchInput, CamtDetailLinker). Waluty nie porównuje: wyciągi jednego rachunku
+     * w kilku walutach są dozwolone, a CamtDetailLinker porównuje walutę osobno.
+     * Zgodność pliku z rachunkiem Dolibarra to osobna kontrola (AccountMatch).
+     */
+    public function sameAccountAs(self $other): bool
+    {
+        return $this->accountIban === $other->accountIban && $this->accountOtherId === $other->accountOtherId;
     }
 
     /**
@@ -93,7 +110,18 @@ final class CanonicalStatement
     }
 
     /**
-     * Postać do porównań, zapisu i wyświetlenia. Celowo bez IBAN rachunku: numer
+     * Zrzut obiektu (`print_r`, `var_dump`) pokazuje to samo co toArray(), a nie pola prywatne:
+     * numer rachunku nie może trafić do logu przez zrzut modelu (§18.5 B1-10).
+     *
+     * @return array<string, mixed>
+     */
+    public function __debugInfo(): array
+    {
+        return $this->toArray();
+    }
+
+    /**
+     * Postać do porównań, zapisu i wyświetlenia. Celowo bez IBAN i `Othr/Id` rachunku: numer
      * rachunku nie może trafić do bazy, logu ani notatki (§11, UZG-63).
      *
      * @return array<string, mixed>

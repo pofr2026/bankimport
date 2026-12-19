@@ -2,6 +2,7 @@
 
 namespace BankImport\Tests\Unit\Reconcile;
 
+use BankImport\Reconcile\CanonicalHash;
 use BankImport\Reconcile\EntryIdentity;
 use BankImport\Tests\Support\CamtFixtureBuilder;
 use BankImport\Tests\Support\MatchInputBuilder as B;
@@ -15,6 +16,21 @@ class EntryIdentityTest extends TestCase
 {
     /** Hojny limit: liczenie liniowe trwa ułamek sekundy, kwadratowe kilkadziesiąt sekund. */
     private const LARGE_STATEMENT_SECONDS = 5.0;
+
+    /**
+     * Tożsamości wyciągu z goldenStatement() według wersji przepisu (2P-1, §25.2 N-1). Zmiana
+     * pól skrótu bez nowej wersji przepisu wywraca ten test; nowa wersja wymaga nowego wiersza,
+     * czyli świadomej decyzji (po niej decyzje zapisane pod starą wersją odnajduje się przez
+     * współrzędne źródła, kryterium 2D-3).
+     */
+    private const GOLDEN = [
+        'entry-identity-1' => [
+            'entry_reference'  => '62d460d73e9bdc729a9b2e51d291da07f2df6c6ef05505e4768cb0dbacc25015',
+            'detail_reference' => 'bab3b0e3e75ea1e7e5f8a9edf428bb54a77b67f0bdabb2b727bc6cf483632a3a',
+            'detail_position'  => '30fc026d9ff4bdd2090f2d8233f390ad8a8f1864088468cbfaba777e0e1e3821',
+            'entry_composite'  => '4512cb56d721002cb9615666366ae6c9192baba9b6fd75ad0748b0d80036c3a0',
+        ],
+    ];
 
     public function test_identity_is_a_sha256_hex_string(): void
     {
@@ -176,5 +192,53 @@ class EntryIdentityTest extends TestCase
         $b = B::statement([['ref' => 'B']]);
 
         $this->assertNotSame(EntryIdentity::of('7', $a, $a->entries[0]), EntryIdentity::of('7A', $b, $b->entries[0]));
+    }
+
+    /** Wpis z referencją (szczegół z referencją i bez niej) oraz wpis bez referencji. */
+    private static function goldenStatement(): \BankImport\Reconcile\CanonicalStatement
+    {
+        return B::statement([
+            ['ref' => 'B-1', 'amount' => 300, 'details' => [['amount' => 100, 'ref' => 'D-1'], ['amount' => 200]]],
+            ['amount' => -4500, 'ntryRef' => 'N-2', 'date' => '2026-01-20', 'valueDate' => '2026-01-21'],
+        ]);
+    }
+
+    public function test_2p1_identity_recipe_is_a_named_version_readable_by_the_glue(): void
+    {
+        $this->assertMatchesRegularExpression('/\Aentry-identity-[1-9][0-9]*\z/', EntryIdentity::RECIPE);
+    }
+
+    public function test_2p1_recipe_version_is_the_first_hashed_field_of_every_identity_kind(): void
+    {
+        $statement = self::goldenStatement();
+        [$withReference, $withoutReference] = $statement->entries;
+        $entryParts = [EntryIdentity::RECIPE, 'ref', '7', 'CHF', 'B-1'];
+        $compositeParts = [EntryIdentity::RECIPE, 'composite', '7', 'CHF', '2026-01-20', '2026-01-21', -4500, 'N-2', null, 0];
+
+        // Każdy rodzaj tożsamości zaczyna skrót od wersji przepisu, więc zmiana stałej zmienia każdą tożsamość.
+        $this->assertSame(CanonicalHash::of($entryParts), EntryIdentity::of('7', $statement, $withReference));
+        $this->assertSame(
+            CanonicalHash::of(array_merge($entryParts, [['ref', 'D-1']])),
+            EntryIdentity::of('7', $statement, $withReference, $withReference->details[0])
+        );
+        $this->assertSame(
+            CanonicalHash::of(array_merge($entryParts, [['composite', 1]])),
+            EntryIdentity::of('7', $statement, $withReference, $withReference->details[1])
+        );
+        $this->assertSame(CanonicalHash::of($compositeParts), EntryIdentity::of('7', $statement, $withoutReference));
+    }
+
+    public function test_2p1_identities_of_the_current_recipe_are_pinned(): void
+    {
+        $this->assertArrayHasKey(EntryIdentity::RECIPE, self::GOLDEN, 'nowa wersja przepisu wymaga nowego wiersza GOLDEN');
+        $statement = self::goldenStatement();
+        $all = EntryIdentity::forStatement('7', $statement);
+
+        $this->assertSame(self::GOLDEN[EntryIdentity::RECIPE], [
+            'entry_reference'  => $all[0]['entry'],
+            'detail_reference' => $all[0]['details'][0],
+            'detail_position'  => $all[0]['details'][1],
+            'entry_composite'  => $all[1]['entry'],
+        ]);
     }
 }

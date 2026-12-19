@@ -304,11 +304,13 @@ final class StatementChecks
     }
 
     /**
+     * Jedyny przepis na rekord kontroli w kształcie §6, także dla kontroli liczonych poza tą klasą.
+     *
      * @param mixed $expected
      * @param mixed $actual
      * @return array{check: string, stmt: ?string, status: string, ref: ?string, expected: mixed, actual: mixed, detail: string}
      */
-    private static function record(string $check, ?string $statementId, string $status, ?string $reference, $expected, $actual, string $detail): array
+    public static function record(string $check, ?string $statementId, string $status, ?string $reference, $expected, $actual, string $detail): array
     {
         return [
             'check'    => $check,

@@ -218,11 +218,13 @@ final class CamtParser
             }
         }
 
+        $iban = $this->text($statement, 'Acct', 'Id', 'IBAN');
+
         return new CanonicalStatement(
             $statementId,
             $this->text($statement, 'ElctrncSeqNb'),
             $this->text($statement, 'LglSeqNb'),
-            $this->text($statement, 'Acct', 'Id', 'IBAN'),
+            $iban,
             $currency,
             $dateFrom,
             $dateTo,
@@ -230,7 +232,9 @@ final class CamtParser
             $closing,
             $summary,
             $entries,
-            $copyDuplicate
+            $copyDuplicate,
+            // ISO 20022 daje wybór IBAN albo `Othr`; schemat i wystawca numeru nie są czytane (§26).
+            $iban === null ? $this->text($statement, 'Acct', 'Id', 'Othr', 'Id') : null
         );
     }
 

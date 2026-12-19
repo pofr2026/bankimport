@@ -16,7 +16,7 @@ require_once __DIR__ . '/DetailLinkResult.php';
  * równa kwota ze znakiem i data księgowania oraz szczegóły awiza sumujące się do kwoty
  * wpisu. Klucze czekają na potwierdzenie na plikach banku (pytanie P3).
  *
- * Rachunek jest porównywany wyłącznie w pamięci, polem `accountIban` obu stron; zgodność
+ * Rachunek jest porównywany wyłącznie w pamięci (CanonicalStatement::sameAccountAs()); zgodność
  * pliku z rachunkiem Dolibarra (`account_match`) sprawdza klej, zanim wywoła tę klasę.
  */
 final class CamtDetailLinker
@@ -138,7 +138,7 @@ final class CamtDetailLinker
         $keys = [];
         foreach ($index[self::attributeKey($entry)] ?? [] as [$statementIndex, $entryIndex]) {
             $statement = $statements[$statementIndex];
-            if ($statement->accountIban !== $notification->accountIban || $statement->accountCurrency !== $notification->accountCurrency) {
+            if (!$statement->sameAccountAs($notification) || $statement->accountCurrency !== $notification->accountCurrency) {
                 continue;
             }
             $key = self::referenceKey($statement->entries[$entryIndex], $entry);

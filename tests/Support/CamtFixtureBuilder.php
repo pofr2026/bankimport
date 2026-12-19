@@ -11,7 +11,8 @@ namespace BankImport\Tests\Support;
  * własna i całkowitoliczbowa, niezależna od testowanego Money.
  *
  * Wyciąg (statement()):
- *   id, seq, legalSeq, iban, currency, from, to (RRRR-MM-DD), copyDuplicate (CpyDplctInd),
+ *   id, seq, legalSeq, iban, otherId (rachunek opisany `Othr/Id` zamiast IBAN), currency,
+ *   from, to (RRRR-MM-DD), copyDuplicate (CpyDplctInd),
  *   opening ("1000.00"), closing (nadpisanie), summary (false = bez bloku; tablica = nadpisania pól
  *   count, creditCount, creditSum, debitCount, debitSum, net, netCd; null = pominięcie pola),
  *   omit (lista: 'Id', 'Ccy', 'IBAN', 'FrToDt', 'OPBD', 'CLBD'), entries.
@@ -30,6 +31,12 @@ final class CamtFixtureBuilder
 
     /** Drugi fikcyjny IBAN z poprawną sumą kontrolną, dla przypadków „inny rachunek”. */
     public const OTHER_IBAN = 'CH1599999000000000002';
+
+    /** Fikcyjny numer rachunku w `Acct/Id/Othr/Id` (rachunek opisany bez IBAN). */
+    public const OTHER_ID = 'RACHUNEK-FIKCYJNY';
+
+    /** Drugi fikcyjny numer w `Othr/Id`, dla przypadków „inny rachunek bez IBAN”. */
+    public const SECOND_OTHER_ID = 'RACHUNEK-FIKCYJNY-2';
 
     private const ROOT_ELEMENTS = [
         'camt.053' => ['BkToCstmrStmt', 'Stmt'],
@@ -106,10 +113,10 @@ final class CamtFixtureBuilder
             $xml .= '      <CpyDplctInd>' . $s['copyDuplicate'] . "</CpyDplctInd>\n";
         }
         $xml .= '      <Acct>';
-        if (!in_array('IBAN', $omit, true)) {
-            $xml .= '<Id><IBAN>' . ($s['iban'] ?? self::IBAN) . '</IBAN></Id>';
+        if (isset($s['otherId']) || in_array('IBAN', $omit, true)) {
+            $xml .= '<Id><Othr><Id>' . ($s['otherId'] ?? self::OTHER_ID) . '</Id></Othr></Id>';
         } else {
-            $xml .= '<Id><Othr><Id>RACHUNEK-FIKCYJNY</Id></Othr></Id>';
+            $xml .= '<Id><IBAN>' . ($s['iban'] ?? self::IBAN) . '</IBAN></Id>';
         }
         if (!in_array('Ccy', $omit, true)) {
             $xml .= '<Ccy>' . $currency . '</Ccy>';

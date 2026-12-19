@@ -24,9 +24,19 @@ require_once __DIR__ . '/CanonicalHash.php';
  *
  * Dla szczegółu dochodzi jego `AcctSvcrRef`, o ile nie powtarza się wśród szczegółów
  * wpisu, a gdy go brak albo się powtarza, pozycja szczegółu.
+ *
+ * Każdy skrót zaczyna się od wersji przepisu (RECIPE, §25.2 N-1): stabilność `AcctSvcrRef`
+ * u danego banku jest założeniem, więc zmiana przepisu musi dawać tożsamości rozłączne ze
+ * starymi, a klej ma zapisywać wersję obok tożsamości, żeby wiedzieć, którym przepisem ją policzono.
  */
 final class EntryIdentity
 {
+    /**
+     * Wersja przepisu na tożsamość. Zmiana pól skrótu wymaga nowej wersji (test GOLDEN
+     * w EntryIdentityTest pilnuje, że nie dzieje się to po cichu).
+     */
+    public const RECIPE = 'entry-identity-1';
+
     /** Znaczniki wariantu w skrócie: rozdzielają tożsamość z referencji banku od złożonej. */
     private const KIND_REFERENCE = 'ref';
     private const KIND_COMPOSITE = 'composite';
@@ -111,14 +121,15 @@ final class EntryIdentity
     }
 
     /**
-     * @return list<mixed> pola skrótu wpisu
+     * @return list<mixed> pola skrótu wpisu; pierwsze jest zawsze RECIPE, a skrót szczegółu
+     *         zaczyna się od pól wpisu, więc wersja przepisu wchodzi do każdej tożsamości
      */
     private static function entryParts(string $accountKey, CanonicalEntry $entry, bool $referenceIsUnique, int $ordinal): array
     {
         if ($entry->acctSvcrRef !== null && $referenceIsUnique) {
-            return [self::KIND_REFERENCE, $accountKey, $entry->currency, $entry->acctSvcrRef];
+            return [self::RECIPE, self::KIND_REFERENCE, $accountKey, $entry->currency, $entry->acctSvcrRef];
         }
-        return array_merge([self::KIND_COMPOSITE, $accountKey], self::compositeAttributes($entry), [$ordinal]);
+        return array_merge([self::RECIPE, self::KIND_COMPOSITE, $accountKey], self::compositeAttributes($entry), [$ordinal]);
     }
 
     /** @return list<mixed> */

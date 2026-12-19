@@ -4,7 +4,7 @@ Każda nowa specyfikacja dodaje tu jeden wiersz w tym samym commicie.
 
 | Specyfikacja | Obszar | Status |
 | --- | --- | --- |
-| [Tryb „uzgadniaj”](tryb-uzgadniaj.md) | uzgadnianie wyciągu z liniami Dolibarra bez zapisów finansowych (D2) | [do potwierdzenia]; poziom `deep`; czeka na zatwierdzenie właściciela. D3 część 1 (czysta logika) zaimplementowana, po obu bramkach, zatwierdzona `9ff6a73` (§18); D0a domknięty poza B-4 (§24); D4: harness i testy braku zapisów, blokada jako przygotowany Red (§23); analiza zależności D3 części 2 od N1 z podziałem na przyrosty i decyzjami W-0…W-10 (§25) |
+| [Tryb „uzgadniaj”](tryb-uzgadniaj.md) | uzgadnianie wyciągu z liniami Dolibarra bez zapisów finansowych (D2) | [do potwierdzenia]; poziom `deep`; czeka na zatwierdzenie właściciela. D3 część 1 (czysta logika) zaimplementowana, po obu bramkach, zatwierdzona `9ff6a73` (§18); D0a domknięty poza B-4 (§24); D4: harness i testy braku zapisów, blokada jako przygotowany Red (§23); analiza zależności D3 części 2 od N1 z podziałem na przyrosty i decyzjami W-0…W-10 (§25); przyrost 2P krok 1 (2P-1…2P-3, §26) |
 | [Odbiór EBICS](odbior-ebics.md) | pobieranie wyciągów camt.053 przez EBICS 3.0 (BTD) jednym odbiornikiem, trwały zapis przed potwierdzeniem (D6) | zatwierdzona 2026-12-19 (§14a); poziom `deep`; D6-1 (czysta logika) zrobiony (§17); D6-0 próba biblioteki (§19); D6-2a rdzeń odbiornika (§18); D6-2b adapter, konfiguracja, CLI (§20, bramka 2 do uruchomienia) |
 
 Wcześniejsze notatki techniczne są w `docs/spikes/`.
