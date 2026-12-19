@@ -2097,3 +2097,34 @@ Jeden recenzent Opus, tylko odczyt, `git diff 9f80c3f..HEAD` (po kroku 3): 0 wys
 ### 31.10 Następny krok
 
 2F (odsyłacz do natywnego uzgodnienia, proponowany numer wyciągu, „potwierdzone natywnie”, §10, UZG-65…67) w nowej sesji, poziom `standard`. Do decyzji właściciela: D2E-a…k.
+
+## 32. Przyrost 2F: odsyłacz do natywnego uzgodnienia (2026-12-19, tryb max, `standard`)
+
+**Status: w toku** (sesja zadaniowa linii BankImport, polecenie sesji głównej; W-8 przyjęte 2026-12-19, §25.7). Zakres: §10 pkt 1–6, UZG-65…UZG-67, R2-B4 (e). Poza zakresem: hook na natywnym ekranie (§10 pkt 7), 2G, D6-3, pola na stronie ustawień. Rdzeń Dolibarra bez zmian; moduł nie zapisuje `rappro` ani `num_releve` (§10 pkt 2). Bez schematu, bez podbicia wersji (0.0.18), bez nowych zależności. Gałąź `claude/d3cz2-2f`.
+
+### 32.1 Zachowanie rdzenia 24.0.4 (przeczytane w obrazie harnessu, sprawdzane testami E)
+
+- `compta/bank/bankentries_list.php` z `action=reconcile` (GET bez tokenu, `main.inc.php:391`) i uprawnieniem `banque`/`consolidate` pokazuje pole numeru wyciągu i przyciski „Uzgodnij” / „Zapisz tylko wyciąg”; bez tego uprawnienia tylko listę.
+- Pole wyboru linii ma nazwę `rowid[<id>]` i jest zaznaczone, gdy identyfikator jest wśród wartości parametru `rowid` (`:1492`, `:1928`); `rowid[]=…` z odsyłacza wystarcza.
+- Pole numeru: bez `NW_RECEIPTNUMBERFORMAT` `pattern="[0-9]+"` i wartość początkowa `GETPOSTINT('num_releve')` (zero wiodące ginie); z nim dowolny tekst z `GETPOST('num_releve')` (`:973-989`). Kolumna `num_releve` ma 50 znaków.
+- Filtry: `search_account`, `search_conciliated`, daty operacji `search_start_dt{day,month,year}` / `search_end_dt…` (warunki `dateo >=` / `<=` włącznie, `:618-623`), `limit` (liczba wierszy strony).
+- Zapis: `confirm_reconcile` → `AccountLine::update_conciliation()` dla każdej wartości `rowid`, z regułą `BANK_STATEMENT_REGEX_RULE` sprawdzaną jako `preg_match('/'.reguła.'/', numer)` (`account.class.php:2618`).
+
+### 32.2 Projekt
+
+- **Czysta klasa `Reconcile\NativeConfirmation`** (bez bazy i HTTP): z wyniku przeliczenia (`ReconcileOutcome`), linii par (`LedgerLine` z `rappro` i `num_releve`, już czytanych przez ekran), linii rachunku w oknie odsyłacza i ustawień liczy:
+  - **linie przyjęte** = linie par w stanie `confirmed` (przyjęcie, para i grupa ręczna; `m`), **potwierdzone natywnie** = z nich linie z `rappro = 1` (`n`), **ostrzeżenia** = linie potwierdzone natywnie pod numerem innym niż proponowany (pokazane, nie poprawiane);
+  - **proponowany numer wyciągu** z końca okresu przeliczenia według formatu `BANKIMPORT_RECONCILE_STATEMENT_FORMAT` (znaczniki `{yyyy}`, `{yy}`, `{mm}`, `{dd}`, reszta dosłownie; pusty = `{yyyy}{mm}`, §10 pkt 4) albo powód braku propozycji: dłuższy niż kolumna, bez `NW_RECEIPTNUMBERFORMAT` nie liczba całkowita bez zera wiodącego (pole rdzenia przyjmuje tylko cyfry i gubi zero wiodące), niezgodny z `BANK_STATEMENT_REGEX_RULE`, reguła niepoprawna;
+  - **odsyłacz** albo powód jego braku: kontrola blokująca któregoś wyciągu lub awiza, plik z błędem parsera, otwarty konflikt, grupa niejednoznaczna (§10 pkt 5), brak linii przyjętych do potwierdzenia. Odsyłacz: `action=reconcile`, `id` i `search_account` rachunku, `search_conciliated=0`, daty od `min(początek okresu, najwcześniejsza linia do zaznaczenia)` do `max(koniec okresu, najpóźniejsza)`, `num_releve` z propozycją (gdy jest), a gdy wierszy listy (linie rachunku bez `rappro` w tym oknie) jest najwyżej `LINK_ROW_LIMIT`, także `limit` = liczba wierszy (jedna strona) i `rowid[]` linii do zaznaczenia; powyżej progu tylko filtry, a ekran modułu wypisuje linie do zaznaczenia i ich liczbę (§10 pkt 3). Bez `confirm_reconcile` i bez tokenu.
+- **Klej:** `ReconcileScreen::nativeListUrl()` składa adres (`DOL_URL_ROOT` + ścieżka listy rdzenia + `http_build_query`); `reconcile.php` czyta ustawienia (`getDolGlobalString`), linie okna przez istniejące `DolibarrLedger::lines()` (bez nowego SQL) i pokazuje sekcję „Potwierdzenie w Dolibarrze”: stan „potwierdzone natywnie: n z m”, ostrzeżenia, propozycję numeru albo powód, odsyłacz albo powód, przy braku uprawnienia `banque`/`consolidate` informację, że „Uzgodnij” go wymaga. Teksty en/de.
+
+### 32.3 Kryteria akceptacji
+
+| Id | Kryterium | Weryfikacja |
+| --- | --- | --- |
+| 2F-1 | Proponowany numer: domyślnie `RRRRMM` końca okresu; format z ustawienia; za długi, nie liczba całkowita (bez `NW_RECEIPTNUMBERFORMAT`), niezgodny z `BANK_STATEMENT_REGEX_RULE` albo przy niepoprawnej regule: brak propozycji z nazwanym powodem; zgodny z regułą: propozycja (UZG-67) | J, E |
+| 2F-2 | Odsyłacz dostępny tylko bez kontroli blokujących, błędów plików, konfliktów i grup niejednoznacznych, przy co najmniej jednej linii przyjętej bez `rappro`; inaczej powód (§10 pkt 5) | J, E |
+| 2F-3 | Parametry odsyłacza: filtry rachunku, nieuzgodnionych i dat okna, `num_releve`, `rowid[]` dokładnie linii przyjętych bez `rappro`, `limit` = wiersze listy; bez `confirm_reconcile` i tokenu; powyżej `LINK_ROW_LIMIT` bez `rowid` i `limit`, z listą linii na ekranie | J, E |
+| 2F-4 | UZG-65: otwarcie odsyłacza (GET) pokazuje natywną listę z polem numeru wypełnionym propozycją i zaznaczonymi dokładnie liniami przyjętych par, a `FinancialSnapshot` bez zmian | E |
+| 2F-5 | UZG-66, R2-B4 (e): po natywnym „Uzgodnij” (POST do rdzenia z tokenem) `rappro` i `num_releve` ustawione dla zaznaczonych linii, migawka różni się tylko `llx_bank` (suma kontrolna i liczba linii z `rappro = 1` / `num_releve`); ekran modułu pokazuje „potwierdzone natywnie: n z m” wyłącznie z odczytu; linia uzgodniona pod innym numerem: ostrzeżenie | E |
+| 2F-6 | Bez zapisu w kleju: `WritePathChokePointTest` (reconcile.php bez SQL i zapisu rdzenia, `NativeConfirmation` czysta); wszystkie teksty z plików językowych en/de (`ReconcileTextsTest`) | K |
