@@ -8,7 +8,7 @@ namespace BankImport\Tests\Support\Integration;
  */
 final class ReconcilePage
 {
-    public const PATH = '/custom/bankimport/reconcile.php';
+    public const PATH = \BankImport\ReconcileScreen::PAGE;
 
     /** Sends the request without a token (null) or with a token that is not the session's. */
     public const NO_TOKEN = null;

@@ -28,10 +28,16 @@ final class HttpDebugLog
                 dolibarr_del_const($db, $name, $conf->entity);
             }
         }
+        return self::take($file);
+    }
+
+    /** The content of a captured log file, which is removed; an empty capture is a broken capture. */
+    public static function take(string $file): string
+    {
         $log = is_file($file) ? (string) file_get_contents($file) : '';
         @unlink($file);
         if ($log === '') {
-            throw new \RuntimeException('Debug log of the web requests stayed empty: the capture does not work.');
+            throw new \RuntimeException('Debug log stayed empty: the capture does not work.');
         }
         return $log;
     }

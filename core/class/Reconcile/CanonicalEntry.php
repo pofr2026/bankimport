@@ -2,6 +2,7 @@
 
 namespace BankImport\Reconcile;
 
+require_once __DIR__ . '/../EntryText.php';
 require_once __DIR__ . '/ImmutableProperties.php';
 require_once __DIR__ . '/CanonicalDetail.php';
 require_once __DIR__ . '/Money.php';
@@ -29,7 +30,7 @@ final class CanonicalEntry
 {
     use ImmutableProperties;
 
-    public const CREDIT = 'CRDT';
+    public const CREDIT = \BankImport\EntryText::CREDIT;
     public const DEBIT  = 'DBIT';
 
     /** Jedyny status wpisu, który bierze udział w saldzie księgowym i w parowaniu (R7). */

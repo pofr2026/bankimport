@@ -94,11 +94,6 @@ final class LedgerFixture
         } finally {
             [$conf->modules, $conf->loghandlers, $conf->global->SYSLOG_FILE, $conf->global->SYSLOG_LEVEL] = $saved;
         }
-        $log = is_file($file) ? (string) file_get_contents($file) : '';
-        @unlink($file);
-        if ($log === '') {
-            throw new \RuntimeException('Debug log stayed empty: the capture does not work.');
-        }
-        return $log;
+        return HttpDebugLog::take($file);
     }
 }

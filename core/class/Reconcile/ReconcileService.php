@@ -64,13 +64,13 @@ final class ReconcileService
         $ofAccount = [];
         $sources = [];
         // Numery rachunku do maskowania: rachunek Dolibarra i rachunek każdego wyciągu z plików.
-        $numbers = [[$account->iban, $account->accountNumber]];
+        $numbers = [$account->iban . '|' . $account->accountNumber => [$account->iban, $account->accountNumber]];
         foreach ($contents as $file => $content) {
             $parsed = CamtParser::parse($content);
             $document = $parsed->document;
             $files[] = ['file' => $file, 'messageType' => $document === null ? null : $document->messageType, 'errors' => $parsed->errors];
             foreach ($document === null ? [] : $document->statements as $statementIndex => $statement) {
-                $numbers[] = [$statement->accountIban, $statement->accountOtherId];
+                $numbers[$statement->accountIban . '|' . $statement->accountOtherId] = [$statement->accountIban, $statement->accountOtherId];
                 $records = StatementChecks::run($statement);
                 $accountMatch = AccountMatch::check($statement, $account->currency, $account->iban, $account->accountNumber);
                 $records[] = $accountMatch;

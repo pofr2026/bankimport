@@ -1975,7 +1975,7 @@ Bramka 2 (jeden recenzent Opus, tylko odczyt, `git diff 78ab994` z drzewem roboc
 
 ## 31. Przyrost 2E: ekran wyniku z decyzjami (2026-12-19, tryb max, `deep`)
 
-**Status: w toku** (sesja zadaniowa linii BankImport, polecenie sesji głównej; W-6, W-7, W-8 przyjęte przez właściciela 2026-12-19, §25.7). Zakres: UZG-64, R2-B4 (c)(d), część „uprawnienie i token” z 2D-6 (D2D-i), punkt wejścia przebudowy rejestru (D2C-o), opis pozycji banku (W-7), aktualizacja z `v0.0.18` i `9f80c3f`. Poza zakresem: odsyłacz do natywnego ekranu, numer wyciągu i „potwierdzone natywnie” (2F), D6-3, pola reguł na stronie ustawień (D2E-h). Bez podbicia wersji (0.0.18), bez nowych zależności. Gałąź `claude/d3cz2-2e`.
+**Status: zrobiony 2026-12-19, obie bramki** (sesja zadaniowa linii BankImport, polecenie sesji głównej; W-6, W-7, W-8 przyjęte przez właściciela 2026-12-19, §25.7). Zakres: UZG-64, R2-B4 (c)(d), część „uprawnienie i token” z 2D-6 (D2D-i), punkt wejścia przebudowy rejestru (D2C-o), opis pozycji banku (W-7), aktualizacja z `v0.0.18` i `9f80c3f`. Poza zakresem: odsyłacz do natywnego ekranu, numer wyciągu i „potwierdzone natywnie” (2F), D6-3, pola reguł na stronie ustawień (D2E-h). Bez podbicia wersji (0.0.18), bez nowych zależności. Gałąź `claude/d3cz2-2e`.
 
 ### 31.1 Projekt
 
@@ -2014,6 +2014,9 @@ Bramka 2 (jeden recenzent Opus, tylko odczyt, `git diff 78ab994` z drzewem roboc
 - **D2E-f** Opis pozycji tylko w pamięci, z pliku z archiwum przy każdym widoku; IBAN i BIC kontrahenta nie wchodzą do modelu. Każdy poprawny IBAN w tekście jest maskowany na ekranie. Odrzucona alternatywa: tekst bez maskowania (IBAN w tytule płatności bywa wpisany przez płatnika).
 - **D2E-g** Rachunek poza zasięgiem (inny podmiot, inny tryb) daje komunikat odmowy na stronie, a nie `accessforbidden()`; brak uprawnienia daje `accessforbidden()`. Powód: komunikat mówi, co zrobić (tryb wybiera administrator).
 - **D2E-h** Reguły parowania nadal tylko jako stałe (D2B-f); ekran pokazuje reguły użyte w przeliczeniu. Pola na stronie ustawień poza 2E.
+- **D2E-i** (G2E-2) „Przyjmij wszystkie” przyjmuje najwyżej `ReconcileScreen::ACCEPT_ALL_LIMIT` (50) par na żądanie i prosi o powtórzenie dla reszty: każda para to osobne przeliczenie, więc żądanie ma ograniczony czas. Odrzucona alternatywa: wiele par w jednym przeliczeniu rejestru (zmiana `DecisionRegister`, do rozważenia, gdy limit będzie uciążliwy).
+- **D2E-j** (G2E-7) Wysyłka pliku na ekranie sprawdza sama błąd wysyłki, `is_uploaded_file()` i limit `BankImport::MAX_FILE_SIZE` (jedna wartość limitu); `BankImport::validateFile()` importu zostaje bez zmian (zwraca teksty bez pliku językowego i sprawdza typy CSV; jego przebudowa zmienia ścieżkę importu, P7/E21).
+- **D2E-k** Maskowanie IBAN w tekście tylko dla zapisu wielkimi literami w całości albo grupami oddzielonymi pojedynczą spacją; IBAN małymi literami albo sklejony z literami przed nim nie jest rozpoznawany (rzadkie; tekst płacącego).
 
 ### 31.4 Krok 1: opis pozycji (W-7), kwoty i maskowanie (J)
 
@@ -2042,3 +2045,55 @@ Bramka 2 (jeden recenzent Opus, tylko odczyt, `git diff 78ab994` z drzewem roboc
 - Wynik: `tests/harness/upgrade.sh v0.0.18` zielony (46 asercji), `tests/harness/upgrade.sh 9f80c3f` zielony (40 asercji). Red: test po kodzie, sprawdzony mutacją — deskryptor bez wpisu menu ekranu daje `2E: right and menu after reactivation` (cofnięta z kopii).
 - Bramka 1 (sesja; od repozytorium na zewnątrz): ścieżka importu zmieniona tylko wydzieleniem `EntryText` (wzorzec planu na 128 planach — brak podwójnych linii i zmian klucza importu z konstrukcji), parser bez nowego ładowania XML (teksty z już wczytanego drzewa, `LIBXML_NONET` bez zmian), rachunek, waluta i podmiot przez `DolibarrLedger::open()` w każdym wywołaniu rejestrów, uprawnienie przed jakąkolwiek akcją, token przez `CSRFCHECK_WITH_TOKEN` (z mutacją), brak SQL w stronie, każdy tekst z pliku na ekranie przez `dol_escape_htmltag()` i maskowanie, brak IBAN w logu debug żądań (test). Znalezisko poprawione z Red: odznaczenie wszystkich plików liczyło po cichu wszystkie pliki (`test_2e5_an_empty_file_selection_computes_nothing`: przed poprawką `Failures: 1`). Bez wysokich i średnich.
 - Kontrole: `vendor/bin/phpunit` 698 zielonych, 9 pomijanych; `tests/harness/run-integration.sh` 92 zielone (deprecacje tylko znane); `php -l` na `php:8.0-cli` czysto; `bash -n` skryptów harnessu czysto.
+
+### 31.7 Bramka 2
+
+Jeden recenzent Opus, tylko odczyt, `git diff 9f80c3f..HEAD` (po kroku 3): 0 wysokich, 2 średnie.
+
+| Nr | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2E-1 | średnia | `trim($opis, ' ·')` z wielobajtowym `·` obcinał bajty 0xC2/0xB7: tekst zaczynający się od `«`, `£`, `°` albo kończący `з`, `÷` stawał się niepoprawnym UTF-8 | poprawione z Red (`ReconcileScreenTest`: `Call to undefined method …describe()`; stary wzór daje `�Miete» Mai`): `ReconcileScreen::describe()` z `DESCRIPTION_SEPARATOR` |
+| G2E-2 | średnia | „przyjmij wszystkie” robi pełne przeliczenie na parę; setki propozycji mogą przekroczyć czas żądania | poprawione: limit `ACCEPT_ALL_LIMIT` z komunikatem o powtórzeniu (D2E-i) |
+| G2E-3 | niska | „przyjmij wszystkie” gubił liczbę unieważnionych decyzji | poprawione: ten sam komunikat co przy decyzji |
+| G2E-4 | niska | lista kontroli kwotowych wpisana na ekranie z dala od nazw kontroli | poprawione: `StatementChecks::AMOUNT_CHECKS` obok `BLOCKING_CHECKS` |
+| G2E-5 | niska | `EntryText::CREDIT` i długość początku IBAN powielone | poprawione: `CanonicalEntry::CREDIT` = `EntryText::CREDIT`, `StatementRegister` używa `EntryText::IBAN_HEAD_LENGTH` |
+| G2E-6 | niska | `labels()` powielał warunek `fk_account`/`rowid IN` z `linesById()` | poprawione: `accountCondition()`, `idCondition()`; drugie zapytanie o etykiety zostaje (projekcja tylko dla ekranu) |
+| G2E-7 | niska | kontrole wysyłki obok `validateFile()`; błąd wysyłki ponad `upload_max_filesize` dawał „wybierz plik” | błąd wysyłki obsłużony (za duży plik = komunikat limitu); wspólna walidacja z importem odłożona (D2E-j) |
+| G2E-8 | niska | martwy `KEY_REASON` i dwa klucze językowe | poprawione: usunięte |
+| G2E-9 | niska | odsyłacz do karty linii zbudowany dwa razy ze ścieżką wpisaną | poprawione: `$lineLink`, `ReconcileScreen::LINE_CARD` |
+| G2E-10 | niska | daty z bazy bez formatowania, kanał bez tłumaczenia | poprawione: `dol_print_date($db->jdate(…), 'dayhour')`, `KEY_CHANNEL` (w `ReconcileTextsTest`) |
+| G2E-11 | niska | etykiety linii rdzenia w postaci `(Klucz)` bez tłumaczenia | poprawione jak w ekranach banku rdzenia |
+| G2E-12 | niska | `ref` kontroli (referencja z pliku) bez maskowania | poprawione: przez `displayText()` |
+| G2E-13 | niska | opis `BankPositions::description()` twierdził „jak etykieta importu” | poprawione: opis świadomej różnicy (wszystkie bloki, kierunek szczegółu) |
+| G2E-14 | niska | numer uprawnienia `numero + $r` | poprawione: `numero + 1` |
+| G2E-15 | niska | klucz `differenceMinor` wpisany na ekranie | poprawione: `ReconciliationBridge::DIFFERENCE` |
+| G2E-16 | info | ścieżka strony w kilku miejscach | poprawione: `PAGE` z `PAGE_PATH`, `ReconcilePage::PATH` = `ReconcileScreen::PAGE`; deskryptor zostaje literalny (nie ładuje klas, test porównuje) |
+| G2E-17 | info | wydajność widoku: `accounts()` N+1, ok. sześć `DolibarrLedger::open()` na żądanie, pełna historia dla notatek | zostawione: kilka rachunków i odczyty po kluczu; do uproszczenia, gdy pomiar pokaże potrzebę |
+| G2E-18 | info | błąd odczytu listy rachunków bez komunikatu | poprawione |
+| G2E-19 | info | koniec odczytu logu powielony w dwóch fiksturach | poprawione: `HttpDebugLog::take()` |
+| G2E-20 | info | maskowanie powtarzane dla każdego wyciągu tego samego rachunku | poprawione: numery bez powtórzeń |
+
+### 31.8 Kryteria i dowody
+
+| Id | Dowód | Wynik |
+| --- | --- | --- |
+| 2E-1 | `ReconcilePageTest::test_2e1_*` (deskryptor i wiersze `llx_rights_def`, `llx_menu`), `ReconcileTextsTest` (opis uprawnienia) | zielone |
+| 2E-2 | `test_2e2_user_without_the_right_*` (widok i 5 akcji z ważnym tokenem: `accessforbidden()`, nie token; sumy kontrolne rejestrów bez zmian), `test_2e2_user_with_the_right_*`; mutacja bez kontroli uprawnienia wyłapana | zielone |
+| 2E-3 | `test_2e3_*` (rachunek innego podmiotu: `account_unavailable`, tryb `import`: `not_reconcile_mode`; bez wyniku; wczytanie, decyzja, przebudowa nic nie zapisują) | zielone |
+| 2E-4 | `test_2e4_*` (bez tokenu i ze złym tokenem, instancja z `MAIN_SECURITY_CSRF_WITH_TOKEN = 0`); mutacja bez `CSRFCHECK_WITH_TOKEN` wyłapana | zielone |
+| 2E-5, UZG-64 | `test_2e5_the_result_shows_every_section` (12 sekcji, opisy, kwoty `price()`, paczki, mostek, stan; brak surowego klucza), `test_2e5_an_empty_file_selection_*`, `ReconcileTextsTest` (K), `MoneyTest::test_2e5_*`, `ReconcileScreenTest` | zielone |
+| 2E-6 | `test_2e6_decisions_over_http` (przyjęcie, odmowa notatki, odmowa walidatora z kodem, wyjaśnienie, odrzucenie w grupie, przyjęcie wszystkich, cofnięcie; `FinancialSnapshot` bez zmian) | zielone |
+| 2E-7, W-7 | `EntryTextImportInvarianceTest` (128 planów = wzorzec z `9f80c3f`), `EntryTextTest`, `EntryDescriptionTest` | zielone |
+| 2E-8, UZG-63 | `test_2e8_*` (strony i log debug żądań WWW bez IBAN rachunku i kontrahenta w zapisie zwartym, grupami i BBAN), `EntryDescriptionTest::test_2e8_*` (wynik przeliczenia), `EntryTextTest::test_2e8_*`; mutacja bez maskowania wyłapana | zielone |
+| 2E-9 | `test_2e9_*` (wczytanie, kanał `upload`, domyślny zakres, ponowne wczytanie, plik innego rachunku, plik nie-camt; odmowy bez zapisu) | zielone |
+| 2E-10, D2C-o | `test_2e10_*` | zielone |
+| 2E-11 | `WritePathChokePointTest::test_2e11_*` (K; mutacja zapytania wyłapana), `test_2e6_*` (`FinancialSnapshot`) | zielone |
+| 2E-12 | `UpgradeTest` przez `upgrade.sh v0.0.18` i `upgrade.sh 9f80c3f`; `ChangeLog.md`, `PERMISSIONS.md`, `INSTALL.md`; wersja 0.0.18 bez zmian | zielone, przegląd |
+
+### 31.9 Kontrole
+
+`vendor/bin/phpunit` (PHP 8.3) 705 zielonych, 9 pomijanych (schematy ISO, §26.4); `tests/harness/run-integration.sh` na świeżym harnessie (Dolibarr 24.0.4, MariaDB 11.4, PHP 8.5) 92 zielone, deprecacje tylko znane (§23.5, §27.8); `tests/harness/upgrade.sh v0.0.18` (46 asercji) i `upgrade.sh 9f80c3f` (40) zielone; `php -l` całego repozytorium (bez `vendor`) na `php:8.0-cli` czysto; `bash -n` skryptów harnessu czysto. Nieuruchomione: PostgreSQL (brak w harnessie), zestaw `ebics/` (bez zmian; CI), przeglądarka (ekran nie zależy od JavaScriptu, W-8), formater i analiza statyczna (brak w `composer.json`), shellcheck. Wersja 0.0.18 bez zmian.
+
+### 31.10 Następny krok
+
+2F (odsyłacz do natywnego uzgodnienia, proponowany numer wyciągu, „potwierdzone natywnie”, §10, UZG-65…67) w nowej sesji, poziom `standard`. Do decyzji właściciela: D2E-a…k.

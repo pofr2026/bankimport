@@ -111,10 +111,10 @@ final class ReconcileTextsTest extends TestCase
             ReconcileScreen::KEY_STATE => self::constants($engine, ['STATE_']),
             ReconcileScreen::KEY_LEVEL => self::constants($engine, ['LEVEL_']),
             ReconcileScreen::KEY_DECISION => DecisionHistory::TYPES,
-            ReconcileScreen::KEY_REASON => DecisionHistory::REASONS,
             ReconcileScreen::KEY_BRIDGE => array_keys(ReconciliationBridge::compute(0, 0, 0, 0)),
             ReconcileScreen::KEY_BRIDGE_UNAVAILABLE => self::constants(MatchResult::class, ['BRIDGE_']),
             ReconcileScreen::KEY_UNLINKED => self::constants(CamtDetailLinker::class, ['REASON_']),
+            ReconcileScreen::KEY_CHANNEL => EvidenceRegistry::CHANNELS,
             ReconcileScreen::KEY_RULE => array_keys((new MatchRules(0, 0, 0, '2026-01-01', '2026-01-31'))->toArray()),
         ];
     }

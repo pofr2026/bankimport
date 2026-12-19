@@ -36,6 +36,9 @@ final class StatementChecks
      */
     public const BLOCKING_CHECKS = ['balance_equation', 'detail_sum', 'entry_currency', 'account_match'];
 
+    /** Kontrole, których `expected` i `actual` to kwoty w jednostkach minimalnych (do wyświetlenia, §31). */
+    public const AMOUNT_CHECKS = ['balance_equation', 'credit_sum', 'debit_sum', 'net_entry', 'detail_sum', 'continuity'];
+
     private const DETAIL_NOT_DECLARED = 'not_declared';
     private const DETAIL_MISSING_BALANCE = 'missing_balance';
     private const DETAIL_NOTHING_TO_CHECK = 'nothing_to_check';

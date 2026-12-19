@@ -40,8 +40,8 @@ final class EntryText
     /** ISO 13616 check: the rearranged number modulo IBAN_MODULUS equals IBAN_REMAINDER. */
     private const IBAN_MODULUS = 97;
     private const IBAN_REMAINDER = 1;
-    /** Country code and check digits, moved to the end for the check. */
-    private const IBAN_HEAD_LENGTH = 4;
+    /** Country code and check digits (moved to the end for the check; StatementRegister masks the rest). */
+    public const IBAN_HEAD_LENGTH = 4;
     /** Letters count from 10 (A) in the check. */
     private const IBAN_LETTER_OFFSET = 55;
 

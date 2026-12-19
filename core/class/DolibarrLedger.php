@@ -154,8 +154,8 @@ final class DolibarrLedger implements LedgerSource
 
     public function linesById(array $ids): array
     {
-        $ids = array_map('intval', $ids);
-        return $ids === array() ? array() : $this->select('rowid IN (' . implode(', ', $ids) . ')');
+        $condition = self::idCondition($ids);
+        return $condition === null ? array() : $this->select($condition);
     }
 
     /**
@@ -166,12 +166,11 @@ final class DolibarrLedger implements LedgerSource
      */
     public function labels(array $ids): array
     {
-        $ids = array_map('intval', $ids);
-        if ($ids === array()) {
+        $condition = self::idCondition($ids);
+        if ($condition === null) {
             return array();
         }
-        $resql = $this->db->query('SELECT rowid, label FROM ' . MAIN_DB_PREFIX . 'bank WHERE fk_account = ' . $this->ledgerAccount->accountId
-            . ' AND rowid IN (' . implode(', ', $ids) . ')');
+        $resql = $this->db->query('SELECT rowid, label FROM ' . MAIN_DB_PREFIX . 'bank WHERE ' . $this->accountCondition() . ' AND ' . $condition);
         if (!$resql) {
             $this->fail('labels ' . $this->db->lasterror());
         }
@@ -191,7 +190,7 @@ final class DolibarrLedger implements LedgerSource
     private function select(string $condition): array
     {
         $sql = 'SELECT rowid, amount, dateo, rappro, num_releve FROM ' . MAIN_DB_PREFIX . 'bank'
-            . ' WHERE fk_account = ' . $this->ledgerAccount->accountId . ' AND ' . $condition
+            . ' WHERE ' . $this->accountCondition() . ' AND ' . $condition
             . ' ORDER BY rowid';
         $resql = $this->db->query($sql);
         if (!$resql) {
@@ -262,6 +261,22 @@ final class DolibarrLedger implements LedgerSource
     {
         dol_syslog(__CLASS__ . ' account ' . $this->ledgerAccount->accountId . ': ' . $reason, LOG_ERR);
         throw new \RuntimeException(LedgerSource::UNREADABLE);
+    }
+
+    /** Lines of this account only (always; also for reads by id, a moved line leaves the account). */
+    private function accountCondition(): string
+    {
+        return 'fk_account = ' . $this->ledgerAccount->accountId;
+    }
+
+    /**
+     * @param list<int> $ids
+     * @return string|null condition on `rowid`; null for no id
+     */
+    private static function idCondition(array $ids): ?string
+    {
+        $ids = array_map('intval', $ids);
+        return $ids === array() ? null : 'rowid IN (' . implode(', ', $ids) . ')';
     }
 
     /** @param mixed $value */

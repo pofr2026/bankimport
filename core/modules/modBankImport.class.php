@@ -62,7 +62,7 @@ class modBankImport extends DolibarrModules
         // record and revoke decisions. Module number + 1 (ReconcileScreen::RIGHT_OFFSET; written out like
         // the page below, so this descriptor loads no reconcile class). Not granted by default (D2E-a);
         // the label comes from the language file (Permission<number>).
-        $this->rights[$r][0] = $this->numero + $r;
+        $this->rights[$r][0] = $this->numero + 1;
         $this->rights[$r][1] = 'Reconcile bank statements';
         $this->rights[$r][3] = 0;
         $this->rights[$r][4] = 'reconcile';

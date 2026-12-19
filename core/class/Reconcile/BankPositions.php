@@ -86,8 +86,10 @@ final class BankPositions
 
     /**
      * Opis pozycji do ekranu wyniku (W-7, §31): nazwa kontrahenta i tytuł płatności z pliku, tylko
-     * w pamięci. Wpis: sklejenie jego szczegółów (EntryText::combine(), jak etykieta importu; bez
-     * tytułu szczegółów `AddtlNtryInf`); szczegół: własny. Null dla tożsamości spoza przeliczenia.
+     * w pamięci. Wpis: sklejenie jego szczegółów regułą EntryText::combine() (bez tytułu szczegółów
+     * `AddtlNtryInf`); szczegół: własny. Świadoma różnica wobec etykiety importu: parser trybu czyta
+     * szczegóły ze wszystkich bloków `NtryDtls` i kierunek każdego szczegółu z jego `CdtDbtInd` (import:
+     * pierwszy blok, kierunek wpisu). Null dla tożsamości spoza przeliczenia.
      *
      * @return array{name: string, text: string}|null
      */

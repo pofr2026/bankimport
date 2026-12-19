@@ -14,6 +14,9 @@ namespace BankImport\Reconcile;
  */
 final class ReconciliationBridge
 {
+    /** Klucz wyniku z różnicą niewyjaśnioną (ekran wyróżnia ją, gdy nie jest zerem). */
+    public const DIFFERENCE = 'differenceMinor';
+
     /**
      * Wszystkie kwoty ze znakiem, w jednostkach minimalnych.
      *
@@ -35,7 +38,7 @@ final class ReconciliationBridge
             'bankOnlyMinor'       => $bankOnlyMinor,
             'expectedLedgerMinor' => $expected,
             'ledgerBalanceMinor'  => $ledgerBalanceMinor,
-            'differenceMinor'     => $ledgerBalanceMinor - $expected,
+            self::DIFFERENCE      => $ledgerBalanceMinor - $expected,
         ];
     }
 }

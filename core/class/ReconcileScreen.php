@@ -19,10 +19,21 @@ final class ReconcileScreen
     public const RIGHT = 'reconcile';
     /** Its number is the module number plus RIGHT_OFFSET (W-6; the import right is the module number). */
     public const RIGHT_OFFSET = 1;
-    /** URL of the screen below Dolibarr's root, as the descriptor's menu names it. */
-    public const PAGE = '/custom/bankimport/reconcile.php';
-    /** The same page for dol_buildpath() (module directory, wherever the custom root is). */
+    /** The screen for dol_buildpath() (module directory, wherever the custom root is). */
     public const PAGE_PATH = '/bankimport/reconcile.php';
+    /** URL of the screen below Dolibarr's root, as the descriptor's menu names it (written out there). */
+    public const PAGE = '/custom' . self::PAGE_PATH;
+    /** Dolibarr's card of one bank line, below its root; the line id follows. */
+    public const LINE_CARD = '/compta/bank/line.php?rowid=';
+
+    /**
+     * Pairs accepted by one "accept all" request: every pair is its own decision checked against a
+     * fresh run (D2E-e), so the request stays bounded and the screen asks to repeat for the rest.
+     */
+    public const ACCEPT_ALL_LIMIT = 50;
+
+    /** Between the counterparty name and the payment text of a description. */
+    public const DESCRIPTION_SEPARATOR = ' · ';
 
     /** Prefix + code = language key. One prefix per kind of code. */
     public const KEY_REFUSED = 'BANKIMPORT_Reconcile_Refused_';
@@ -39,14 +50,11 @@ final class ReconcileScreen
     public const KEY_STATE = 'BANKIMPORT_Reconcile_State_';
     public const KEY_LEVEL = 'BANKIMPORT_Reconcile_Level_';
     public const KEY_DECISION = 'BANKIMPORT_Reconcile_Decision_';
-    public const KEY_REASON = 'BANKIMPORT_Reconcile_Reason_';
     public const KEY_BRIDGE = 'BANKIMPORT_Reconcile_Bridge_';
     public const KEY_BRIDGE_UNAVAILABLE = 'BANKIMPORT_Reconcile_BridgeUnavailable_';
     public const KEY_UNLINKED = 'BANKIMPORT_Reconcile_Unlinked_';
     public const KEY_RULE = 'BANKIMPORT_Reconcile_Rule_';
-
-    /** Checks whose expected and actual values are amounts in minor units (§6, continuity). */
-    public const AMOUNT_CHECKS = ['balance_equation', 'credit_sum', 'debit_sum', 'net_entry', 'detail_sum', 'continuity'];
+    public const KEY_CHANNEL = 'BANKIMPORT_Reconcile_Channel_';
 
     /** Characters of a description shown in a table cell (the full text is in the cell's title). */
     public const DESCRIPTION_LENGTH = 80;
@@ -62,6 +70,12 @@ final class ReconcileScreen
         $key = $prefix . $code;
         $text = $langs->trans($key);
         return $text === $key ? $code : $text;
+    }
+
+    /** Counterparty name and payment text of a bank position, the empty ones left out. */
+    public static function describe(string $name, string $text): string
+    {
+        return implode(self::DESCRIPTION_SEPARATOR, array_filter([$name, $text], 'strlen'));
     }
 
     /**

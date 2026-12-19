@@ -41,7 +41,7 @@ final class StatementRegister
 
     /** IBAN (ISO 13616): dwie litery kraju, potem dwie cyfry kontrolne, potem BBAN. */
     private const IBAN_COUNTRY_LENGTH = 2;
-    private const IBAN_PREFIX_LENGTH = 4;
+    private const IBAN_PREFIX_LENGTH = EntryText::IBAN_HEAD_LENGTH;
 
     /** Tekst nagłówka dłuższy niż granica ISO 20022 (kolumny mają dokładnie te długości). */
     public const REFUSED_FIELD_TOO_LONG = 'statement_field_too_long';
