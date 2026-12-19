@@ -30,6 +30,8 @@ $stagedLoader = function (string $prefix, string $dir): callable {
 spl_autoload_register($stagedLoader('BankImport\\Tests\\', __DIR__ . '/../'), true, true);
 spl_autoload_register($stagedLoader('BankImport\\', __DIR__ . '/../../core/class/'));
 
+use BankImport\Reconcile\AccountModePolicy;
+use BankImport\Tests\Support\Integration\AccountModeFixture;
 use BankImport\Tests\Support\Integration\FinancialSnapshot;
 use BankImport\Tests\Support\Integration\HarnessFixtures;
 use BankImport\Tests\Support\Integration\ImportRunner;
@@ -50,9 +52,16 @@ if (!empty($activation['errors'])) {
     fail('activateModule(modBankImport) failed: ' . implode('; ', $activation['errors']));
 }
 
+// A tree from 2A on blocks import until an account has a mode: choose `import` with its own code.
+$moduleTables = FinancialSnapshot::tableChecksums($db, HarnessFixtures::MODULE_TABLES);
+$hasModes = isset($moduleTables['bankimport_account_mode']);
+
 $accounts = [];
 foreach ([HarnessFixtures::CAMT053_FILE, HarnessFixtures::CSV_FILE] as $fixture) {
     $accountId = HarnessFixtures::createBankAccount($db, $user);
+    if ($hasModes) {
+        AccountModeFixture::set($db, $accountId, AccountModePolicy::MODE_IMPORT);
+    }
     $result = ImportRunner::processWith(ImportRunner::importer($db, $accountId), $fixture);
     if (!empty($result['errors']) || $result['success'] === 0) {
         fail('Older module did not import ' . $fixture . ': ' . json_encode($result['errors']));

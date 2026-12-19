@@ -3,7 +3,6 @@
 namespace BankImport\Tests\Support\Integration;
 
 use BankImport\AccountModeStore;
-use BankImport\EvidenceRegistry;
 
 /**
  * Fictional Dolibarr objects for integration tests. Every name, IBAN and amount is invented
@@ -11,10 +10,15 @@ use BankImport\EvidenceRegistry;
  */
 final class HarnessFixtures
 {
-    /** The module's own tables (sql/); activation must create them. */
+    /**
+     * The module's own tables (sql/); activation must create them. The register's tables are written
+     * out, not taken from EvidenceRegistry: upgrade-seed.php reads this list next to an older tree,
+     * whose classes would clash with the ones EvidenceRegistry loads (RegisterSchemaTest checks the
+     * names against the constants).
+     */
     public const MODULE_TABLES = [
         'bankimport_statement', 'bankimport_line_ref', AccountModeStore::TABLE, AccountModeStore::LOG_TABLE,
-        EvidenceRegistry::EVIDENCE_TABLE, EvidenceRegistry::SOURCE_TABLE, EvidenceRegistry::HEADER_TABLE,
+        'bankimport_evidence', 'bankimport_stmt_source', 'bankimport_stmt_header',
     ];
 
     /** Entity id no harness object uses: an account there stands for "another company" (UZG-05). */

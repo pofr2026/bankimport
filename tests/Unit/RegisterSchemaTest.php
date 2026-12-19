@@ -68,6 +68,13 @@ final class RegisterSchemaTest extends TestCase
         }
     }
 
+    public function test_harness_lists_the_register_tables_among_the_module_tables(): void
+    {
+        foreach ([EvidenceRegistry::EVIDENCE_TABLE, EvidenceRegistry::SOURCE_TABLE, EvidenceRegistry::HEADER_TABLE] as $table) {
+            $this->assertContains($table, \BankImport\Tests\Support\Integration\HarnessFixtures::MODULE_TABLES);
+        }
+    }
+
     private function sqlOf(string $table): string
     {
         $file = self::SQL_DIR . 'llx_' . $table . '.sql';
