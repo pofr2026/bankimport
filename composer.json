@@ -13,7 +13,8 @@
     },
     "autoload-dev": {
         "psr-4": {
-            "BankImport\\Tests\\": "tests/"
+            "BankImport\\Tests\\": "tests/",
+            "BankImport\\Ebics\\": "ebics/src/"
         }
     },
     "scripts": {

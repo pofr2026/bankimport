@@ -281,6 +281,7 @@ Właściciel przyjął wszystkie rekomendacje z §14 oraz dwie decyzje projektow
 ## 16. Stan
 
 - 2026-12-19: **D6-1 zaimplementowany** (tryb max): §17.
+- 2026-12-19: **D6-0 (próba S-1) zrobiona**: założenie §5 potwierdzone, trzy warunki dla adaptera (§19). **D6-2a (rdzeń odbiornika) zaimplementowany**, obie bramki (§18). Dalej D6-2b (adapter biblioteki, konfiguracja, CLI, klucze banku).
 - 2026-12-19: zatwierdzona przez właściciela, wszystkie rekomendacje przyjęte (§14a). Następny krok: D6-0 (próba S-1 biblioteki bez banku) albo D6-1 (czysta logika, może ruszyć przed N1), na słowo właściciela.
 - 2026-12-18: specyfikacja napisana (tryb max), czeka na zatwierdzenie właściciela i odpowiedzi E-P1…E-P8. Decyzje [do potwierdzenia]: rozdział odbiornik/moduł (§4), brak automatycznego zapisu dla trybu `import` (§9). Fakty o bibliotece pochodzą z odczytu jej źródeł i Packagist w tej sesji (podsumowanie, nie pełny audyt kodu); arkusz banku nieodczytany.
 
@@ -356,3 +357,111 @@ Zielony od razu: D61-7 (charakterystyka istniejącej tożsamości wpisu).
 | G2-8 | niska | brak testów granicy liczby plików, zniekształceń, salda zamknięcia, daty waluty, storna | dopisane |
 | G2-9 | info | liczby Red w §17.2 nie sumowały się | poprawione (rozpisane) |
 | G2-10 | info | wyrównanie `toArray()`, zawinięcie opisu fikstury | poprawione |
+
+## 18. Przyrost D6-2a: rdzeń odbiornika z atrapą transportu (2026-12-19, tryb max)
+
+Podział D6-2 (decyzja odwracalna, [do potwierdzenia]): **D6-2a** to rdzeń odbiornika niezależny od biblioteki — archiwum z zapisem trwałym, dziennik, blokada przebiegu, katalog przekazania, kolejność „zapis przed potwierdzeniem” — sprawdzany atrapą transportu; **D6-2b** to adapter biblioteki EBICS, plik konfiguracyjny, polecenie CLI, weryfikacja kluczy banku (§8.3), lista dozwolonych zleceń (§8.4) i odmowa startu w środowisku testowym (§8.5), po wyniku próby D6-0. Powód: rdzeń decyduje o tym, czy plik może zginąć, i da się go udowodnić bez biblioteki; adapter zależy od wyniku próby.
+
+Kod: `ebics/src/` (E-P7), przestrzeń nazw `BankImport\Ebics`. Testy w głównym zestawie (`tests/Unit/Ebics/`), na PHP 8.1 i 8.3 w CI. Odbiornik nie ładuje Dolibarra; moduł go nie wywołuje.
+
+### 18.1 Styk z transportem
+
+`DownloadTransport::downloadOne(callable $persist): DownloadResult` pobiera najwyżej jedną paczkę. Transport (atrapa w testach, adapter biblioteki w D6-2b) wywołuje `$persist(string $orderData, string $transactionId): bool` po odszyfrowaniu, przed potwierdzeniem: `true` → potwierdzenie pozytywne, `false` → negatywne; wyjątek z `$persist` → brak potwierdzenia i wyjątek dalej (tak działa biblioteka według kodu `EbicsClient::downloadTransaction`; próba D6-0 to potwierdza albo obala). `DownloadResult`: brak danych albo paczka obsłużona (identyfikator transakcji).
+
+### 18.2 Kryteria
+
+| Nr | Kryterium | Test |
+| --- | --- | --- |
+| R-1 (EB-01) | brak danych: przebieg bez błędu, dziennik `run_started`, `no_data`, `run_finished`; archiwum puste | J |
+| R-2 (EB-02, EB-07) | jedna paczka: `<sha256>.zip` bajtowo równy danym; zdarzenia `stored` → potwierdzenie pozytywne → `acknowledged` → `handed_over` w tej kolejności; kopia w `incoming/` równa | J |
+| R-3 (EB-03) | błąd zapisu (archiwum niezapisywalne): potwierdzenie negatywne, `store_failed`, brak pliku w archiwum i w `incoming/`, przebieg kończy się po tej paczce | J |
+| R-4 (EB-04) | ta sama paczka drugi raz (te same bajty): jeden plik, `duplicate_bytes`, potwierdzenie pozytywne | J |
+| R-5 (EB-05) | wyjątek transportu po zapisie (błąd potwierdzenia): `ack_uncertain`, plik w archiwum i w `incoming/`, przebieg się kończy, wynik zgłasza niepewność | J |
+| R-6 | wyjątek transportu przed zapisem: `transport_failed` (tylko klasa wyjątku, bez treści komunikatu), nic w archiwum | J |
+| R-7 (EB-06, część) | pozostałości przerwanego zapisu (pliki tymczasowe) nie są paczkami: nie trafiają do `incoming/`, a następny przebieg je usuwa | J |
+| R-8 (EB-08) | blokada zajęta: przebieg kończy się bez wywołania transportu, `run_skipped_locked`; żądania z `requests/` zostają | J |
+| R-9 | żądania z `requests/` obsłużone przebiegiem są usuwane, `requests_served` z liczbą | J |
+| R-10 | limit paczek na przebieg z konfiguracji: po jego osiągnięciu przebieg kończy się, reszta czeka w banku | J |
+| R-11 (EB-21, część) | dziennik: wiersze JSON z czasem z zegara podanego przez wywołującego; nigdy treść paczki ani komunikat wyjątku | J |
+
+### 18.3 Implementacja
+
+`ebics/src/`: `DownloadTransport` (styk), `DownloadResult`, `DurableFile` (plik tymczasowy w katalogu docelowym → `fsync` → `chmod` → `rename` → `fsync` katalogu; przedrostek `.partial-`), `PackageArchive` (`<sha256>.zip`, `0600`, te same bajty = `alreadyArchived`, ta sama nazwa z inną treścią = wyjątek, nic nie nadpisane), `ReceiptJournal` (JSON w wierszu, `fsync` po każdym, pola z listy dozwolonej), `RunLock` (`flock` nieblokujący), `Spool` (kopia do `incoming/` z trybem z konfiguracji, żądania `requests/*.json`), `Receiver` (przebieg), `RunReport`. Składnia PHP 8.0 (lint CI), wykonanie wymaga PHP 8.1+ (`fsync`), odbiornik i tak działa na 8.5 (E-P2). `composer.json`: `autoload-dev` dla `BankImport\Ebics\` (tylko testy; odbiornik dostanie własny `composer.json` w D6-2b).
+
+Decyzje [do potwierdzenia]:
+
+- **D62-a** Po każdej niepewności (błąd zapisu, wyjątek transportu, błąd przekazania) przebieg się kończy; następny zaczyna od stanu banku i archiwum. Odrzucone: ponawianie w tym samym przebiegu (ryzyko powtarzania błędu wobec banku).
+- **D62-b** Błąd zapisu → potwierdzenie negatywne (bank zachowuje dane). Odrzucone: brak potwierdzenia (transakcja wisi do wygaśnięcia po stronie banku).
+- **D62-c** Dziennik zapisuje przy wyjątku tylko nazwę klasy; komunikaty biblioteki mogą zawierać tekst odpowiedzi banku.
+
+### 18.4 Dowody Red
+
+```
+vendor/bin/phpunit --filter ReceiverTest        (przed ebics/src/)
+Tests: 11, Assertions: 1, Errors: 11.
+  10× Error: Interface "BankImport\Ebics\DownloadTransport" not found
+   1× Error: Class "BankImport\Ebics\PackageArchive" not found   (R-7)
+```
+
+Pierwsza implementacja: 10/11 zielonych; R-3 nie przechodził, bo test odbierał archiwum prawo zapisu przez `chmod 0500`, a testy w kontenerze biegną jako root. Poprawiony test (archiwum zastąpione plikiem) → 11/11. `PackageArchiveTest` (2) dopisany po implementacji jako test charakterystyki (bez Red): niezgodna treść pod nazwą skrótu, uprawnienia `0600` i trybu `incoming/`.
+
+### 18.5 Bramka 1
+
+| Oś | Wynik |
+| --- | --- |
+| Utrata pliku | potwierdzenie pozytywne tylko po `stored`/`duplicate_bytes` (R-2 sprawdza archiwum i dziennik w chwili potwierdzenia); błąd zapisu → negatywne (R-3); niepewność → paczka w archiwum i w `incoming/` (R-5) |
+| Duplikaty | te same bajty → jeden plik (R-4); moduł i tak rozpoznaje treść ekonomiczną (§17) |
+| Przerwanie | plik docelowy powstaje wyłącznie przez `rename` po `fsync`; pozostałości `.partial-*` usuwane na starcie (R-7) |
+| Prywatność | dziennik: lista dozwolonych pól, klasa wyjątku bez komunikatu (R-6, R-11) |
+| Współbieżność | `flock` nieblokujący; żądania zostają przy zajętej blokadzie (R-8) |
+| Ograniczenia | `fsync` katalogu działa na Linuksie; na innych systemach może nie być dostępny (odbiornik jest dla Linuksa, E-P2). Pełne przerwanie procesu (sygnał w środku zapisu) nie jest testowane jednostkowo; dowodem jest kolejność operacji i R-7 |
+
+### 18.6 Bramka 2 (recenzent Opus, tylko odczyt)
+
+| # | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2-1 | **wysoka** | brak odtworzenia `incoming/` z archiwum: przerwanie albo błąd między potwierdzeniem a przekazaniem gubiły paczkę dla modułu (bank już potwierdzony) | poprawione z Red: każdy przebieg najpierw przekazuje paczki z archiwum, których nie ma w `incoming/` (`Receiver::recoverHandovers`) |
+| G2-2 | średnia | `rename()` po cichu zastępuje istniejący cel | poprawione z Red: archiwum tworzy nazwę przez `link()` (odmowa przy istniejącym celu); wyścig dwóch procesów → ponowne sprawdzenie skrótu |
+| G2-3 | średnia | brak testów: błąd dziennika przy `stored` (bez potwierdzenia), błąd przekazania, duplikat w środku przebiegu | dopisane; pierwszy z Red (raport zgłaszał niepewność zamiast błędu), drugi pokrywa test G2-1, trzeci zielony od razu |
+| G2-4 | średnia | istniejący plik w archiwum (np. po przerwaniu przed `fsync` katalogu) potwierdzany bez utrwalenia | poprawione: `DurableFile::syncExisting()` przed potwierdzeniem duplikatu (bez testu: `fsync` nieobserwowalny w teście) |
+| G2-5 | niska | przyczyna błędu niewidoczna (tylko klasa) | poprawione z Red: `ReceiverFailure` z własnym kodem, pole `reason` w dzienniku |
+| G2-6 | niska | wartości pól dziennika niesprawdzane; niepoprawne UTF-8 od banku blokowało paczkę | poprawione z Red: tylko wartości skalarne, `JSON_INVALID_UTF8_SUBSTITUTE` |
+| G2-7 | niska | nowy plik dziennika bez `fsync` katalogu | poprawione |
+| G2-8 | niska | wyjątek z `$persist` (np. dziennik) raportowany jako niepewne potwierdzenie | poprawione z Red (test G2-3): `failed`, potwierdzenie na pewno nie odeszło |
+| G2-9 | niska | brak danych po zapisie gubił przekazanie | poprawione z Red: `ack_uncertain` i przekazanie |
+| G2-10 | niska | żądania zużywane także po nieudanym przebiegu, nieopisane | opisane: D62-d |
+| G2-11 | niska | istniejąca kopia w `incoming/` przyjmowana bez sprawdzenia | poprawione z Red: kopia o innej treści zastępowana z archiwum, treść archiwum sprawdzana względem nazwy |
+| G2-12 | info | powielony przepis na nazwę w teście, zbędny alias `TEMP_PREFIX`, pełna nazwa klasy w teście | poprawione |
+| G2-13 | info | uchwyt nie zamykany przy błędzie `fsync`; `glob` z `[`/`*` w ścieżce | poprawione: `scandir` (`DurableFile::names`) |
+| G2-14 | info | `PackageArchiveTest` bez Red | przyjęte jako odstępstwo, zapisane w §18.4; testy dopisane po bramce 2 mają Red |
+
+Dowód Red poprawek bramki 2 (przed zmianą `ebics/src/`): `Tests: 21, Assertions: 76, Failures: 7` — 2 w `PackageArchiveTest` (cel zastąpiony; uszkodzona kopia zostawiona), 5 w `ReceiverTest` (brak odtworzenia przekazania; raport bez `failed`; brak `reason`; UTF-8 blokuje paczkę; brak przekazania po „brak danych”). Po poprawkach: 21/21, pełny zestaw 470 OK, lint PHP 8.0 czysty.
+
+Dodatkowe decyzje [do potwierdzenia]:
+
+- **D62-d** Żądania z `requests/` są zużywane przez każdy przebieg, który doszedł do pobierania, także nieudany; przebieg zapisuje wynik w dzienniku, a ekran modułu pokazuje stan z dziennika. Odrzucone: ponawianie żądań do skutku (pętla wobec banku).
+- **D62-e** Moduł nie usuwa plików z `incoming/` (retencja według E-P4); brak kopii oznacza zaległość do odtworzenia z archiwum. Gdyby moduł miał kiedyś usuwać kopie, odtworzenie musi przejść na dziennik przekazań.
+- Znane ograniczenie: uszkodzony plik w archiwum (nazwa ≠ treść) daje przy każdym przebiegu potwierdzenie negatywne dla tej paczki i `reason = archive_content_mismatch`; naprawa ręczna (procedura w D6-4).
+
+## 19. Próba S-1 biblioteki (D6-0, 2026-12-19, tryb max)
+
+Bez banku i bez sieci (`--network none`): atrapa banku za `HttpClientInterface`, klucze i certyfikaty wygenerowane lokalnie, dane fikcyjne. Biblioteka `ebics-api/ebics-client-php` v3.2.1 (`c0cd3d4`), PHP 8.5 (obraz Dolibarra + `bcmath`). Kod próby: `docs/spikes/ebics-s1/`. Wykonawca: agent Opus (tryb max), raport sprawdzony w sesji przez odczyt źródeł biblioteki (`EbicsClient::downloadTransaction`, `transferReceipt`, `ResponseHandler::verifyAuthSignature`).
+
+| Pytanie (§5) | Wynik |
+| --- | --- |
+| Żądanie BTD | `<AdminOrderType>BTD</AdminOrderType><BTDOrderParams><Service><ServiceName>EOP</ServiceName><Scope>CH</Scope><Container containerType="ZIP"/><MsgName version="08">camt.053</MsgName></Service>…`, H005. EBICS 3.0 wymaga certyfikatów X.509 (bez nich `CertificateEbicsException`) |
+| Co dostaje funkcja potwierdzenia | `getOrderData()` = kontener ZIP bajt w bajt jak u banku (SHA-256 równe) |
+| Kolejność | inicjalizacja → funkcja (zapis) → potwierdzenie; w chwili wywołania funkcji potwierdzenia nie ma |
+| `true` / `false` | `ReceiptCode` 0 / 1; przy `false` wywołanie wraca normalnie z danymi (bez wyjątku) |
+| Wyjątek w funkcji | żadne potwierdzenie nie odchodzi; wyjątek wychodzi bez zmian (klasa, komunikat, kod) |
+| Błąd potwierdzenia | wyjątek z `post()` wychodzi; kod 091101 → `TxUnknownTxidException`, 061099 → `InternalErrorException`; 011001 bez wyjątku. Funkcja zawsze już wykonana |
+| 090005 | `NoDownloadDataAvailableException` (kod 90005); funkcja niewywołana, bez potwierdzenia |
+| Podpis odpowiedzi | **odpowiedź bez `AuthSignature` jest przyjmowana**; podpisana kluczem banku przyjęta; zmieniona po podpisie odrzucona (`SignatureEbicsException`) przed funkcją |
+| Wiele segmentów | **odpowiedź transferu zgodna ze schematem H005 (bez `TransactionKey`) kończy się `TypeError`** w `ResponseHandler.php:157`, przed funkcją i bez potwierdzenia (nic nie ginie, ale paczka nie da się pobrać); z `TransactionKey` w każdej odpowiedzi działa |
+| Limity | z kodu (nie testowane): Base64, AES i zlib odrzucają dane ponad 10 MB |
+
+Wniosek: założenie §5 („zapis w funkcji, potem potwierdzenie; wyjątek ⇒ brak potwierdzenia”) **potwierdzone**; `Receiver` (D6-2a) i atrapa `ScriptedTransport` odpowiadają zachowaniu biblioteki. E-P1 utrzymane z trzema warunkami dla D6-2b ([do potwierdzenia]):
+
+1. **Wymuszenie podpisu banku:** adapter opakowuje klienta HTTP i odrzuca każdą odpowiedź na zlecenia pobrania bez `AuthSignature`, zanim zobaczy ją biblioteka (biblioteka sama tego nie robi).
+2. **Wiele segmentów:** błąd biblioteki zgłosić autorowi; do poprawki adapter odmawia paczek wielosegmentowych czytelnym błędem (`multi_segment_unsupported`) zamiast `TypeError`, a odbiór dzienny mieści się w jednym segmencie. Odrzucone: wstrzykiwanie klucza transakcji do odpowiedzi transferu (zmiana treści odpowiedzi banku w adapterze). Rozmiar segmentu i paczki sprawdzić w S-2.
+3. **Certyfikaty X.509** dla EBICS 3.0: procedura kluczy (§8.2) obejmuje certyfikaty; które (samopodpisane czy wystawione) — według wymagań banku w W-1.
