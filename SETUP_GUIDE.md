@@ -39,7 +39,7 @@ Die installierte Version steht in der Modulliste, nicht auf dieser Seite.
 
 ### Systemanforderungen
 - PHP 8.0 oder höher
-- Dolibarr 23.0 oder höher
+- Dolibarr 24.0.2 oder höher
 - Aktiviertes Bank-Modul
 
 ## Alternative: Direkter Zugriff
@@ -66,7 +66,7 @@ https://ihre-dolibarr-domain.com/custom/bankimport/admin/setup.php
 ### Problem: Modul kann nicht aktiviert werden
 **Lösung**:
 - Überprüfen Sie die PHP-Version (mindestens 8.0)
-- Überprüfen Sie die Dolibarr-Version (mindestens 23.0); auf einer älteren Version lehnt Dolibarr die Aktivierung mit einer Meldung ab
+- Überprüfen Sie die Dolibarr-Version (mindestens 24.0.2); auf einer älteren Version lehnt Dolibarr die Aktivierung mit einer Meldung ab
 - Prüfen Sie die Dolibarr-Logs auf Fehler
 
 ## Technische Details

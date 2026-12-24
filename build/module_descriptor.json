@@ -15,13 +15,33 @@
     "bankimport@bankimport"
   ],
   "phpmin": "8.0",
-  "dolibarr_min": "23.0",
-  "dolibarr_max": "24.0.0",
+  "dolibarr_min": "24.0.2",
+  "dolibarr_max": "24.0.4",
   "rights": [
     {
       "id": 104001,
       "desc": "Bankauszüge importieren",
       "default": "1",
+      "perm": {
+        "read": "1",
+        "write": "1",
+        "delete": "0"
+      }
+    },
+    {
+      "id": 104002,
+      "desc": "Reconcile bank statements",
+      "default": "0",
+      "perm": {
+        "read": "1",
+        "write": "1",
+        "delete": "0"
+      }
+    },
+    {
+      "id": 104003,
+      "desc": "Fetch bank statements over EBICS",
+      "default": "0",
       "perm": {
         "read": "1",
         "write": "1",
@@ -40,6 +60,19 @@
       "position": 100,
       "enabled": "1",
       "perms": "1",
+      "target": "",
+      "user": 0
+    },
+    {
+      "id": "bankimport_reconcile_menu",
+      "fk_menu": "fk_mainmenu=bank",
+      "type": "left",
+      "titre": "BANKIMPORT_Menu_Reconcile",
+      "url": "/custom/bankimport/reconcile.php",
+      "langs": "bankimport@bankimport",
+      "position": 101,
+      "enabled": "isModEnabled(\"bankimport\")",
+      "perms": "$user->hasRight('bankimport', 'reconcile')",
       "target": "",
       "user": 0
     }

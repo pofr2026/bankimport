@@ -1205,7 +1205,7 @@ Karta `melody-meads-ops/pakiety/D0a.md`: „poprawne `phpmin`, brak jawnego IBAN
 
    Harness z §23 usuwa dotychczasową przeszkodę („test integracyjny zapisu nie istnieje”, §21.6): B-4 może mieć Red i Green na prawdziwym `llx_bank`.
 2. **Pola CSV `Sammlerreferenz=` i `GlaeubigerId=`** (P9, otwarte): rekomendacja bez zmian — zostawić (identyfikator wierzyciela SEPA i referencja zbiorcza opisują firmę wierzyciela i paczkę, nie rachunek osoby).
-3. **Rozjazd minimum Dolibarra** (poza kartą D0a, znaleziony 2026-12-17): `SETUP_GUIDE.md` i `build/module_descriptor.json` mówią 16.0.0, README, INSTALL i pliki językowe 23.0, deskryptor modułu nie deklaruje `need_dolibarr_version`. Która wersja jest prawdziwa, rozstrzyga właściciel (rekomendacja: 23.0, bo tylko na niej moduł był sprawdzany, plus harness na 24.0.4); potem jedna poprawka dokumentów i deklaracja w deskryptorze. **Zamknięte 2026-12-24 w §37** (23.0, decyzja sesji głównej).
+3. **Rozjazd minimum Dolibarra** (poza kartą D0a, znaleziony 2026-12-17): `SETUP_GUIDE.md` i `build/module_descriptor.json` mówią 16.0.0, README, INSTALL i pliki językowe 23.0, deskryptor modułu nie deklaruje `need_dolibarr_version`. Która wersja jest prawdziwa, rozstrzyga właściciel (rekomendacja: 23.0, bo tylko na niej moduł był sprawdzany, plus harness na 24.0.4); potem jedna poprawka dokumentów i deklaracja w deskryptorze. **Zamknięte 2026-12-24 w §37 i §38** (24.0.2, decyzja sesji głównej).
 
 D0a jest więc domknięty w części, która nie wymaga właściciela. Karta w melody-meads-ops może przejść na „w toku: zostaje B-4 (nadzorowany) i P9 pola CSV”; zmienia ją sesja główna.
 
@@ -2624,7 +2624,7 @@ Jeden recenzent Opus, tylko odczyt, na niezatwierdzonym diffie: 0 wysokich, 2 ś
 
 ## 37. Przyrost porządkowy: minimalny Dolibarr 23.0 i testy integracyjne w CI (2026-12-24, tryb max, `standard`)
 
-Polecenie sesji głównej według jej decyzji z 2026-12-24 (`AGENTS.md`, Decyzje właściciela): (2) minimalny Dolibarr 23.0 we wszystkich miejscach, (3) testy z harnessu w CI. Poza zakresem: ścieżka zapisu, klucz importu, schemat, wersja, wydanie, zależności, licencja, numer modułu, B-4.
+Polecenie sesji głównej według jej decyzji z 2026-12-24 (`AGENTS.md`, Decyzje właściciela): (2) minimalny Dolibarr 23.0 we wszystkich miejscach, (3) testy z harnessu w CI. Poza zakresem: ścieżka zapisu, klucz importu, schemat, wersja, wydanie, zależności, licencja, numer modułu, B-4. **Minimum zmienione tego samego dnia na 24.0.2 w §38, bo rdzeń w 23.0.3, 24.0.0 i 24.0.1 nie zaznacza linii z odsyłacza 2F; wartości 23.0 niżej są historią.**
 
 ### 37.1 Znaczenie pola w Dolibarrze 24.0.4
 
@@ -2664,12 +2664,12 @@ README i INSTALL: „getestet auf 23.0.3 und 24.0.4” (24.0.4 to wersja harness
 - MD-a **[do potwierdzenia]**: `main` dostaje osobną grupę współbieżności na przebieg (`run_id`). Odrzucone: `cancel-in-progress: false` dla `main`, bo GitHub nadal anuluje przebieg oczekujący w grupie, gdy przyjdzie następny.
 - MD-b **[do potwierdzenia]**: `dolibarr_min` zapisane jako `23.0`, tak jak w przewodnikach (było trzyczłonowe), żeby test porównywał jeden zapis.
 
-### 37.5 Znaleziska poboczne (bez zmian, do decyzji)
+### 37.5 Znaleziska poboczne (rozstrzygnięte w §38, poza stroną ustawień i `AGENTS.md`)
 
 - `build/module_descriptor.json`: `dolibarr_max` 24.0.0 jest niższe niż sprawdzane 24.0.4, a listy praw i menu nie mają pozycji `reconcile` i `ebics_fetch`.
 - `PERMISSIONS.md` radzi tymczasowo wyłączyć kontrolę uprawnień w `import.php`; rekomendacja: usunąć tę radę.
 - Strona ustawień opisuje w pomocy i funkcjach tylko CSV, choć import czyta też camt.053.
-- **Dolibarr 23.0.3 nie zaznacza linii z odsyłacza 2F.** `compta/bank/bankentries_list.php` (`:1489`, `:1931`) sprawdza zmienną `$tmparray`, której nigdzie nie ustawia; 24.0.4 sprawdza `$rowids`. Żaden adres tego nie obejdzie (`rowid[<id>]=<id>` sprawdzone, też bez skutku). Na 23.0.3 upadają `NativeConfirmationPageTest::test_2f4_…`, `::test_2f5_line_reconciled_under_another_number_…` i `ReconcileAcceptanceTest::test_r2b1_…`; reszta, w tym natywne „Uzgodnij” i import, jest zielona. Skutek: lista otwiera się z filtrem i numerem, ale bez zaznaczenia; nic nie zostaje zaznaczone błędnie. Opisane w `INSTALL.md`. Propozycja osobnego przyrostu: na takim rdzeniu pokazać listę linii do zaznaczenia, jak powyżej progu `MAX_TICKED_ROWS`; dopiero potem macierz CI z 23.0.3, bo dziś byłaby czerwona, a testów nie pomijamy. Inne wydania 23.0.x nie były sprawdzane.
+- **Dolibarr 23.0.3 nie zaznacza linii z odsyłacza 2F.** `compta/bank/bankentries_list.php` (`:1489`, `:1931`) sprawdza zmienną `$tmparray`, której nigdzie nie ustawia; 24.0.4 sprawdza `$rowids`. Żaden adres tego nie obejdzie (`rowid[<id>]=<id>` sprawdzone, też bez skutku). Na 23.0.3 upadają `NativeConfirmationPageTest::test_2f4_…`, `::test_2f5_line_reconciled_under_another_number_…` i `ReconcileAcceptanceTest::test_r2b1_…`; reszta, w tym natywne „Uzgodnij” i import, jest zielona. Skutek: lista otwiera się z filtrem i numerem, ale bez zaznaczenia; nic nie zostaje zaznaczone błędnie. (Opis w `INSTALL.md` usunięty w §38 razem z obsługą 23.0.) Propozycja osobnego przyrostu: na takim rdzeniu pokazać listę linii do zaznaczenia, jak powyżej progu `MAX_TICKED_ROWS`; dopiero potem macierz CI z 23.0.3, bo dziś byłaby czerwona, a testów nie pomijamy. Inne wydania 23.0.x nie były sprawdzane; ten sam błąd mają 24.0.0 i 24.0.1 (§38.1).
 - `AGENTS.md`, „Weryfikacja specyficzna”, nadal mówi, że harness integracyjny jest „do zbudowania”; zasady zmienia właściciel.
 
 ### 37.6 Kontrole i bramki
@@ -2694,3 +2694,55 @@ Bramka 1 (sesja): ścieżka zapisu, klucz importu, schemat, prawa i menu nietkni
 | G2MD-12 | info | gałąź z otwartym pull requestem uruchomi CI dwa razy | zostaje: praca idzie bez pull requestów |
 | G2MD-13 | info | sprzeczne zdanie w §23.6 | poprawione |
 | G2MD-14 | info | nieaktualne zdanie w `AGENTS.md` | do właściciela (§37.5) |
+
+## 38. Dopisek do §37: minimum 24.0.2, opis wydania, diagnostyka uprawnień (2026-12-24, tryb max, `standard`)
+
+Decyzje sesji głównej z 2026-12-24 (do wglądu właściciela, `AGENTS.md`) na pytania z §37.5: (a) minimum 24.0 zamiast 23.0, bez obejścia błędu rdzenia; po sprawdzeniu, że 24.0.0 ma ten sam błąd, druga decyzja: 24.0.2 (§38.1); (b) `dolibarr_max` 24.0.4 oraz brakujące prawa i menu w `build/module_descriptor.json`; (c) `PERMISSIONS.md` bez rady o wyłączaniu kontroli uprawnień; (d) zdanie o harnessie w `AGENTS.md` zostaje właścicielowi, a osobna grupa współbieżności na `main` (MD-a) jest przyjęta.
+
+### 38.1 Dlaczego 24.0.2 i kto czyta `dolibarr_max`
+
+| Dolibarr | `bankentries_list.php` | Pełny zestaw integracyjny |
+| --- | --- | --- |
+| 23.0.3 | nieustawiona `$tmparray` | 127 ze 130, 3 czerwone (§37.5) |
+| 24.0.0 | nieustawiona `$tmparray` | 128 ze 131, te same 3 czerwone |
+| 24.0.1 | nieustawiona `$tmparray` | nieuruchomiony |
+| **24.0.2** | `$rowids`, naprawione | **131 zielonych** |
+| 24.0.3 | `$rowids` | nieuruchomiony |
+| 24.0.4 | `$rowids` | 131 zielonych (harness i CI) |
+
+CI sprawdza tylko 24.0.4; 24.0.2 uruchomiono ręcznie (`BI_HARNESS_DOLIBARR_IMAGE`).
+
+Plik `build/module_descriptor.json` nie jest czytany ani przez Dolibarra 24.0.4, ani przez `release.yml` (ten tylko wstawia wersję). Pola o tych samych nazwach czyta w rdzeniu lista sklepów (`admin/remotestore/class/externalModules.class.php:484-513`), ale z danych sklepu: poniżej `dolibarr_min` „zgodny po aktualizacji”, `dolibarr_max` nie niższe od bieżącej wersji „zgodny”, powyżej „niezgodny”. Przy tym znaczeniu dawne 24.0.0 oznaczałoby moduł jako niezgodny z 24.0.4. Wartość oznacza najnowszą sprawdzoną wersję, więc rośnie razem z obrazem harnessu.
+
+### 38.2 Kryteria i dowody
+
+| Kryterium | Dowód |
+| --- | --- |
+| MD-6: wszystkie miejsca podają 24.0.2 | `MinimumDolibarrTest` (źródłem jest deskryptor) |
+| MD-7: „getestet auf” podaje minimum i wersję harnessu, `dolibarr_max` wersję harnessu | `MinimumDolibarrTest::test_tested_versions_are_the_minimum_and_the_one_the_harness_runs` (obraz z `harness.env`); pełny zestaw na obu (§38.1) |
+| MD-8: opis wydania ma te same prawa (numer, opis, wartość domyślna) i menu co deskryptor | `DescriptorTest::test_release_descriptor_lists_the_same_rights_and_menus` |
+| MD-9: diagnostyka w `PERMISSIONS.md` zgodna z rdzeniem | `user/perms.php` (prawa tylko aktywnych modułów, przełącznik działa od razu, prawo z grupy jako „geerbt”), `User::create()` → `set_default_rights()` (domyślne tylko dla nowych użytkowników), deskryptor (menu importu bez warunku), `import.php:63` |
+
+Red: po zmianie deskryptora na 24.0 test minimum upadł na `README.md` (23.0) i na `dolibarr_min`, test wersji na `dolibarr_max` 24.0.0, test praw i menu na braku 104002 i 104003; po zmianie na 24.0.2 test minimum znowu upadł na `README.md` i `dolibarr_min` (24.0).
+
+Decyzja MD-c **[do potwierdzenia]**: pole `perm` nowych praw w opisie wydania ma odczyt i zapis bez usuwania, jak istniejące prawo importu; deskryptor nie ma odpowiednika, więc test go nie porównuje.
+
+### 38.3 Kontrole i bramki
+
+Kontrole lokalne: `vendor/bin/phpunit` (PHP 8.3) 776 testów, 9 pomijanych bez schematów ISO 20022; pełny zestaw integracyjny na 24.0.4 i 24.0.2 po 131 zielonych; `upgrade.sh` z `v0.0.18` zielony; `php -l` na `php:8.0-cli` czysto. Nieuruchomione: PostgreSQL, zestaw `ebics/` lokalnie (CI), analiza statyczna i formater (brak). CI: wynik przebiegu podaje raport do sesji głównej.
+
+Bramka 1 (sesja): ścieżka zapisu, klucz importu, schemat, prawa i menu deskryptora bez zmian. Bramka 2 (jeden recenzent Opus, tylko odczyt, przed zmianą 24.0 → 24.0.2): 0 wysokich, 1 średnie, 7 niskich, 4 informacyjne.
+
+| Id | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2MD2-1 | średnie | diagnostyka EBICS pomijała prawo `reconcile` | poprawione w `PERMISSIONS.md` i `INSTALL.md` |
+| G2MD2-2, -3 | niskie | brak przypadku prawa z grupy i praw administratora | dopisane |
+| G2MD2-4 | niskie | menu importu zależy od menu Bank | dopisane |
+| G2MD2-5 | niskie | ścieżka „Setup → Users & Groups → Permissions” nie istnieje w 24.0.4 | poprawiona według `eldy.lib.php` i `usergroups.lib.php` |
+| G2MD2-6 | niskie | raport dnia nieaktualny | dopisek w raporcie |
+| G2MD2-7 | niskie | `picto` i `dirs` opisu wydania inne niż w deskryptorze, `phpmin` bez testu | poza zakresem, do sprawdzenia przed wydaniem; pliku nikt nie czyta |
+| G2MD2-8 | niskie | trzykrotne wczytanie JSON | pomocnik `tests/Support/ReleaseDescriptor.php` |
+| G2MD2-9 | info | minimum 24.0 sprawdzone tylko na 24.0.4 | sprawdzone: 24.0.0 ma błąd, stąd 24.0.2 |
+| G2MD2-10 | info | `dolibarr_max` zestarzeje się przy 24.0.5 | świadomie, zdanie wyżej |
+| G2MD2-11 | info | opisy klas testów i zdanie w §37.5 | poprawione |
+| G2MD2-12 | info | test nie porównuje nazw praw | opisane w MD-8 |

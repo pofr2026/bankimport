@@ -7,7 +7,7 @@ Das BankImport-Modul ermöglicht den Import von Bankauszügen in Dolibarr in zwe
 ## Systemanforderungen
 
 - **PHP**: 8.0 oder höher
-- **Dolibarr**: 23.0 oder höher (getestet auf 23.0.3 und 24.0.4)
+- **Dolibarr**: 24.0.2 oder höher (getestet auf 24.0.2 und 24.0.4)
 - **Aktiviertes Bank-Modul** in Dolibarr
 
 ## Installation
@@ -48,16 +48,16 @@ Ein Bankkonto ohne gewählten Modus erlaubt keinen Import. Als Administrator:
 
 **Abgleichen** ist für Konten, deren Buchungen ein Mensch oder ein anderes Modul erfasst: BankImport schreibt dort nie Bankbuchungen. Ein Konto, das im Modus Abgleichen war, kann nicht zum Import zurück. Jede Änderung wird mit Benutzer und Zeitpunkt protokolliert.
 
-**Aktualisierung von einer früheren Version:** Prüfen Sie zuerst, dass Dolibarr 23.0 oder höher läuft: auf einer älteren Version lässt sich das Modul nach dem Deaktivieren nicht wieder aktivieren. Nach dem Kopieren der neuen Dateien das Modul einmal deaktivieren und wieder aktivieren (legt die neuen Tabellen, die Berechtigung *Kontoauszüge abgleichen* und den Menüpunkt an, vorhandene Daten bleiben unverändert), dann den Modus jedes genutzten Kontos wählen. Bis dahin lehnt der Import mit einer Meldung ab.
+**Aktualisierung von einer früheren Version:** Läuft Dolibarr noch in einer Version unter 24.0.2, aktualisieren Sie zuerst Dolibarr und dann das Modul: auf einer älteren Version lässt sich das Modul nach dem Deaktivieren nicht wieder aktivieren. Nach dem Kopieren der neuen Dateien das Modul einmal deaktivieren und wieder aktivieren (legt die neuen Tabellen, die Berechtigung *Kontoauszüge abgleichen* und den Menüpunkt an, vorhandene Daten bleiben unverändert), dann den Modus jedes genutzten Kontos wählen. Bis dahin lehnt der Import mit einer Meldung ab.
 
 ### 4. Berechtigungen konfigurieren
 
-1. Gehen Sie zu **Start** → **Setup** → **Users & Groups** → **Permissions**
+1. Gehen Sie zu **Start** → **Benutzer und Gruppen**, dann **Liste der Benutzer** oder **Liste der Gruppen**
 2. Wählen Sie den gewünschten Benutzer oder die gewünschte Benutzergruppe aus
-3. Klicken Sie auf den Tab **Berechtigungen**
+3. Klicken Sie auf den Tab **Berechtigungen** (bei einer Gruppe **Gruppenberechtigungen**)
 4. Aktivieren Sie die Berechtigung *Transaktionen erstellen/bearbeiten/löschen und vergleichen* unter dem Bank-Modul
 5. Für den Abgleich (Konten im Modus **Abgleichen**): Aktivieren Sie unter **BankImport** die Berechtigung *Kontoauszüge abgleichen*. Sie ist für neue Benutzer nicht voreingestellt; Administratoren erhalten sie bei der Aktivierung des Moduls.
-6. Für den EBICS-Empfang: die Berechtigung *Kontoauszüge über EBICS abholen* (Abholung anfordern, empfangene Pakete verarbeiten), ebenfalls nicht voreingestellt. Die Datei eines Kontos im Modus **Import** herunterladen darf nur, wer zusätzlich *Bankauszüge importieren* hat.
+6. Für den EBICS-Empfang: die Berechtigung *Kontoauszüge über EBICS abholen* (Abholung anfordern, empfangene Pakete verarbeiten) zusätzlich zu *Kontoauszüge abgleichen*, ebenfalls nicht voreingestellt. Die Datei eines Kontos im Modus **Import** herunterladen darf nur, wer zusätzlich *Bankauszüge importieren* hat.
 
 ## Verwendung
 
@@ -80,7 +80,7 @@ Das Modul akzeptiert zwei Dateiformate und erkennt das Format beim Upload automa
 2. Laden Sie die camt.053-Datei (und gegebenenfalls camt.054-Avis); die Datei wird unverändert archiviert, in die Bankbuchungen wird nichts geschrieben
 3. Der Bildschirm zeigt die Prüfungen der Auszüge, die vorgeschlagenen Paare, mehrdeutige Posten, Konflikte, Posten nur im Auszug oder nur in Dolibarr, Posten unterwegs und die Saldenbrücke
 4. Übernehmen oder lehnen Sie Paare ab, ordnen Sie Posten manuell zu oder erklären Sie sie mit einer Notiz; jede Entscheidung kann widerrufen werden, der Verlauf bleibt erhalten
-5. Den eigentlichen Abgleich (Häkchen „abgeglichen“ und Auszugsnummer) bestätigen Sie weiterhin in der Bankansicht von Dolibarr. Auf Dolibarr 23.0.3 öffnet der Link die Liste ohne vorausgewählte Zeilen (Fehler in Dolibarr, auf 24.0.4 behoben): markieren Sie die Zeilen der übernommenen Paare dort selbst
+5. Den eigentlichen Abgleich (Häkchen „abgeglichen“ und Auszugsnummer) bestätigen Sie weiterhin in der Bankansicht von Dolibarr
 
 ### Lesezugriff für andere Module (Konten im Modus Abgleichen)
 

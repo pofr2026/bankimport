@@ -3,11 +3,13 @@
 namespace BankImport\Tests\Unit;
 
 use BankImport\Tests\Support\PhpSource;
+use BankImport\Tests\Support\ReleaseDescriptor;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The minimum Dolibarr version (docs/specs/tryb-uzgadniaj.md §37): the module descriptor is the source,
+ * The minimum Dolibarr version (docs/specs/tryb-uzgadniaj.md §37, §38): the module descriptor is the source,
  * because Dolibarr enforces it on activation; every other place that names a minimum repeats it.
+ * The versions named as tested are that minimum and the one the harness runs.
  */
 final class MinimumDolibarrTest extends TestCase
 {
@@ -60,15 +62,27 @@ final class MinimumDolibarrTest extends TestCase
 
     public function test_the_release_descriptor_states_the_same_minimum(): void
     {
-        $release = json_decode((string) file_get_contents(self::ROOT . 'build/module_descriptor.json'), true, 512, JSON_THROW_ON_ERROR);
+        $release = ReleaseDescriptor::read();
         $this->assertSame(self::declaredMinimum(), $release['dolibarr_min']);
     }
 
-    /** need_dolibarr_version of the descriptor, written as in the guides ("major.minor"). */
+    /** The newest version is the harness image; "tested on" names the minimum and that newest version. */
+    public function test_tested_versions_are_the_minimum_and_the_one_the_harness_runs(): void
+    {
+        $this->assertSame(1, preg_match('/dolibarr\/dolibarr:(\d+(?:\.\d+)+)\}/', (string) file_get_contents(self::ROOT . 'tests/harness/harness.env'), $image));
+        $release = ReleaseDescriptor::read();
+        $this->assertSame($image[1], $release['dolibarr_max']);
+        foreach (['README.md', 'INSTALL.md'] as $file) {
+            $this->assertSame(1, preg_match('/getestet auf ([^)]+)\)/', (string) file_get_contents(self::ROOT . $file), $tested), $file);
+            $this->assertSame(self::declaredMinimum() . ' und ' . $image[1], $tested[1], $file);
+        }
+    }
+
+    /** need_dolibarr_version of the descriptor, written as in the guides ("1.2.3"). */
     private static function declaredMinimum(): string
     {
         $code = PhpSource::withoutComments((string) file_get_contents(self::ROOT . 'core/modules/modBankImport.class.php'));
-        self::assertSame(1, preg_match('/\$this->need_dolibarr_version\s*=\s*array\((\d+),\s*(\d+)\);/', $code, $m), 'the descriptor declares need_dolibarr_version');
-        return $m[1] . '.' . $m[2];
+        self::assertSame(1, preg_match('/\$this->need_dolibarr_version\s*=\s*array\((\d+(?:,\s*\d+)+)\);/', $code, $m), 'the descriptor declares need_dolibarr_version');
+        return (string) preg_replace('/,\s*/', '.', $m[1]);
     }
 }

@@ -64,7 +64,7 @@ class modBankImport extends DolibarrModules
         // Dolibarr refuses to activate the module on an older version (activateModule()); an already
         // active module is not switched off. The guides and build/module_descriptor.json repeat this
         // value: MinimumDolibarrTest keeps them equal.
-        $this->need_dolibarr_version = array(23, 0);
+        $this->need_dolibarr_version = array(24, 0, 2);
         $this->langfiles = array("bankimport@bankimport");
 
         // --- Permissions definition ---
