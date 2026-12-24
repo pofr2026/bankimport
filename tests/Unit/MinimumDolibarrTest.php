@@ -66,7 +66,7 @@ final class MinimumDolibarrTest extends TestCase
         $this->assertSame(self::declaredMinimum(), $release['dolibarr_min']);
     }
 
-    /** The newest version is the harness image; "tested on" names the minimum and that newest version. */
+    /** The newest version is the harness image; "tested on" and the CI job name the minimum and that newest version. */
     public function test_tested_versions_are_the_minimum_and_the_one_the_harness_runs(): void
     {
         $this->assertSame(1, preg_match('/dolibarr\/dolibarr:(\d+(?:\.\d+)+)\}/', (string) file_get_contents(self::ROOT . 'tests/harness/harness.env'), $image));
@@ -76,6 +76,8 @@ final class MinimumDolibarrTest extends TestCase
             $this->assertSame(1, preg_match('/getestet auf ([^)]+)\)/', (string) file_get_contents(self::ROOT . $file), $tested), $file);
             $this->assertSame(self::declaredMinimum() . ' und ' . $image[1], $tested[1], $file);
         }
+        $this->assertSame(1, preg_match('/^\s+dolibarr: \[(.+)\]/m', (string) file_get_contents(self::ROOT . '.github/workflows/ci.yml'), $matrix), 'Dolibarr versions of the CI job');
+        $this->assertSame("'" . self::declaredMinimum() . "', '" . $image[1] . "'", $matrix[1], 'CI runs the versions named as tested');
     }
 
     /** need_dolibarr_version of the descriptor, written as in the guides ("1.2.3"). */

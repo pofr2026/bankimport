@@ -3,10 +3,10 @@
   "desc": "Import von Kontoauszügen in die Dolibarr-Bankkonten",
   "version": "{{VERSION}}",
   "family": "financial",
-  "picto": "generic",
+  "picto": "bank-import-logo@bankimport",
   "module_position": 500,
   "dirs": [
-    "/bankimport"
+    "/bankimport/evidence"
   ],
   "depends": [],
   "requiredby": [],

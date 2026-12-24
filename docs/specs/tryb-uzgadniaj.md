@@ -2710,7 +2710,7 @@ Decyzje sesji głównej z 2026-12-24 (do wglądu właściciela, `AGENTS.md`) na 
 | 24.0.3 | `$rowids` | nieuruchomiony |
 | 24.0.4 | `$rowids` | 131 zielonych (harness i CI) |
 
-CI sprawdza tylko 24.0.4; 24.0.2 uruchomiono ręcznie (`BI_HARNESS_DOLIBARR_IMAGE`).
+Od §38.4 CI uruchamia zestaw na 24.0.2 i 24.0.4.
 
 Plik `build/module_descriptor.json` nie jest czytany ani przez Dolibarra 24.0.4, ani przez `release.yml` (ten tylko wstawia wersję). Pola o tych samych nazwach czyta w rdzeniu lista sklepów (`admin/remotestore/class/externalModules.class.php:484-513`), ale z danych sklepu: poniżej `dolibarr_min` „zgodny po aktualizacji”, `dolibarr_max` nie niższe od bieżącej wersji „zgodny”, powyżej „niezgodny”. Przy tym znaczeniu dawne 24.0.0 oznaczałoby moduł jako niezgodny z 24.0.4. Wartość oznacza najnowszą sprawdzoną wersję, więc rośnie razem z obrazem harnessu.
 
@@ -2720,7 +2720,7 @@ Plik `build/module_descriptor.json` nie jest czytany ani przez Dolibarra 24.0.4,
 | --- | --- |
 | MD-6: wszystkie miejsca podają 24.0.2 | `MinimumDolibarrTest` (źródłem jest deskryptor) |
 | MD-7: „getestet auf” podaje minimum i wersję harnessu, `dolibarr_max` wersję harnessu | `MinimumDolibarrTest::test_tested_versions_are_the_minimum_and_the_one_the_harness_runs` (obraz z `harness.env`); pełny zestaw na obu (§38.1) |
-| MD-8: opis wydania ma te same prawa (numer, opis, wartość domyślna) i menu co deskryptor | `DescriptorTest::test_release_descriptor_lists_the_same_rights_and_menus` |
+| MD-8: opis wydania ma te same prawa (numer, opis, wartość domyślna) i menu co deskryptor | `DescriptorTest::test_release_descriptor_matches_the_descriptor` |
 | MD-9: diagnostyka w `PERMISSIONS.md` zgodna z rdzeniem | `user/perms.php` (prawa tylko aktywnych modułów, przełącznik działa od razu, prawo z grupy jako „geerbt”), `User::create()` → `set_default_rights()` (domyślne tylko dla nowych użytkowników), deskryptor (menu importu bez warunku), `import.php:63` |
 
 Red: po zmianie deskryptora na 24.0 test minimum upadł na `README.md` (23.0) i na `dolibarr_min`, test wersji na `dolibarr_max` 24.0.0, test praw i menu na braku 104002 i 104003; po zmianie na 24.0.2 test minimum znowu upadł na `README.md` i `dolibarr_min` (24.0).
@@ -2740,9 +2740,15 @@ Bramka 1 (sesja): ścieżka zapisu, klucz importu, schemat, prawa i menu deskryp
 | G2MD2-4 | niskie | menu importu zależy od menu Bank | dopisane |
 | G2MD2-5 | niskie | ścieżka „Setup → Users & Groups → Permissions” nie istnieje w 24.0.4 | poprawiona według `eldy.lib.php` i `usergroups.lib.php` |
 | G2MD2-6 | niskie | raport dnia nieaktualny | dopisek w raporcie |
-| G2MD2-7 | niskie | `picto` i `dirs` opisu wydania inne niż w deskryptorze, `phpmin` bez testu | poza zakresem, do sprawdzenia przed wydaniem; pliku nikt nie czyta |
+| G2MD2-7 | niskie | `picto` i `dirs` opisu wydania inne niż w deskryptorze, `phpmin` bez testu | poprawione w §38.4, pod testem |
 | G2MD2-8 | niskie | trzykrotne wczytanie JSON | pomocnik `tests/Support/ReleaseDescriptor.php` |
 | G2MD2-9 | info | minimum 24.0 sprawdzone tylko na 24.0.4 | sprawdzone: 24.0.0 ma błąd, stąd 24.0.2 |
 | G2MD2-10 | info | `dolibarr_max` zestarzeje się przy 24.0.5 | świadomie, zdanie wyżej |
 | G2MD2-11 | info | opisy klas testów i zdanie w §37.5 | poprawione |
 | G2MD2-12 | info | test nie porównuje nazw praw | opisane w MD-8 |
+
+### 38.4 Domknięcie: macierz CI i reszta opisu wydania
+
+Polecenie sesji głównej z 2026-12-24. Zadanie `integration` biegnie na 24.0.2 (minimum) i 24.0.4 (obraz harnessu); `MinimumDolibarrTest` porównuje macierz z deskryptorem i `harness.env`. W `build/module_descriptor.json` `picto` i `dirs` są jak w deskryptorze, a `DescriptorTest::test_release_descriptor_matches_the_descriptor` obejmuje je razem z `phpmin`, prawami i menu. Red: brak wersji w zadaniu CI; `generic` zamiast ikony modułu, potem `/bankimport` zamiast `/bankimport/evidence` (druga różnica za pierwszą asercją).
+
+Bramka 1 (sesja): kod modułu bez zmian. Bramka 2 nieuruchomiona: zmiana mechaniczna (konfiguracja CI, opis wydania, testy), nie zmienia zachowania, a `AGENTS.md` wymaga dwóch przeglądów dla commitów zmieniających zachowanie.

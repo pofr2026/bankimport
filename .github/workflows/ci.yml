@@ -65,9 +65,15 @@ jobs:
     # Moduł na jednorazowym Dolibarrze z MariaDB (docs/specs/tryb-uzgadniaj.md §23, §37). Hasła harnessu
     # są testowe, w prywatnej sieci Dockera; sekrety repozytorium nie są potrzebne. PHP na maszynie służy
     # tylko do composer install, testy biegną na PHP z obrazu Dolibarra.
-    name: Integration (Dolibarr harness)
+    name: Integration (Dolibarr ${{ matrix.dolibarr }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        dolibarr: ['24.0.2', '24.0.4']   # deklarowane minimum i obraz z harness.env (MinimumDolibarrTest)
+    env:
+      BI_HARNESS_DOLIBARR_IMAGE: dolibarr/dolibarr:${{ matrix.dolibarr }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6

@@ -12,7 +12,8 @@ require_once __DIR__ . '/../../core/modules/modBankImport.class.php';
  * The module descriptor on the harness PHP (docs/specs/tryb-uzgadniaj.md §34): building it raises no
  * deprecation (PHP 8.2+ deprecates dynamic properties), and the two properties it used to create
  * dynamically keep their values. Its minimum Dolibarr version (§37) lets this Dolibarr activate the
- * module and refuses an older major version; the release description lists its rights and menus (§38).
+ * module and refuses an older major version; the release description repeats its
+ * icon, directories, PHP minimum, rights and menus (§38).
  */
 final class DescriptorTest extends TestCase
 {
@@ -40,11 +41,15 @@ final class DescriptorTest extends TestCase
         $this->assertLessThan(0, versioncompare([$minimum[0] - 1, '0', '99'], $minimum), 'an older major version');
     }
 
-    public function test_release_descriptor_lists_the_same_rights_and_menus(): void
+    public function test_release_descriptor_matches_the_descriptor(): void
     {
         global $db;
         $descriptor = new \modBankImport($db);
         $release = ReleaseDescriptor::read();
+
+        $this->assertSame($descriptor->picto, $release['picto']);
+        $this->assertSame($descriptor->dirs, $release['dirs']);
+        $this->assertSame(implode('.', $descriptor->phpmin), $release['phpmin']);
 
         $rights = array_map(static fn (array $right): array => ['id' => $right[0], 'desc' => $right[1], 'default' => (string) $right[3]], $descriptor->rights);
         $this->assertSame($rights, array_map(static fn (array $right): array => array_diff_key($right, ['perm' => true]), $release['rights']));
