@@ -2674,7 +2674,7 @@ README i INSTALL: „getestet auf 23.0.3 und 24.0.4” (24.0.4 to wersja harness
 
 ### 37.6 Kontrole i bramki
 
-Kontrole lokalne: `vendor/bin/phpunit` (PHP 8.3) 775 testów, 9 pomijanych bez schematów ISO 20022; harness 24.0.4 (MariaDB 11.4, PHP 8.5) 130 zielonych; `upgrade.sh` z `v0.0.18` (52 asercje) i `5c03cb2` (46) zielony; `php -l` na `php:8.0-cli` czysto. Nieuruchomione: zestaw `ebics/` lokalnie (CI), PostgreSQL, analiza statyczna i formater (brak w `composer.json`). CI: wynik przebiegu na gałęzi dopisywany po pushu.
+Kontrole lokalne: `vendor/bin/phpunit` (PHP 8.3) 775 testów, 9 pomijanych bez schematów ISO 20022; harness 24.0.4 (MariaDB 11.4, PHP 8.5) 130 zielonych; `upgrade.sh` z `v0.0.18` (52 asercje) i `5c03cb2` (46) zielony; `php -l` na `php:8.0-cli` czysto. Nieuruchomione: zestaw `ebics/` lokalnie (CI), PostgreSQL, analiza statyczna i formater (brak w `composer.json`). CI na gałęzi: przebieg 51640158547 dla `5cacafe` (wyzwolony pushem na `claude/**`, bez pull requestu) zielony, 6 z 6 zadań; `integration` 130 zielonych, 2 minuty (dowód CI-1 i wyzwalacza z CI-2).
 
 Bramka 1 (sesja): ścieżka zapisu, klucz importu, schemat, prawa i menu nietknięte; hasła harnessu wyłącznie testowe, kontenery bez portów na hoście; zadania `lint`, `test` i `ebics` bez zmian. Bramka 2 (jeden recenzent Opus, tylko odczyt): 0 wysokich, 2 średnie, 7 niskich, 5 informacyjnych.
 
