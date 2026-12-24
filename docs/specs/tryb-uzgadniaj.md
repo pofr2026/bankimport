@@ -567,7 +567,7 @@ Sposób weryfikacji: J = jednostkowy, I = integracyjny (jednorazowy Dolibarr), K
 | `FinancialSnapshot`: liczby wierszy i sumy kwot tabel finansowych przed i po (§15, R2-B1) | UZG-02, UZG-69 | jest od 2026-12-18: `tests/Support/Integration/FinancialSnapshot.php`, z sumą kontrolną tabeli (§23) |
 | Test end-to-end natywnego ekranu (żądania HTTP z sesją albo przeglądarka) | UZG-64 do UZG-66 | brak; wybór narzędzia to nowa zależność, decyzja właściciela (P8) |
 | Analiza statyczna i formater w `composer.json` | definicja ukończenia | brak (jest tylko PHPUnit) |
-| CI uruchamiające testy jednostkowe | wszystkie J | jest: `.github/workflows/ci.yml` (testy integracyjne nie są w CI, §23.6) |
+| CI uruchamiające testy jednostkowe | wszystkie J | jest: `.github/workflows/ci.yml` (testy integracyjne od §37 także) |
 
 D3 część 1 potrzebuje z tej listy tylko czterech pierwszych pozycji i buduje je sama.
 
@@ -1174,7 +1174,7 @@ Powód każdej porażki jest oczekiwany: dzisiejszy kod nie zna trybu rachunku i
 - `vendor/bin/phpunit` (zestaw domyślny, PHP 8.3): 404 testy zielone (+4 `WritePathChokePointTest`).
 - `tests/harness/run-integration.sh` na świeżym harnessie: 9 testów zielonych, 1 deprecacja z §23.5; `--group pending-d3-part2`: 10 testów, 10 czerwonych.
 - `php -l` wszystkich plików PHP na `php:8.0-cli` (jak CI): czysto; `bash -n` skryptów harnessu: czysto (shellcheck niedostępny).
-- Testy integracyjne nie są w CI (wymagają Dockera i ok. 2 GB obrazów). Propozycja dla właściciela: osobne zadanie CI uruchamiane ręcznie albo przy zmianie `core/`, `import.php`, `sql/`.
+- Stan z 2026-12-18, nieaktualny od §37 (dziś w CI): testy integracyjne nie są w CI (wymagają Dockera i ok. 2 GB obrazów). Propozycja dla właściciela: osobne zadanie CI uruchamiane ręcznie albo przy zmianie `core/`, `import.php`, `sql/`.
 - Brak zmian kodu produkcyjnego, deskryptora i SQL: instalacja modułu nie była potrzebna jako dowód zmiany, ale każdy przebieg harnessu ją wykonuje.
 
 ## 24. Pakiet D0a: domknięcie (2026-12-18, tryb max)
@@ -1205,7 +1205,7 @@ Karta `melody-meads-ops/pakiety/D0a.md`: „poprawne `phpmin`, brak jawnego IBAN
 
    Harness z §23 usuwa dotychczasową przeszkodę („test integracyjny zapisu nie istnieje”, §21.6): B-4 może mieć Red i Green na prawdziwym `llx_bank`.
 2. **Pola CSV `Sammlerreferenz=` i `GlaeubigerId=`** (P9, otwarte): rekomendacja bez zmian — zostawić (identyfikator wierzyciela SEPA i referencja zbiorcza opisują firmę wierzyciela i paczkę, nie rachunek osoby).
-3. **Rozjazd minimum Dolibarra** (poza kartą D0a, znaleziony 2026-12-17): `SETUP_GUIDE.md` i `build/module_descriptor.json` mówią 16.0.0, README, INSTALL i pliki językowe 23.0, deskryptor modułu nie deklaruje `need_dolibarr_version`. Która wersja jest prawdziwa, rozstrzyga właściciel (rekomendacja: 23.0, bo tylko na niej moduł był sprawdzany, plus harness na 24.0.4); potem jedna poprawka dokumentów i deklaracja w deskryptorze.
+3. **Rozjazd minimum Dolibarra** (poza kartą D0a, znaleziony 2026-12-17): `SETUP_GUIDE.md` i `build/module_descriptor.json` mówią 16.0.0, README, INSTALL i pliki językowe 23.0, deskryptor modułu nie deklaruje `need_dolibarr_version`. Która wersja jest prawdziwa, rozstrzyga właściciel (rekomendacja: 23.0, bo tylko na niej moduł był sprawdzany, plus harness na 24.0.4); potem jedna poprawka dokumentów i deklaracja w deskryptorze. **Zamknięte 2026-12-24 w §37** (23.0, decyzja sesji głównej).
 
 D0a jest więc domknięty w części, która nie wymaga właściciela. Karta w melody-meads-ops może przejść na „w toku: zostaje B-4 (nadzorowany) i P9 pola CSV”; zmienia ją sesja główna.
 
@@ -1390,7 +1390,7 @@ Po N1 nie zostaje żadna budowa schematu ani ekranu.
 | Migawka tabel modułu i katalogu dokumentów oraz wyszukanie wzorca identyfikatora rachunku w zrzucie bazy i logu debug | brak | 2C, 2G |
 | Strona ustawień i ekran wyniku przez `HttpSession` (logowanie, token, formularze) | częściowo (`ImportPage`) | 2A-5, 2E, 2F |
 
-Testy integracyjne nadal nie są w CI (§23.6); po 2A grupa blokady staje się strażą ścieżki zapisu, więc pytanie o CI z raportu 18.12 zyskuje na wadze.
+Testy integracyjne nie były wtedy w CI (§23.6; od §37 są); po 2A grupa blokady staje się strażą ścieżki zapisu, więc pytanie o CI z raportu 18.12 zyskuje na wadze.
 
 ### 25.7 Decyzje wymagające właściciela
 
@@ -2622,3 +2622,75 @@ Jeden recenzent Opus, tylko odczyt, na niezatwierdzonym diffie: 0 wysokich, 2 ś
 
 `ReconcileReadApi::accounts()` (§36): `{contractVersion, refusal, accounts[]}`; rachunek: `accountId`, `ref`, `label`, `refusal`, `evidence[]` (`evidenceId`, `loadedAt`, `messageType`, `channel`, `statements[]`: `statementId` maskowany, `dateFrom`, `dateTo`, `seq`).
 
+## 37. Przyrost porządkowy: minimalny Dolibarr 23.0 i testy integracyjne w CI (2026-12-24, tryb max, `standard`)
+
+Polecenie sesji głównej według jej decyzji z 2026-12-24 (`AGENTS.md`, Decyzje właściciela): (2) minimalny Dolibarr 23.0 we wszystkich miejscach, (3) testy z harnessu w CI. Poza zakresem: ścieżka zapisu, klucz importu, schemat, wersja, wydanie, zależności, licencja, numer modułu, B-4.
+
+### 37.1 Znaczenie pola w Dolibarrze 24.0.4
+
+- `DolibarrModules::$need_dolibarr_version` (`null|int[]`, „Minimum version of Dolibarr required by module”) czyta tylko `activateModule()` w `core/lib/admin.lib.php`: `versioncompare(versiondolibarrarray(), $need) < 0` daje błąd `ErrorModuleRequireDolibarrVersion` i powrót przed `init()`. Wartość, która nie jest tablicą, wyłącza kontrolę. W `admin/modules.php` i w `DolibarrModules` pole występuje tylko w zakomentowanych wierszach.
+- Skutek: `array(23, 0)` odmawia aktywacji poniżej 23.0.0, także wersjom alfa, beta i RC 23.0.0 (człony ujemne w `versioncompare()`). Moduł już aktywny działa dalej, bo pole nie jest sprawdzane przy zwykłym żądaniu.
+- `build/module_descriptor.json` (`dolibarr_min`) nie jest czytany przez Dolibarra; to opis paczki wydania.
+
+### 37.2 Kryteria i dowody
+
+| Kryterium | Dowód |
+| --- | --- |
+| MD-1: deskryptor deklaruje minimum 23.0; ta wersja Dolibarra przechodzi, starsza główna nie | `DescriptorTest::test_declared_minimum_dolibarr_is_what_activation_checks` (harness, funkcje rdzenia) |
+| MD-2: każde miejsce, które podaje minimum (przewodniki `*.md`, `langs/*`, `build/module_descriptor.json`), podaje wartość z deskryptora; pięć miejsc musi ją podawać | `tests/Unit/MinimumDolibarrTest.php` (3 testy; rozpoznawane zapisy opisuje wzorzec w teście) |
+| MD-3: aktywacja i ponowna aktywacja na 24.0.4 | `up.sh` (`install-module.php`), `AccountModeStoreTest::test_2a1_reactivation_is_safe_and_keeps_modes`, `upgrade.sh`; próba przez ekran modułów po HTTP (wyłączony, kliknięte „Aktywuj”, aktywny) |
+| MD-4: odmowa na starszym Dolibarrze | próba jednorazowa na harnessie z `DOL_VERSION` = `22.0.4`: „this module requires Dolibarr version 23.0 or higher”, `nbmodules` 0, moduł wcześniej aktywny pozostał aktywny |
+| MD-5: obecny kod na 23.0 | pełny zestaw integracyjny na obrazie 23.0.3 (PHP 8.2): 127 z 130 zielonych, 3 czerwone z jednego powodu, opisanego w §37.5 |
+| CI-1: zadanie `integration` uruchamia `up.sh` i `run-integration.sh` bez sekretów, z `contents: read` i limitem 20 minut; istniejące zadania bez zmian | przebieg CI na gałęzi (§37.6) |
+| CI-2: CI biegnie na gałęziach `claude/**`; nowszy push anuluje starszy przebieg gałęzi, przebiegi na `main` nie są anulowane | wyzwalacz i `concurrency` w `ci.yml`; przebieg na gałęzi (§37.6) |
+
+Red: bez pola oba testy jednostkowe upadają na „the descriptor declares need_dolibarr_version”, integracyjny na „null is of type array”; po deklaracji jednostkowe upadają na `16.0.0` w `SETUP_GUIDE.md` i w `module_descriptor.json`. Mutacje: minimum 25.0 w deskryptorze (testy jednostkowe i `DescriptorTest` czerwone), 22.0 w `INSTALL.md` (test jednostkowy czerwony).
+
+### 37.3 Przegląd `SETUP_GUIDE.md`
+
+| Twierdzenie | Stan w kodzie | Zmiana |
+| --- | --- | --- |
+| Brak zębatki naprawia wyłączenie i włączenie modułu, które „rejestruje” stronę | `admin/modules.php` czyta `config_page_url` z klasy przy każdym wyświetleniu i pokazuje zębatkę tylko dla modułu aktywnego (sprawdzone po HTTP) | opis i kroki: aktywować moduł, sprawdzić pliki |
+| Strona pokazuje wersję 0.0.10 | strona nie pokazuje wersji | usunięte, wskazana lista modułów |
+| Ustawienia: rozmiar, kodowania, separator | strona ma też podział opłat i tryb każdego rachunku | dopisane |
+| „Setup → Tools → Clear cache” | takiego menu nie ma w 24.0.4 (`eldy.lib.php`) | usunięte |
+| Dolibarr 16.0.0 (2 miejsca) | 23.0 | poprawione, opisana odmowa aktywacji |
+
+README i INSTALL: „getestet auf 23.0.3 und 24.0.4” (24.0.4 to wersja harnessu).
+
+### 37.4 Decyzje
+
+- **CI na gałęziach `claude/**` na stałe:** decyzja sesji głównej z 2026-12-24 z upoważnienia właściciela, do jego wglądu. Powód: praca trafia na `main` bez pull requestów, więc bez tego nowe zadanie CI byłoby pierwszy raz sprawdzone na `main`. Warunki: `contents: read`, bez sekretów, bez `pull_request_target`, limit czasu zadania, anulowanie starszych przebiegów tylko na gałęziach.
+- MD-a **[do potwierdzenia]**: `main` dostaje osobną grupę współbieżności na przebieg (`run_id`). Odrzucone: `cancel-in-progress: false` dla `main`, bo GitHub nadal anuluje przebieg oczekujący w grupie, gdy przyjdzie następny.
+- MD-b **[do potwierdzenia]**: `dolibarr_min` zapisane jako `23.0`, tak jak w przewodnikach (było trzyczłonowe), żeby test porównywał jeden zapis.
+
+### 37.5 Znaleziska poboczne (bez zmian, do decyzji)
+
+- `build/module_descriptor.json`: `dolibarr_max` 24.0.0 jest niższe niż sprawdzane 24.0.4, a listy praw i menu nie mają pozycji `reconcile` i `ebics_fetch`.
+- `PERMISSIONS.md` radzi tymczasowo wyłączyć kontrolę uprawnień w `import.php`; rekomendacja: usunąć tę radę.
+- Strona ustawień opisuje w pomocy i funkcjach tylko CSV, choć import czyta też camt.053.
+- **Dolibarr 23.0.3 nie zaznacza linii z odsyłacza 2F.** `compta/bank/bankentries_list.php` (`:1489`, `:1931`) sprawdza zmienną `$tmparray`, której nigdzie nie ustawia; 24.0.4 sprawdza `$rowids`. Żaden adres tego nie obejdzie (`rowid[<id>]=<id>` sprawdzone, też bez skutku). Na 23.0.3 upadają `NativeConfirmationPageTest::test_2f4_…`, `::test_2f5_line_reconciled_under_another_number_…` i `ReconcileAcceptanceTest::test_r2b1_…`; reszta, w tym natywne „Uzgodnij” i import, jest zielona. Skutek: lista otwiera się z filtrem i numerem, ale bez zaznaczenia; nic nie zostaje zaznaczone błędnie. Opisane w `INSTALL.md`. Propozycja osobnego przyrostu: na takim rdzeniu pokazać listę linii do zaznaczenia, jak powyżej progu `MAX_TICKED_ROWS`; dopiero potem macierz CI z 23.0.3, bo dziś byłaby czerwona, a testów nie pomijamy. Inne wydania 23.0.x nie były sprawdzane.
+- `AGENTS.md`, „Weryfikacja specyficzna”, nadal mówi, że harness integracyjny jest „do zbudowania”; zasady zmienia właściciel.
+
+### 37.6 Kontrole i bramki
+
+Kontrole lokalne: `vendor/bin/phpunit` (PHP 8.3) 775 testów, 9 pomijanych bez schematów ISO 20022; harness 24.0.4 (MariaDB 11.4, PHP 8.5) 130 zielonych; `upgrade.sh` z `v0.0.18` (52 asercje) i `5c03cb2` (46) zielony; `php -l` na `php:8.0-cli` czysto. Nieuruchomione: zestaw `ebics/` lokalnie (CI), PostgreSQL, analiza statyczna i formater (brak w `composer.json`). CI: wynik przebiegu na gałęzi dopisywany po pushu.
+
+Bramka 1 (sesja): ścieżka zapisu, klucz importu, schemat, prawa i menu nietknięte; hasła harnessu wyłącznie testowe, kontenery bez portów na hoście; zadania `lint`, `test` i `ebics` bez zmian. Bramka 2 (jeden recenzent Opus, tylko odczyt): 0 wysokich, 2 średnie, 7 niskich, 5 informacyjnych.
+
+| Id | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2MD-1 | średnie | dokument stanu, indeks i starsze sekcje mówiły „nie są w CI” i „rozjazd do decyzji” | poprawione |
+| G2MD-2 | średnie | minimum 23.0 niesprawdzone na 23.0 dla obecnego kodu | sprawdzone na 23.0.3 (MD-5); błąd rdzenia opisany w §37.5 |
+| G2MD-3 | niskie | odsyłacze do nieistniejącego §37.6 | ta sekcja |
+| G2MD-4 | niskie | „Clear cache” także w `PERMISSIONS.md` | usunięte |
+| G2MD-5 | niskie | aktualizacja według INSTALL wyłączy moduł na starszym Dolibarrze bez możliwości włączenia | ostrzeżenie w `INSTALL.md` i `ChangeLog.md` |
+| G2MD-6 | niskie | wzorzec testu pomijał „ab”, `>=`, „neuer”, wersję bez kropki | rozszerzony, z testem wzorca |
+| G2MD-7 | niskie | wzorzec brał „(geprüft mit Dolibarr 24.0.4)” za minimum | poprawione, z testem wzorca |
+| G2MD-8 | niskie | powielony test ponownej aktywacji | usunięty, dowód w `AccountModeStoreTest` |
+| G2MD-9 | niskie | logi harnessu w CI mylące i bez bazy | krok tylko po próbie startu, dłuższy log, log MariaDB |
+| G2MD-10 | info | asercja zakładała drugi człon minimum równy 0 | poprawione |
+| G2MD-11 | info | limit czasu ma tylko nowe zadanie | zostaje: istniejące zadania poza zakresem |
+| G2MD-12 | info | gałąź z otwartym pull requestem uruchomi CI dwa razy | zostaje: praca idzie bez pull requestów |
+| G2MD-13 | info | sprzeczne zdanie w §23.6 | poprawione |
+| G2MD-14 | info | nieaktualne zdanie w `AGENTS.md` | do właściciela (§37.5) |

@@ -2,22 +2,13 @@
 
 ## Problem: Kein Zahnrad-Symbol auf der Modulseite
 
-Wenn auf der Modulseite kein Zahnrad-Symbol (⚙️) für die Konfiguration angezeigt wird, müssen Sie das Modul neu aktivieren.
+Dolibarr zeigt das Zahnrad-Symbol (⚙️) für die Konfiguration nur bei einem aktivierten Modul. Fehlt es, ist das Modul nicht aktiviert oder seine Dateien sind unvollständig oder veraltet.
 
-## Lösung: Modul neu aktivieren
-
-### Schritt 1: Modul deaktivieren
+## Lösung: Modul aktivieren
 
 1. Gehen Sie zu **Setup** → **Module/Applications**
 2. Suchen Sie nach **"BankImport"** in der Liste
-3. Klicken Sie auf **"Deaktivieren"** (falls das Modul aktiviert ist)
-
-### Schritt 2: Modul aktivieren
-
-1. Klicken Sie auf **"Aktivieren"** neben dem BankImport-Modul
-2. Dolibarr wird das Modul neu laden und die Konfigurationsseite registrieren
-
-### Schritt 3: Zahnrad-Symbol prüfen
+3. Klicken Sie auf **"Aktivieren"** neben dem BankImport-Modul
 
 Nach der Aktivierung sollte das **Zahnrad-Symbol (⚙️)** neben dem Modulnamen erscheinen.
 
@@ -26,14 +17,17 @@ Nach der Aktivierung sollte das **Zahnrad-Symbol (⚙️)** neben dem Modulnamen
 Das Zahnrad-Symbol führt zur Konfigurationsseite des Moduls, wo Sie finden:
 
 ### Modul-Informationen
-- **Version**: 0.0.10
 - **Autor**: Tilo Thiele
 - **Lizenz**: MIT
+
+Die installierte Version steht in der Modulliste, nicht auf dieser Seite.
 
 ### Konfiguration
 - **Maximale Dateigröße**: 10 MB
 - **Unterstützte Kodierungen**: UTF-8, ISO-8859-1
 - **CSV-Trennzeichen**: Semikolon (;)
+- **Eingebettete Gebühren als separate Zeile ausweisen**: Ja/Nein (Standard: Nein)
+- **Modus je Bankkonto**: ohne gewählten Modus ist kein Import möglich, siehe [INSTALL.md](INSTALL.md)
 
 ### Features
 - Import von CSV-Dateien (camt.052 v8 Format)
@@ -45,7 +39,7 @@ Das Zahnrad-Symbol führt zur Konfigurationsseite des Moduls, wo Sie finden:
 
 ### Systemanforderungen
 - PHP 8.0 oder höher
-- Dolibarr 16.0.0 oder höher
+- Dolibarr 23.0 oder höher
 - Aktiviertes Bank-Modul
 
 ## Alternative: Direkter Zugriff
@@ -60,8 +54,8 @@ https://ihre-dolibarr-domain.com/custom/bankimport/admin/setup.php
 
 ### Problem: Zahnrad-Symbol erscheint nicht nach Aktivierung
 **Lösung**:
-- Browser-Cache leeren
-- Dolibarr-Cache leeren (Setup → Tools → Clear cache)
+- Prüfen Sie, ob das Modul in der Liste als aktiviert erscheint
+- Prüfen Sie, ob alle Dateien des Moduls kopiert wurden
 - Seite neu laden
 
 ### Problem: "Zugriff verweigert" auf Konfigurationsseite
@@ -72,12 +66,12 @@ https://ihre-dolibarr-domain.com/custom/bankimport/admin/setup.php
 ### Problem: Modul kann nicht aktiviert werden
 **Lösung**:
 - Überprüfen Sie die PHP-Version (mindestens 8.0)
-- Überprüfen Sie die Dolibarr-Version (mindestens 16.0.0)
+- Überprüfen Sie die Dolibarr-Version (mindestens 23.0); auf einer älteren Version lehnt Dolibarr die Aktivierung mit einer Meldung ab
 - Prüfen Sie die Dolibarr-Logs auf Fehler
 
 ## Technische Details
 
-Das Zahnrad-Symbol wird durch die Konfiguration in der Modulklasse aktiviert:
+Dolibarr liest die Konfigurationsseite bei jedem Aufruf der Modulliste aus der Modulklasse:
 
 ```php
 $this->config_page_url = array('setup.php@bankimport');

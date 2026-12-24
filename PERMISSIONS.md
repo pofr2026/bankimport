@@ -74,7 +74,6 @@ Gehen Sie zu **Bank** und prüfen Sie, ob der Menüpunkt **"Kontoauszüge import
 
 ### Problem: Berechtigungen werden nicht gespeichert
 **Lösung**:
-- Cache leeren (Setup → Tools → Clear cache)
 - Browser-Cache leeren
 - Dolibarr neu starten
 

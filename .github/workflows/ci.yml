@@ -1,15 +1,19 @@
 name: CI
 
+# Gałęzie zadaniowe claude/** też uruchamiają CI, bez pull requestu: praca trafia na main przez
+# fast-forward, więc wynik musi być znany wcześniej (docs/specs/tryb-uzgadniaj.md §37).
 on:
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
   pull_request:
 
 permissions:
   contents: read
 
+# Nowszy push anuluje starszy przebieg tej samej gałęzi; na main każdy przebieg ma własną grupę
+# i dobiega do końca.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -56,6 +60,39 @@ jobs:
 
       - name: PHPUnit
         run: vendor/bin/phpunit
+
+  integration:
+    # Moduł na jednorazowym Dolibarrze z MariaDB (docs/specs/tryb-uzgadniaj.md §23, §37). Hasła harnessu
+    # są testowe, w prywatnej sieci Dockera; sekrety repozytorium nie są potrzebne. PHP na maszynie służy
+    # tylko do composer install, testy biegną na PHP z obrazu Dolibarra.
+    name: Integration (Dolibarr harness)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Start harness
+        id: harness
+        run: tests/harness/up.sh
+
+      - name: PHPUnit (integration)
+        run: tests/harness/run-integration.sh
+
+      - name: Harness logs
+        if: failure() && steps.harness.outcome != 'skipped'
+        run: |
+          source tests/harness/lib.sh
+          docker logs --tail 1000 "$DOLI_CT"
+          docker logs --tail 200 "$DB_CT"
 
   ebics:
     # Odbiornik EBICS (docs/specs/odbior-ebics.md §20): własny pakiet w ebics/, PHP 8.5 z bcmath
