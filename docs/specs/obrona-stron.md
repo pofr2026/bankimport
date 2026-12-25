@@ -61,7 +61,7 @@ Moduł leży w katalogu WWW Dolibarra, więc przy instalacji z klonu przeglądar
 | OS-11 | oba czytniki odrzucają przed parsowaniem plik z deklaracją typu dokumentu, element z ponad 1000 atrybutów i kodowanie, które zapisuje znaczniki inaczej niż w ASCII | `StatementXmlTest`, `::test_the_import_refuses_the_documents_the_reconcile_mode_refuses` |
 | OS-12 | plik czeka tylko między podglądem a potwierdzeniem; znika po potwierdzeniu, anulowaniu i podglądzie, którego nie można potwierdzić, a porzucony po godzinie przy następnym wejściu kogokolwiek na stronę; własne spóźnione potwierdzenie nie usuwa własnego pliku | `::test_the_parked_file_exists_only_between_preview_and_confirmation`, `::test_a_file_that_cannot_be_confirmed_is_not_kept`, `::test_every_visit_removes_files_of_abandoned_previews`, `::test_the_visit_that_confirms_does_not_remove_its_own_file` |
 | OS-13 | plik potwierdza i anuluje tylko sesja, która go przesłała; akcja wymaga POST i tokenu niezależnie od ustawień Dolibarra | `::test_only_the_session_that_uploaded_the_file_confirms_or_cancels_it`, `::test_a_link_neither_confirms_nor_cancels`, `::test_a_confirmation_needs_the_token` |
-| OS-14 | nowy wpis z wartością dłuższą niż kolumna `llx_bank` (referencja i numer wyciągu 50, nazwa i bank 255 znaków) jest nazwany w podglądzie i imporcie i nie jest zapisany; reszta pliku wchodzi | `::test_an_entry_the_bank_line_cannot_hold_is_named_and_not_written`, `::test_a_value_of_the_full_length_is_stored`, `::test_spaces_around_a_name_do_not_count` |
+| OS-14 | nowy wpis z wartością dłuższą niż kolumna `llx_bank` (referencja i numer wyciągu 50, bank 255 znaków; nazwę i tytuł skraca już planista, `poprawki-importu.md` §6) jest nazwany w podglądzie i imporcie i nie jest zapisany; reszta pliku wchodzi | `::test_an_entry_the_bank_line_cannot_hold_is_named_and_not_written`, `::test_a_value_of_the_full_length_is_stored`, `::test_spaces_around_the_bank_do_not_count` |
 | OS-15 | kwota ma najwyżej 12 cyfr przed częścią dziesiętną (bez zer wiodących); zapis wykładniczy jest odrzucany | `StatementValueTest` |
 | OS-16 | plik ponad limit serwera to komunikat o wielkości, nie o braku pliku lub tokenu; umlauty w komunikatach są czytelne | `::test_a_file_over_the_limit_of_the_server_is_called_too_large`, `::test_a_message_shows_umlauts` |
 
@@ -98,7 +98,7 @@ Red (przed poprawką, harness 24.0.4): 15 z 18 przypadków `ImportPageGuardTest`
 
 | Kontrola | Wynik |
 | --- | --- |
-| testy | po scaleniu main: jednostkowe @U (9 pomijanych bez schematów ISO 20022), integracyjne @I na 24.0.4; `upgrade.sh` z `v0.0.18` |
+| testy | po scaleniu main: jednostkowe 982 (9 pomijanych bez schematów ISO 20022), integracyjne 236 na 24.0.4; `upgrade.sh` z `v0.0.18` |
 | składnia | `php -l` na PHP 8.0 bez błędów |
 | bramka 2 | jeden recenzent Opus: 0 wysokich, 2 średnie, 7 niskich, 5 informacji |
 
@@ -110,7 +110,7 @@ Red (przed poprawką, harness 24.0.4): 15 z 18 przypadków `ImportPageGuardTest`
 | G2OS2-4 | niskie | plik ponad limit serwera dawał komunikat o tokenie albo o braku pliku | poprawione dla strony importu: OS-16; strona uzgadniania bez zmian |
 | G2OS2-5 | niskie | spóźnione potwierdzenie usuwało własny plik | poprawione: OS-12 |
 | G2OS2-6 | niskie | README obiecywał POST także dla strony ustawień | poprawione w README |
-| G2OS2-7 | niskie | długość nazwy liczona ze spacjami, które rdzeń obcina | poprawione: OS-14 |
+| G2OS2-7 | niskie | długość banku liczona ze spacjami, które rdzeń obcina | poprawione: OS-14 |
 | G2OS2-8 | niskie | kwota z 15 cyframi gubiła grosze | poprawione: OS-15 |
 | G2OS2-9 | niskie | brak dowodu dla OS-g | test dodany |
 | G2OS2-10…14 | info | znak `=` w tekście, dwuklik na potwierdzeniu, zakres testu OS-14, numer wiersza po usunięciu `xmlns`, miejsce na wynik bramki | opisane w OS-f; dwuklik bez zmian (drugie żądanie: podgląd wygasł, bez podwójnego zapisu); reszta poprawiona |

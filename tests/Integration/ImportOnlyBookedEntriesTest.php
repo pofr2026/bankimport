@@ -26,7 +26,7 @@ final class ImportOnlyBookedEntriesTest extends TestCase
             ['amount' => '3.00', 'additionalInfo' => 'Avis', 'status' => 'INFO'],
             ['amount' => '2.00', 'ref' => 'C', 'omit' => ['Sts']],
         ];
-        $camt = static fn(string $version): string => (new CamtFixtureBuilder('camt.053', $version))->statement(['entries' => $entries])->toXml();
+        $camt = static fn(string $version): string => (new CamtFixtureBuilder('camt.053', $version))->statement(['seq' => '1', 'currency' => 'EUR', 'entries' => $entries])->toXml();
         return [
             'camt.053 .04' => [$camt('04'), '2, 3'],
             'camt.053 .08' => [$camt('08'), '2, 3'],
@@ -103,7 +103,7 @@ final class ImportOnlyBookedEntriesTest extends TestCase
 
     private static function entry(string $status, array $more): string
     {
-        return (new CamtFixtureBuilder())->statement(['id' => 'S-' . $status, 'entries' => [$more + ['amount' => '4.00', 'status' => $status]]])->toXml();
+        return (new CamtFixtureBuilder())->statement(['id' => 'S-' . $status, 'seq' => '1', 'currency' => 'EUR', 'entries' => [$more + ['amount' => '4.00', 'status' => $status]]])->toXml();
     }
 
     /** @return list<string> the statuses of the statement check */

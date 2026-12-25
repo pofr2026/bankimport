@@ -180,7 +180,7 @@ Das Modul liest aus der camt.052-v8-CSV folgende Felder (nicht alle Spalten der 
    - Überprüfen Sie die Dateiendung
 
 4. **Kodierungsprobleme**
-   - Versuchen Sie eine andere Kodierung (UTF-8 oder ISO-8859-1)
+   - UTF-8 wird unabhängig von der Wahl erkannt; für andere Dateien ISO-8859-1 wählen
    - Überprüfen Sie die Datei in einem Texteditor
 
 ### Logs überprüfen

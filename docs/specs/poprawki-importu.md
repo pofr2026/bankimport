@@ -22,6 +22,7 @@ Granice każdej poprawki:
 | 2 | jeden zapis wpisu przy równoczesnym imporcie i błędzie bazy (§3) | zrobiony 2026-12-25 |
 | 3 | rozpoznawanie wpisu, którego klucz już jest na rachunku (§4) | zrobiony 2026-12-25 |
 | 4 | tylko wpisy zaksięgowane przez bank (§5) | zrobiony 2026-12-25 |
+| 5 | teksty, kodowanie, dzień i opłaty (§6), rachunek i kontrole wyciągu (§7) | zrobiony 2026-12-25 |
 
 ## 2. Kwoty i daty według zapisu pliku
 
@@ -194,3 +195,66 @@ Kontrole: `vendor/bin/phpunit` 915 testów (9 pomijanych bez schematów ISO 2002
 | G2PI4-7 | niskie | nieaktualne komentarze | poprawione |
 | G2PI4-8 | info | `Sts` bez czytelnej treści | bez zmiany, opisane w PI-m |
 | G2PI4-9 | info | rada dla wpisów tylko informacyjnych | poprawione |
+
+## 6. Teksty, kodowanie, dzień i opłaty
+
+### 6.1 Kryteria
+
+| Id | Kryterium | Dowód |
+| --- | --- | --- |
+| PI-21 | tekst dłuższy niż kolumna jest cięty między znakami; każdy tekst, który dało się zapisać wcześniej, i jego klucz są bez zmian | `EntryPlanLongTextTest` (porównanie z dawnym cięciem dla znaków 1-, 2-, 3- i 4-bajtowych wokół granicy), `ImportTextsAndDaysTest` |
+| PI-22 | plik CSV w UTF-8 jest czytany jako UTF-8 niezależnie od wyboru; plik, który nim nie jest, przy wyborze UTF-8 to błąd pliku | `CsvRowTest`, `ImportTextsAndDaysTest` |
+| PI-23 | wiersz zapisany dawniej z tekstem źle odczytanym (także powtórzony w pliku, z drugiego kodowania eksportu, z dawnym cięciem) nie dostaje drugiej linii; razem ze źle odczytaną kwotą (§2) jest nazwany (`misread`) | `::test_a_row_imported_garbled_before_…`, `::test_a_garbled_row_with_a_misread_amount_…`, `::test_a_row_stored_with_its_text_cut_…`, `EntryRecognitionTest` |
+| PI-24 | wpis z referencją ma dzień zapisany przez bank w każdej strefie serwera; linia zapisana dawniej z dniem serwera jest rozpoznana | `::test_the_day_of_an_entry_with_a_reference_…` |
+| PI-25 | wpis bez referencji (także z zastępczym „0”, z którego klucz nie powstaje) zachowuje dzień serwera i klucz | `::test_the_day_of_an_entry_without_a_reference_…`, `::test_a_placeholder_reference_…` |
+| PI-26 | opłaty w kilku walutach, w kilku blokach albo ze zwrotem nie są dzielone, wpis zostaje cały | `FeeSplitterTest::test_extract_splits_only_charges_that_are_one_cost` |
+
+Red (przed poprawką): długi tekst odrzucony przez bazę, UTF-8 zapisany jako „MÃ¼ller”, plik ISO bez błędu, inny dzień w 3 z 4 stref, cztery złe podziały opłat.
+
+### 6.2 Decyzje
+
+- **PI-p: `former_keys` zamiast ostrzeżenia.** Dawny klucz wiersza da się policzyć z pliku (każde kodowanie z wyboru, każda dawna kwota, dawne cięcie), więc druga linia jest wykluczona bez zmiany klucza.
+- **PI-q: dzień wpisu bez referencji zostaje taki jak dotąd**, bo wchodzi do klucza; zmiana dałaby drugą linię. Wymaga osobnej zgody.
+- **PI-r: bez `mbstring`.** Ścieżka importu nie używa tego rozszerzenia; niepełny znak na końcu usuwa wyrażenie regularne.
+- **PI-s: opłata niejednoznaczna zostaje w kwocie wpisu.** Kwota wpisu jest zawsze pełna, więc brak podziału nie zmienia salda.
+
+## 7. Rachunek i kontrole wyciągu
+
+### 7.1 Kryteria
+
+| Id | Kryterium | Dowód |
+| --- | --- | --- |
+| PI-27 | podgląd ostrzega, gdy wpisy są z innego rachunku albo w innej walucie niż wybrany rachunek (CAMT i CSV); nic nie blokuje, komunikat nie cytuje numeru | `StatementAccountTest`, `ImportChecksTest` |
+| PI-28 | wpis zaimportowany z innym, nakładającym się wyciągiem albo uzgodniony potem w Dolibarrze nie jest „brakiem” w kontroli; wpis niezaimportowany (konflikt) nadal nim jest, także gdy z wyciągu nie ma żadnej linii | `ImportChecksTest` |
+| PI-29 | import mówi, ilu wyciągów nie da się sprawdzić pod kątem ciągłości | `::test_a_statement_that_cannot_be_checked_…` |
+| PI-30 | do rachunku zamkniętego w Dolibarrze nic nie jest zapisywane | `::test_nothing_is_imported_into_a_closed_account` |
+
+Red (przed poprawką): brak ostrzeżeń, „mismatch” przy nakładających się wyciągach, zapis na zamknięty rachunek.
+
+### 7.2 Decyzje
+
+- **PI-t: ta sama reguła co w trybie `reconcile` (`AccountMatch`), ale jako ostrzeżenie.** Dolibarr często nie ma IBAN, a zapis numeru bywa różny; blokada zatrzymałaby poprawne pliki. Gdy numeru nie da się porównać, decyduje sama waluta, bez osobnego komunikatu.
+- **PI-u: kontrola czyta linie wyciągu i linie rozpoznane jako jego wpisy** (`duplicate`). Linie `changed` i `conflict` nie wchodzą, bo zamieniłyby prawdziwy brak w fałszywą zgodność.
+- **PI-w: ten sam wpis w dwóch `Stmt` jednego pliku** jest „powtórzony”, więc kontrola drugiego wyciągu pokazuje brak. Uznanie powtórzeń za zgodne ukryłoby prawdziwe drugie operacje.
+- **PI-v: stan „zamknięty” należy do `importRefusal()`**, więc działa we wszystkich trzech miejscach blokady (`tryb-uzgadniaj.md` §4.2); tryb `reconcile` go nie czyta.
+
+### 7.3 Kontrole i bramki przyrostu 5
+
+Kontrole: `vendor/bin/phpunit` 950 testów (9 pomijanych bez schematów ISO 20022); pełne integracyjne na harnessach 24.0.4 z MariaDB 11.4 i 24.0.2 z MariaDB 11.8: po 214 zielonych; `php -l` na PHP 8.0 czysto. Bramka 1 (sesja): klucz importu danych, które dało się zapisać, i schemat bez zmian. Bramka 2 (jeden recenzent Opus, tylko odczyt): 1 wysokie, 4 średnie, 8 niskich, 4 informacyjne.
+
+| Id | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2PI5-1 | wysokie | wiersz powtórzony w pliku, zapisany dawniej z popsutym tekstem, dostawał drugą linię | poprawione, testy |
+| G2PI5-2 | średnie | zmieniony klucz przy referencji zastępczej „0” | poprawione: jedna reguła `ImportKey::isReference()`, test |
+| G2PI5-3 | średnie | kontrola „zaliczona”, gdy z wyciągu nie ma żadnej linii | poprawione: reguła zera linii usunięta, test |
+| G2PI5-4 | średnie | data zastępcza (1900, niemożliwa godzina) przestała być błędem | poprawione, test |
+| G2PI5-5 | średnie | rada przy uszkodzonym pliku UTF-8 prowadziła do popsutych tekstów | poprawiony komunikat |
+| G2PI5-6 | niskie | opłaty w układzie .02 (kierunek w `Chrgs`, kilka bloków) | poprawione, test |
+| G2PI5-7 | niskie | dawny popsuty wiersz a eksport w drugim kodowaniu | poprawione, test |
+| G2PI5-8 | niskie | fałszywe ostrzeżenie dla IBAN kraju spoza tabeli | poprawione, test |
+| G2PI5-9 | niskie | dzień zależny od `MAIN_TZUSERINPUTKEY` | poprawione dla wpisów z referencją |
+| G2PI5-10 | niskie | brakujące testy PI-23 | dopisane |
+| G2PI5-11 | niskie | ten sam wpis w dwóch wyciągach jednego pliku | bez zmiany, PI-w |
+| G2PI5-12 | niskie | nazwa w CSV nie była cięta | poprawione, klucz z pełnej nazwy jak dotąd, test |
+| G2PI5-13…16 | niskie, info | komentarze, zbędny plan, nieudany odczyt pliku, stała rdzenia | poprawione |
+| G2PI5-17 | info | opłata z `ChrgInclInd` = `false` jest dzielona jak wliczona | bez zmiany, do osobnej decyzji |

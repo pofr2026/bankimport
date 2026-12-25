@@ -307,7 +307,7 @@ class StatementSummary
     /**
      * Stmt-level gate that runs BEFORE verify(), deciding whether per-check
      * verification can produce trustworthy results at all. It exists because
-     * three distinct runtime conditions otherwise collapse into the same
+     * two distinct runtime conditions otherwise collapse into the same
      * misleading symptom: an empty (or untrustworthy) actual-state fed to
      * verify() yields a 'mismatch' storm — every expected entry reported
      * MISSING — that hides the real cause from the user.
@@ -329,32 +329,21 @@ class StatementSummary
      *   2. $scopeEmpty (#4) → 'skipped'. num_releve = '' (a CAMT.053 file missing
      *      the mandatory <Stmt><Id>) makes WHERE num_releve = '' match every
      *      prior empty-id row, so even a non-empty result set is untrustworthy.
-     *   3. $rowsFound === 0 while the Stmt expected rows (#2) → 'skipped'. Almost
-     *      always a re-import of data stored before v0.0.13 added per-statement
-     *      scoping (old rows have num_releve NULL/''), so nothing matches the new
-     *      scope. One honest "could not locate imported rows" beats N per-entry
-     *      MISSING records. This fires ONLY at zero rows: when SOME rows are
-     *      present, verify()'s per_entry check still surfaces partial false-skips,
-     *      which is the headline reason verification exists.
      *
-     * A Stmt that legitimately expected nothing (no entries, no unaddressable,
-     * count 0/null) and found zero rows is consistent, not anomalous: returns
-     * null so verify() confirms the clean empty-vs-empty match.
+     * Finding no line at all is no reason to skip: the caller also reads the lines
+     * its entries were recognized as, under whatever num_releve they are stored, so
+     * then no entry of the statement is in the account, and verify() says so.
      *
-     * @param array<string, mixed> $expectedStmt One element of parse()'s output list.
-     * @param bool $queryFailed Whether the caller's read-back SELECT returned false.
-     * @param bool $scopeEmpty  Whether the scoping key (num_releve = <Stmt><Id>) was ''.
-     * @param int  $rowsFound   Number of llx_bank rows the caller read for this Stmt.
+     * @param string $stmtId      <Stmt><Id>
+     * @param bool   $queryFailed Whether the caller's read-back SELECT returned false.
+     * @param bool   $scopeEmpty  Whether the scoping key (num_releve = <Stmt><Id>) was ''.
      * @return array<string, mixed>|null Disposition record, or null to run verify().
      */
     public static function verificationPrecondition(
-        array $expectedStmt,
+        string $stmtId,
         bool $queryFailed,
-        bool $scopeEmpty,
-        int $rowsFound
+        bool $scopeEmpty
     ): ?array {
-        $stmtId = (string) ($expectedStmt['id'] ?? '');
-
         if ($queryFailed) {
             return self::disposition(
                 $stmtId,
@@ -368,14 +357,6 @@ class StatementSummary
                 $stmtId,
                 'skipped',
                 'Statement has no <Id>, so imported rows cannot be scoped reliably (num_releve would match unrelated rows); verification skipped.'
-            );
-        }
-
-        if ($rowsFound === 0 && self::stmtExpectsRows($expectedStmt)) {
-            return self::disposition(
-                $stmtId,
-                'skipped',
-                'No imported rows found for this statement id (num_releve). Likely a re-import of data stored before per-statement scoping (v0.0.13); verification skipped.'
             );
         }
 
@@ -394,23 +375,6 @@ class StatementSummary
             'actual'   => null,
             'detail'   => $detail,
         ];
-    }
-
-    /**
-     * Whether a parsed Stmt expected any rows to be imported — true if it has
-     * any ref entries, any unaddressable entries, or a positive TxsSummry count.
-     * Distinguishes "zero rows is an anomaly" (#2) from "zero rows is correct
-     * for an empty statement".
-     */
-    private static function stmtExpectsRows(array $expectedStmt): bool
-    {
-        if (!empty($expectedStmt['entries'])) {
-            return true;
-        }
-        if (!empty($expectedStmt['unaddressable_entries'])) {
-            return true;
-        }
-        return (int) ($expectedStmt['count'] ?? 0) > 0;
     }
 
     /**

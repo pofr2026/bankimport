@@ -202,7 +202,6 @@ final class ImportPageGuardTest extends TestCase
             'reference'          => [$camt([], ['ref' => str_repeat('Ä', 51)], ['ref' => 'R2']), '1', 1],
             'statement id'       => [$camt(['id' => str_repeat('S', 51)], ['ref' => 'R1'], ['ref' => 'R2']), '1, 2', 0],
             'reference of a row' => [CsvStatementBuilder::csv(['mandate' => str_repeat('M', 51)], ['purpose' => 'P2']), '2', 1],
-            'name of a row'      => [CsvStatementBuilder::csv(['name' => str_repeat('N', 256)], ['purpose' => 'P2']), '2', 1],
             'bank of a row'      => [CsvStatementBuilder::csv(['bic' => str_repeat('B', 256)], ['purpose' => 'P2']), '2', 1],
         ];
     }
@@ -226,8 +225,8 @@ final class ImportPageGuardTest extends TestCase
     public function test_an_entry_already_in_the_account_stays_imported_whatever_its_length(): void
     {
         global $db;
-        $content = CsvStatementBuilder::csv(['mandate' => str_repeat('M', 50), 'name' => str_repeat('N', 255)]);
-        $longer = CsvStatementBuilder::csv(['mandate' => str_repeat('M', 51), 'name' => str_repeat('N', 256)]);
+        $content = CsvStatementBuilder::csv(['mandate' => str_repeat('M', 50), 'bic' => str_repeat('B', 255)]);
+        $longer = CsvStatementBuilder::csv(['mandate' => str_repeat('M', 51), 'bic' => str_repeat('B', 256)]);
         $this->assertSame(1, ImportRunner::processContent($db, $this->accountId, $content)['success']);
         $key = $this->keyOf($longer);
         $this->assertNotFalse($db->query('UPDATE ' . MAIN_DB_PREFIX . "bank SET import_key = '" . $key . "' WHERE rowid = " . $this->lines()[0]['id']));
@@ -239,14 +238,14 @@ final class ImportPageGuardTest extends TestCase
         $this->assertSame([[], 1], [$result['errors'], $result['skipped']]);
     }
 
-    /** Dolibarr trims the name and the bank before it stores them. */
-    public function test_spaces_around_a_name_do_not_count(): void
+    /** Dolibarr trims the bank before it stores it. */
+    public function test_spaces_around_the_bank_do_not_count(): void
     {
         global $db;
-        $content = CsvStatementBuilder::csv(['name' => 'Fikcja' . str_repeat(' ', 300), 'bic' => str_repeat(' ', 300)]);
+        $content = CsvStatementBuilder::csv(['bic' => str_repeat(' ', 300)]);
 
         $this->assertSame([], ImportRunner::processContent($db, $this->accountId, $content)['errors']);
-        $this->assertSame('Fikcja', $this->lines()[0]['owner']);
+        $this->assertCount(1, $this->lines());
     }
 
     /** Texts put into other texts are encoded once, not once per level. */
@@ -307,7 +306,7 @@ final class ImportPageGuardTest extends TestCase
     {
         global $db;
         $data = str_getcsv(explode("\n", $csv)[1], ';', '"', '');
-        $plan = (new \ReflectionMethod(\BankImport::class, 'planCsvRowData'))->invoke(ImportRunner::importer($db, $this->accountId), $data)['plan'];
+        $plan = (new \ReflectionMethod(\BankImport::class, 'planCsvRowData'))->invoke(ImportRunner::importer($db, $this->accountId), $data, $data)['plan'];
         return $plan['lines'][0]['import_key'];
     }
 

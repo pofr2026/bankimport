@@ -50,7 +50,7 @@ class ImportKey
         string $ref,
         int $dateo = 0
     ): string {
-        if (!empty($transactionId)) {
+        if (self::isReference($transactionId)) {
             return substr(sha1(trim($transactionId)), 0, self::KEY_LENGTH);
         }
 
@@ -64,5 +64,11 @@ class ImportKey
             trim($ref),
         ]);
         return substr(sha1($key), 0, self::KEY_LENGTH);
+    }
+
+    /** Whether the key is made of the transaction id alone: not for an empty one, nor for the placeholder "0". */
+    public static function isReference(?string $transactionId): bool
+    {
+        return !empty($transactionId);
     }
 }
