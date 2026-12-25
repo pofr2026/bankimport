@@ -142,7 +142,7 @@ Red (przed poprawką, harness 24.0.4): wartości ze znacznikami trafiały do trz
 
 | Kontrola | Wynik |
 | --- | --- |
-| testy | jednostkowe 989 (9 pomijanych bez schematów ISO 20022), integracyjne 258 na 24.0.4; `upgrade.sh` z `v0.0.18` |
+| testy | jednostkowe 989 (9 pomijanych bez schematów ISO 20022), integracyjne 263 na 24.0.4; `upgrade.sh` z `v0.0.18` |
 | składnia | `php -l` na PHP 8.0 bez błędów |
 | bramka 2 | po jednym recenzencie Opus na wersję tylko z referencją i na całość |
 

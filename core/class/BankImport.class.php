@@ -151,6 +151,9 @@ class BankImport extends CommonObject
      */
     private $modeByAccount = array();
 
+    /** @var array<int, array<int, ImportedEntries>> by account id and by being read under the lock, see importedEntries() */
+    private $importedEntries = array();
+
     /**
      * @var array CSV field mapping
      */
@@ -552,7 +555,7 @@ class BankImport extends CommonObject
      */
     private function appendPreviewRows(&$preview, &$noted, $plan, $numReleve, EntryRecognition $recognition, $unit, $number)
     {
-        $stored = $this->importedEntries()->linesOf($plan);
+        $stored = $this->importedEntries(false)->linesOf($plan);
         if ($stored === null) {
             $preview['errors'][] = "$unit $number: " . $this->entryErrorText('database');
             return;
@@ -646,7 +649,7 @@ class BankImport extends CommonObject
      */
     private function noteNotBooked(&$noted, $planned, $number)
     {
-        $stored = isset($planned['plan']) ? $this->importedEntries()->linesOf($planned['plan']) : null;
+        $stored = isset($planned['plan']) ? $this->importedEntries(false)->linesOf($planned['plan']) : null;
         // Judged on its own: it must not take the line of a booked entry of the file.
         $found = $stored ? (new EntryRecognition())->judge($planned['plan'], $stored) : null;
         $isStored = $found !== null && $found['verdict'] === EntryRecognition::DUPLICATE;
@@ -963,7 +966,7 @@ class BankImport extends CommonObject
         // this method exists to protect. On any failure we roll back and leave the
         // prior row untouched. The lock of the account keeps two imports from deadlocking
         // on the gap both would lock with a DELETE that finds nothing.
-        if (!$this->db->begin() || !$this->importedEntries()->lock()) {
+        if (!$this->db->begin() || !$this->importedEntries(true)->lock()) {
             $this->undoTransaction();
             return;
         }
@@ -1163,10 +1166,16 @@ class BankImport extends CommonObject
             : $langs->trans('BANKIMPORT_FileUnreadable', $text);
     }
 
-    /** What the import already wrote to the configured account. */
-    private function importedEntries()
+    /**
+     * What the import already wrote to the configured account.
+     *
+     * @param bool $underLock Whether the caller holds ImportedEntries::lock() whenever it reads. Those reads
+     *                        have an object of their own: one made without the lock can pass over a line that
+     *                        another import has not committed yet, and the import would write it again.
+     */
+    private function importedEntries($underLock)
     {
-        return new ImportedEntries($this->db, (int) $this->accountid);
+        return $this->importedEntries[(int) $this->accountid][(int) $underLock] ??= new ImportedEntries($this->db, (int) $this->accountid);
     }
 
     /** @return bool Whether the caller has a transaction open on this connection. */
@@ -1231,7 +1240,7 @@ class BankImport extends CommonObject
             // split principal is keyed by the bare ref hash, and ref-less entries are never split. So
             // re-imports find the entry under any setting; whether what they find is this entry,
             // EntryRecognition decides.
-            $entries = $this->importedEntries();
+            $entries = $this->importedEntries(true);
             $stored = $entries->lock() ? $entries->linesOf($plan) : null;
             if ($stored === null) {
                 $this->undoTransaction();

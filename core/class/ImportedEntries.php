@@ -13,14 +13,31 @@ require_once __DIR__ . '/RegisterSql.php';
  * The account scope is essential: a Revolut FX swap between the user's own accounts (e.g. "Main EUR
  * -> Main CHF") emits the SAME AcctSvcrRef on both legs, and both must be imported, each into its own
  * account. Without the account in the condition the second leg would be taken for the first.
+ *
+ * `import_key` and `num_chq` have no index, so asking for them would read the lines of the account for
+ * every entry of a file. The keys are therefore read once and kept, and every question first reads the
+ * lines added since. Every import writes under lock(), so under lock() that is all another import has
+ * written: its lines are committed, and later ones get a higher rowid. That holds only for an object whose
+ * every read is made under lock(). The lines a key leads to are read again each time, by rowid, so a new
+ * amount or day and a deletion count at once; a number typed into a line already read, or a line moved
+ * here from another account, does not (poprawki-importu.md §8, PI-y).
  */
 final class ImportedEntries
 {
     use RegisterSql;
 
+    /** Lines read at once; a large account must not be held in memory with all its rows. */
+    private const LINES_PER_READ = 10000;
+
     /** @var \DoliDB */
     private $db;
     private int $accountId;
+    /** Highest rowid of the account read so far. */
+    private int $lastId = 0;
+    /** @var array<string, string> rowids of the lines, comma separated, by import key */
+    private array $idsByKey = array();
+    /** @var array<string, string> the same by number (cheque/transfer number) in the form of BankLineText::reference() */
+    private array $idsByNumber = array();
 
     /** @param \DoliDB $db */
     public function __construct($db, int $accountId)
@@ -50,12 +67,19 @@ final class ImportedEntries
      */
     public function linesOf(array $plan): ?array
     {
-        $list = fn(array $values): string => implode(', ', array_map(fn(string $value): string => $this->quote($value), $values));
-        // As stored by the import, or as in the file: by an earlier version or by hand.
-        $references = array_filter(array($plan['bank_ref'], BankLineText::reference($plan['bank_ref'])), static fn(string $value): bool => $value !== '');
+        if (!$this->readNewLines()) {
+            return null;
+        }
+        $ids = array_intersect_key($this->idsByKey, array_flip(EntryRecognition::keysOf($plan)));
+        $number = BankLineText::reference($plan['bank_ref']);
+        if (isset($this->idsByNumber[$number])) {
+            $ids[] = $this->idsByNumber[$number];
+        }
+        if ($ids === array()) {
+            return array();
+        }
         $rows = $this->select('SELECT rowid, amount, dateo, import_key, num_chq FROM ' . MAIN_DB_PREFIX . 'bank'
-            . ' WHERE fk_account = ' . $this->accountId . ' AND (import_key IN (' . $list(EntryRecognition::keysOf($plan)) . ')'
-            . ($references === array() ? '' : ' OR num_chq IN (' . $list($references) . ')') . ')'
+            . ' WHERE fk_account = ' . $this->accountId . ' AND rowid IN (' . implode(',', array_unique($ids)) . ')'
             . ' ORDER BY rowid');
         return $rows === null ? null : array_map(static fn(object $row): array => array(
             'id' => (int) $row->rowid,
@@ -64,5 +88,39 @@ final class ImportedEntries
             'import_key' => (string) $row->import_key,
             'num_chq' => (string) $row->num_chq,
         ), $rows);
+    }
+
+    /** Adds the lines written since the last call to the keys. @return bool false when the database did not answer */
+    private function readNewLines(): bool
+    {
+        do {
+            $rows = $this->select('SELECT rowid, import_key, num_chq FROM ' . MAIN_DB_PREFIX . 'bank'
+                . ' WHERE fk_account = ' . $this->accountId . ' AND rowid > ' . $this->lastId
+                . ' ORDER BY rowid' . $this->db->plimit(self::LINES_PER_READ));
+            if ($rows === null) {
+                return false;
+            }
+            foreach ($rows as $row) {
+                $this->lastId = (int) $row->rowid;
+                self::remember($this->idsByKey, (string) $row->import_key, $this->lastId);
+                self::remember($this->idsByNumber, BankLineText::reference((string) $row->num_chq), $this->lastId);
+            }
+            $read = count($rows);
+            unset($rows); // not two portions in memory at once
+        } while ($read === self::LINES_PER_READ);
+        return true;
+    }
+
+    /** @param array<string, string> $ids */
+    private static function remember(array &$ids, string $key, int $id): void
+    {
+        if ($key === '') {
+            return;
+        }
+        if (isset($ids[$key])) {
+            $ids[$key] .= ',' . $id;
+        } else {
+            $ids[$key] = (string) $id;
+        }
     }
 }
