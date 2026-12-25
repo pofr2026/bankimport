@@ -2781,7 +2781,7 @@ Dane fikcyjne: 1825 dziennych plików camt.053 (5 lat) po 5 wpisów (A5, 8773 li
 | strona, 390 plików A5 w adresie | 200, 67 MB | adres 76 znaków dla dowolnej liczby kolejnych plików (krok 3) |
 | strona, 420 plików A5 w adresie | 414 | jak wyżej |
 | strona A5, wszystkie pliki | 3,6 s, 14 MB, 14 791 formularzy | 2,0–2,4 s, 0,33 MB, 196 formularzy (krok 3) |
-| strona A27, jeden rok (365 plików) | 5,7 s, 303 MB, 15 209 formularzy | 1,8 s, 0,38 MB |
+| strona A27, jeden rok (365 plików) | 5,7 s, 303 MB, 15 209 formularzy | 1,5–2,1 s, 0,39 MB |
 | strona A27, 940 plików | 414 | 3,9 s, 0,38 MB |
 | strona A27, wszystkie pliki | urwana (koniec pamięci), kod 200 | odmowa `scope_too_large` po 0,3 s, lista plików widoczna (krok 2) |
 | „przyjmij wszystkie” A5 | 500 po 30,5 s, 8 zapisanych decyzji | przekierowanie po 22,5 s, 9 decyzji i komunikat o reszcie (krok 2) |
