@@ -2752,3 +2752,66 @@ Bramka 1 (sesja): ścieżka zapisu, klucz importu, schemat, prawa i menu deskryp
 Polecenie sesji głównej z 2026-12-24. Zadanie `integration` biegnie na 24.0.2 (minimum) i 24.0.4 (obraz harnessu); `MinimumDolibarrTest` porównuje macierz z deskryptorem i `harness.env`. W `build/module_descriptor.json` `picto` i `dirs` są jak w deskryptorze, a `DescriptorTest::test_release_descriptor_matches_the_descriptor` obejmuje je razem z `phpmin`, prawami i menu. Red: brak wersji w zadaniu CI; `generic` zamiast ikony modułu, potem `/bankimport` zamiast `/bankimport/evidence` (druga różnica za pierwszą asercją).
 
 Bramka 1 (sesja): kod modułu bez zmian. Bramka 2 nieuruchomiona: zmiana mechaniczna (konfiguracja CI, opis wydania, testy), nie zmienia zachowania, a `AGENTS.md` wymaga dwóch przeglądów dla commitów zmieniających zachowanie.
+
+---
+
+## 39. Przyrost wydajności: silnik, zakres i ekran przy latach plików (2026-12-25, tryb max, `deep`)
+
+Zlecenie właściciela z 2026-12-24 (poprawki po przeglądach w osobnych sesjach), zgłoszenia WY-1, WY-2 i WY-4…WY-7 przeglądu `a29e490`. Bez zmian schematu, zapisu do tabel banku i płatności, klucza importu, wyniku dopasowania, znaczenia rejestrów, wersji i zależności. Zakres domyślny ekranu (D2E-c) i kontrakt odczytu 1 bez zmian. Poza zakresem: WY-3 (skan `llx_bank` przy imporcie).
+
+Zgłoszenia przeglądu, do których odsyła kod i testy:
+
+- **WY-1**: silnik szukał linii po samej kwocie i liczył skrót wyciągu przy każdym porównaniu sortowania.
+- **WY-2**: „przyjmij wszystkie” kończyło się błędem 500 w połowie, bo każda para przelicza zakres od nowa.
+- **WY-4, WY-5**: zakres jako lista `evidence[]` w adresie i w każdym formularzu: błąd 414 od około 400 plików, strona do setek MB.
+- **WY-6**: wiele równych wpłat jednego dnia bez identyfikatorów zajmowało pamięć z kwadratem ich liczby.
+- **WY-7**: wiersz rachunku zablokowany przez całe przeliczenie zakresu; skraca to WY-1.
+
+### 39.1 Dane i pomiary
+
+Dane fikcyjne: 1825 dziennych plików camt.053 (5 lat) po 5 wpisów (A5, 8773 linie Dolibarra) i po 27 wpisów (A27, 47 258 linii); co piąta kwota z pięciu stałych cen. Harness: Dolibarr 24.0.4, MariaDB 11.4, PHP 8.5.14, `memory_limit` 256M, `max_execution_time` 30 s w Apache; pomiar wprost na klasach z limitem 4 GB. „Przed” to `e9e8600`. Szybkość maszyny wahała się między seriami (`e9e8600` dla A5: od 2,3 do 3,3 s), stąd zakresy po zmianie; stosunek starego i nowego kodu w jednej serii jest stały.
+
+| Pomiar | Przed | Po kroku 1 |
+| --- | --- | --- |
+| przeliczenie A27 | 33,8 s, szczyt pamięci 471 MB | 7,5–9,9 s, 471 MB |
+| decyzja (blokada wiersza rachunku, WY-7) A27 | 36,4 s | 8,2–10,2 s |
+| przeliczenie A5 | 2,26 s, szczyt 102 MB | 1,5–2,5 s, 106 MB |
+| decyzja A5 | 2,32 s | 1,6–2,3 s |
+| 625 równych wpłat jednego dnia bez identyfikatorów (silnik) | 1,29 s, +324 MB | 0,02 s, +2 MB (2500 wpłat: 0,05 s, +8 MB) |
+| strona, 390 plików A5 w adresie | 200, 67 MB | |
+| strona, 420 plików A5 w adresie | 414 | |
+| strona A5, wszystkie pliki | 3,6 s, 14 MB, 14 791 formularzy | |
+| strona A27, wszystkie pliki | urwana (koniec pamięci), kod 200 | |
+| „przyjmij wszystkie” A5 | 500 po 30,5 s, 8 zapisanych decyzji | |
+
+### 39.2 Krok 1: silnik (WY-1, WY-6, WY-7)
+
+**Status: zrobiony 2026-12-25, obie bramki.**
+
+| Kryterium | Dowód |
+| --- | --- |
+| 39-1 (WY-1, WY-7): linie szukane według kwoty i dnia, tylko w oknie R6; klucz wyciągu liczony raz; wynik identyczny | `ReconcileEngineIndexTest::test_wy1_results_*`: 400 losowych wejść z ziarna (`MatchScenario`: remisy, grupy niejednoznaczne, granice okna i dzień za nią, okresy ze zmianą czasu w marcu i październiku, paczki, powtórzone identyfikatory, linie obce, nakładające się eksporty, decyzje, w tym odrzucenia prawdziwych kandydatów) porównane ze skrótami wyniku algorytmu z `e9e8600`; czas według tabeli §39.1 |
+| 39-2 (WY-6): równe wpłaty jednego dnia zajmują pamięć liniowo, wynik bez zmian | `test_wy6_many_equal_payments_*` (625 × 625, osobny proces), `test_wy6_a_rejected_pair_*` |
+
+- Linia bez identyfikatorów o równej kwocie w oknie jest zawsze kandydatem (poza parą odrzuconą), więc silnik nie rozwija takich par: dzień jest jednym węzłem grafu między pozycjami i liniami, a spójne składowe są te same. Wyjątek: pozycja z odrzuconą linią danego dnia ma pary z pozostałymi liniami tego dnia (koszt: pozycje z odrzuceniem × linie dnia; przy pojedynczych odrzuceniach bez znaczenia).
+- Linie z identyfikatorami są nadal porównywane pojedynczo: tylko one dają konflikty, sprzeczności i pary po identyfikatorze. Dziś klej ich nie podaje (E13); przyrost E13 musi zmierzyć wiele równych linii z tym samym identyfikatorem, bo tam pary nadal się rozwijają.
+- Red: `test_wy6_many_equal_payments_*` przed zmianą `Failed asserting that 324507728 is less than 50331648`; `test_wy1_lines_before_the_period_raise_no_deprecation` na PHP 8.5 `Failed asserting that two arrays are identical` (deprecacja klucza `null`, G39-1). `test_wy1_results_*` to test charakteryzujący (zielony przed zmianą); pierwszą wersję poprawki odrzucił, bo pozycja sparowana po identyfikatorze zostawała w grupie.
+- Porównanie jednorazowe starej i nowej klasy na tych samych obiektach: 69 000 losowych wejść i pełne dane w kształcie A27, a po poprawkach bramki 2 dalsze 32 000 wejść: bez różnicy.
+
+Kontrole: `vendor/bin/phpunit` (PHP 8.3) 869 zielonych, 9 pomijanych; `tests/harness/run-integration.sh` (24.0.4) 170 zielonych; `php -l` na PHP 8.0 dla zmienionych plików czysto. Schemat, deskryptor i zapisy bez zmian, więc `upgrade.sh` nie dotyczy tego kroku.
+
+Bramka 1 (sesja): wynik, tabele i kontrakt odczytu bez zmian; decyzje nadal pod blokadą i ze świeżym przeliczeniem. Bramka 2 (jeden recenzent Opus, tylko odczyt): 0 wysokich, 3 średnie, 5 niskich, 3 informacyjne; żadnego wejścia z innym wynikiem.
+
+| Zgłoszenie | Waga | Status |
+| --- | --- | --- |
+| G39-1: `null` jako klucz tablicy w `orderOf()`, deprecacja na PHP 8.5 | średnia | poprawione, Red na harnessie |
+| G39-2: przy wielu odrzuceniach pamięć nie jest liniowa, a opis tego nie mówił | średnia | opis w kodzie i wyżej; zachowanie zostaje (przypadek rzadki) |
+| G39-3: liczby z dziennika zmian bez dowodu „po” | średnia | poprawione, tabela §39.1 |
+| G39-4: test pamięci zależny od szczytu wcześniejszych testów | niska | poprawione, osobny proces |
+| G39-5: test wzorcowy nie sprawdzał pokrycia odrzuceń, sprzeczności i linii wykluczonych | niska | poprawione, generator i liczniki; skróty policzone od nowa starym algorytmem |
+| G39-6: brak polecenia odtworzenia skrótów i wskazówki przy błędzie | niska | poprawione |
+| G39-7: kody WY-* nigdzie nieopisane, WY-7 bez kryterium | niska | poprawione |
+| G39-8: zbędna złożoność w `candidates()` | niska | poprawione |
+| G39-9: linie z identyfikatorami nadal dają iloczyn | informacja | zapisane jako warunek E13 |
+| G39-10: ziarno globalnego generatora zostawało po teście | informacja | poprawione |
+| G39-11: dokumenty stanu | informacja | uzupełnione |
