@@ -7,7 +7,7 @@ namespace BankImport\Tests\Support\Integration;
  */
 final class ImportPage
 {
-    private const PATH = '/custom/bankimport/import.php';
+    public const PATH = '/custom/bankimport/import.php';
 
     /**
      * Fee splitting off in both steps (the upload sends no checkbox, the commit sends it like the
@@ -60,7 +60,7 @@ final class ImportPage
     }
 
     /** @return array<string, string> */
-    private static function commitFields(string $previewPage, int $accountId): array
+    public static function commitFields(string $previewPage, int $accountId): array
     {
         return [
             'token'     => HttpSession::token($previewPage),

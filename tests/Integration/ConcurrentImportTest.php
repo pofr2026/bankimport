@@ -10,6 +10,7 @@ use BankImport\Tests\Support\Integration\AccountModeFixture;
 use BankImport\Tests\Support\Integration\HarnessFixtures;
 use BankImport\Tests\Support\Integration\HttpSession;
 use BankImport\Tests\Support\Integration\ImportedLines;
+use BankImport\Tests\Support\Integration\InterceptedDatabase;
 use BankImport\Tests\Support\Integration\ImportPage;
 use BankImport\Tests\Support\Integration\ImportRunner;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -110,6 +111,22 @@ final class ConcurrentImportTest extends TestCase
         $this->assertSame($previewFails ? [$error] : [], $preview['errors']);
     }
 
+    /** The same when the keys are known and only the lines they lead to cannot be read. */
+    public function test_a_known_entry_whose_line_cannot_be_read_is_not_written_again(): void
+    {
+        global $db, $user, $langs;
+        $accountId = HarnessFixtures::createBankAccount($db, $user);
+        AccountModeFixture::set($db, $accountId, AccountModePolicy::MODE_IMPORT);
+        $csv = CsvStatementBuilder::csv([]);
+        ImportRunner::processContent($db, $accountId, $csv);
+
+        $result = ImportRunner::processContent(self::databaseWithoutAnswerTo('/rowid IN \\(/'), $accountId, $csv);
+
+        $langs->load('bankimport@bankimport');
+        $this->assertSame([0, 0, ['Row 2: ' . $langs->trans('BANKIMPORT_EntryError_database')]], [$result['success'], $result['skipped'], $result['errors']]);
+        $this->assertCount(1, ImportedLines::ofAccount($db, $accountId));
+    }
+
     /** An entry with its fee on a second line is not left with only one of them. */
     public function test_a_split_entry_is_not_written_in_part(): void
     {
@@ -153,22 +170,7 @@ final class ConcurrentImportTest extends TestCase
     private static function databaseWithoutAnswerTo(string $pattern): \DoliDB
     {
         global $db;
-        return new class ($db, $pattern) extends \DoliDBMysqli {
-            private string $failing;
-
-            public function __construct(\DoliDBMysqli $live, string $pattern)
-            {
-                foreach (get_object_vars($live) as $name => $value) {
-                    $this->{$name} = $value;
-                }
-                $this->failing = $pattern;
-            }
-
-            public function query($query, $usesavepoint = 0, $type = 'auto', $result_mode = 0)
-            {
-                return preg_match($this->failing, $query) === 1 ? false : parent::query($query, $usesavepoint, $type, $result_mode);
-            }
-        };
+        return new InterceptedDatabase($db, static fn(string $query): bool => preg_match($pattern, $query) !== 1);
     }
 
     /** Waits until $count other connections wait for a lock (their statement does not finish). */

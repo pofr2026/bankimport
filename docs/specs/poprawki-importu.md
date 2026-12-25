@@ -22,6 +22,8 @@ Granice każdej poprawki:
 | 2 | jeden zapis wpisu przy równoczesnym imporcie i błędzie bazy (§3) | zrobiony 2026-12-25 |
 | 3 | rozpoznawanie wpisu, którego klucz już jest na rachunku (§4) | zrobiony 2026-12-25 |
 | 4 | tylko wpisy zaksięgowane przez bank (§5) | zrobiony 2026-12-25 |
+| 5 | teksty, kodowanie, dzień i opłaty (§6), rachunek i kontrole wyciągu (§7) | zrobiony 2026-12-25 |
+| 6 | znane linie rachunku czytane raz (§8) | zrobiony 2026-12-25 |
 
 ## 2. Kwoty i daty według zapisu pliku
 
@@ -194,3 +196,112 @@ Kontrole: `vendor/bin/phpunit` 915 testów (9 pomijanych bez schematów ISO 2002
 | G2PI4-7 | niskie | nieaktualne komentarze | poprawione |
 | G2PI4-8 | info | `Sts` bez czytelnej treści | bez zmiany, opisane w PI-m |
 | G2PI4-9 | info | rada dla wpisów tylko informacyjnych | poprawione |
+
+## 6. Teksty, kodowanie, dzień i opłaty
+
+### 6.1 Kryteria
+
+| Id | Kryterium | Dowód |
+| --- | --- | --- |
+| PI-21 | tekst dłuższy niż kolumna jest cięty między znakami; każdy tekst, który dało się zapisać wcześniej, i jego klucz są bez zmian | `EntryPlanLongTextTest` (porównanie z dawnym cięciem dla znaków 1-, 2-, 3- i 4-bajtowych wokół granicy), `ImportTextsAndDaysTest` |
+| PI-22 | plik CSV w UTF-8 jest czytany jako UTF-8 niezależnie od wyboru; plik, który nim nie jest, przy wyborze UTF-8 to błąd pliku | `CsvRowTest`, `ImportTextsAndDaysTest` |
+| PI-23 | wiersz zapisany dawniej z tekstem źle odczytanym (także powtórzony w pliku, z drugiego kodowania eksportu, z dawnym cięciem) nie dostaje drugiej linii; razem ze źle odczytaną kwotą (§2) jest nazwany (`misread`) | `::test_a_row_imported_garbled_before_…`, `::test_a_garbled_row_with_a_misread_amount_…`, `::test_a_row_stored_with_its_text_cut_…`, `EntryRecognitionTest` |
+| PI-24 | wpis z referencją ma dzień zapisany przez bank w każdej strefie serwera; linia zapisana dawniej z dniem serwera jest rozpoznana | `::test_the_day_of_an_entry_with_a_reference_…` |
+| PI-25 | wpis bez referencji (także z zastępczym „0”, z którego klucz nie powstaje) zachowuje dzień serwera i klucz | `::test_the_day_of_an_entry_without_a_reference_…`, `::test_a_placeholder_reference_…` |
+| PI-26 | opłaty w kilku walutach, w kilku blokach albo ze zwrotem nie są dzielone, wpis zostaje cały | `FeeSplitterTest::test_extract_splits_only_charges_that_are_one_cost` |
+
+Red (przed poprawką): długi tekst odrzucony przez bazę, UTF-8 zapisany jako „MÃ¼ller”, plik ISO bez błędu, inny dzień w 3 z 4 stref, cztery złe podziały opłat.
+
+### 6.2 Decyzje
+
+- **PI-p: `former_keys` zamiast ostrzeżenia.** Dawny klucz wiersza da się policzyć z pliku (każde kodowanie z wyboru, każda dawna kwota, dawne cięcie), więc druga linia jest wykluczona bez zmiany klucza.
+- **PI-q: dzień wpisu bez referencji zostaje taki jak dotąd**, bo wchodzi do klucza; zmiana dałaby drugą linię. Wymaga osobnej zgody.
+- **PI-r: bez `mbstring`.** Ścieżka importu nie używa tego rozszerzenia; niepełny znak na końcu usuwa wyrażenie regularne.
+- **PI-s: opłata niejednoznaczna zostaje w kwocie wpisu.** Kwota wpisu jest zawsze pełna, więc brak podziału nie zmienia salda.
+
+## 7. Rachunek i kontrole wyciągu
+
+### 7.1 Kryteria
+
+| Id | Kryterium | Dowód |
+| --- | --- | --- |
+| PI-27 | podgląd ostrzega, gdy wpisy są z innego rachunku albo w innej walucie niż wybrany rachunek (CAMT i CSV); nic nie blokuje, komunikat nie cytuje numeru | `StatementAccountTest`, `ImportChecksTest` |
+| PI-28 | wpis zaimportowany z innym, nakładającym się wyciągiem albo uzgodniony potem w Dolibarrze nie jest „brakiem” w kontroli; wpis niezaimportowany (konflikt) nadal nim jest, także gdy z wyciągu nie ma żadnej linii | `ImportChecksTest` |
+| PI-29 | import mówi, ilu wyciągów nie da się sprawdzić pod kątem ciągłości | `::test_a_statement_that_cannot_be_checked_…` |
+| PI-30 | do rachunku zamkniętego w Dolibarrze nic nie jest zapisywane | `::test_nothing_is_imported_into_a_closed_account` |
+
+Red (przed poprawką): brak ostrzeżeń, „mismatch” przy nakładających się wyciągach, zapis na zamknięty rachunek.
+
+### 7.2 Decyzje
+
+- **PI-t: ta sama reguła co w trybie `reconcile` (`AccountMatch`), ale jako ostrzeżenie.** Dolibarr często nie ma IBAN, a zapis numeru bywa różny; blokada zatrzymałaby poprawne pliki. Gdy numeru nie da się porównać, decyduje sama waluta, bez osobnego komunikatu.
+- **PI-u: kontrola czyta linie wyciągu i linie rozpoznane jako jego wpisy** (`duplicate`). Linie `changed` i `conflict` nie wchodzą, bo zamieniłyby prawdziwy brak w fałszywą zgodność.
+- **PI-w: ten sam wpis w dwóch `Stmt` jednego pliku** jest „powtórzony”, więc kontrola drugiego wyciągu pokazuje brak. Uznanie powtórzeń za zgodne ukryłoby prawdziwe drugie operacje.
+- **PI-v: stan „zamknięty” należy do `importRefusal()`**, więc działa we wszystkich trzech miejscach blokady (`tryb-uzgadniaj.md` §4.2); tryb `reconcile` go nie czyta.
+
+### 7.3 Kontrole i bramki przyrostu 5
+
+Kontrole: `vendor/bin/phpunit` 950 testów (9 pomijanych bez schematów ISO 20022); pełne integracyjne na harnessach 24.0.4 z MariaDB 11.4 i 24.0.2 z MariaDB 11.8: po 214 zielonych; `php -l` na PHP 8.0 czysto. Bramka 1 (sesja): klucz importu danych, które dało się zapisać, i schemat bez zmian. Bramka 2 (jeden recenzent Opus, tylko odczyt): 1 wysokie, 4 średnie, 8 niskich, 4 informacyjne.
+
+| Id | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2PI5-1 | wysokie | wiersz powtórzony w pliku, zapisany dawniej z popsutym tekstem, dostawał drugą linię | poprawione, testy |
+| G2PI5-2 | średnie | zmieniony klucz przy referencji zastępczej „0” | poprawione: jedna reguła `ImportKey::isReference()`, test |
+| G2PI5-3 | średnie | kontrola „zaliczona”, gdy z wyciągu nie ma żadnej linii | poprawione: reguła zera linii usunięta, test |
+| G2PI5-4 | średnie | data zastępcza (1900, niemożliwa godzina) przestała być błędem | poprawione, test |
+| G2PI5-5 | średnie | rada przy uszkodzonym pliku UTF-8 prowadziła do popsutych tekstów | poprawiony komunikat |
+| G2PI5-6 | niskie | opłaty w układzie .02 (kierunek w `Chrgs`, kilka bloków) | poprawione, test |
+| G2PI5-7 | niskie | dawny popsuty wiersz a eksport w drugim kodowaniu | poprawione, test |
+| G2PI5-8 | niskie | fałszywe ostrzeżenie dla IBAN kraju spoza tabeli | poprawione, test |
+| G2PI5-9 | niskie | dzień zależny od `MAIN_TZUSERINPUTKEY` | poprawione dla wpisów z referencją |
+| G2PI5-10 | niskie | brakujące testy PI-23 | dopisane |
+| G2PI5-11 | niskie | ten sam wpis w dwóch wyciągach jednego pliku | bez zmiany, PI-w |
+| G2PI5-12 | niskie | nazwa w CSV nie była cięta | poprawione, klucz z pełnej nazwy jak dotąd, test |
+| G2PI5-13…16 | niskie, info | komentarze, zbędny plan, nieudany odczyt pliku, stała rdzenia | poprawione |
+| G2PI5-17 | info | opłata z `ChrgInclInd` = `false` jest dzielona jak wliczona | bez zmiany, do osobnej decyzji |
+
+## 8. Znane linie rachunku czytane raz
+
+`import_key` i `num_chq` w `llx_bank` nie mają indeksu, więc pytanie „czy ta pozycja już jest?” czytało wszystkie linie rachunku przy każdej pozycji pliku. Zgoda właściciela: `AGENTS.md`, 2026-12-25.
+
+`ImportedEntries` czyta klucze i numery linii rachunku raz, porcjami po `rowid`, a przed każdą odpowiedzią doczytuje tylko linie o wyższym `rowid`. Same linie, na które wskazuje klucz, czyta za każdym razem po `rowid`. Odczyty pod blokadą rachunku (zapis pozycji) mają osobny obiekt niż odczyty bez niej (podgląd, wpis niezaksięgowany).
+
+| Id | Kryterium | Dowód |
+| --- | --- | --- |
+| PI-31 | praca bazy nie rośnie jak pozycje × linie: podgląd, import i ponowny import 40 pozycji przy 10 000 linii (pełna porcja odczytu) czytają mniej niż pięć razy liczbę linii | `ImportReadsLinesOnceTest::test_the_work_does_not_grow_…` (przed poprawką przy 3000 linii 266 729 odczytanych wierszy) |
+| PI-32 | linia zapisana przez inny import, usunięta albo ze zmienioną kwotą lub dniem między pozycjami liczy się dla następnej | `::test_lines_written_changed_or_deleted_…` |
+| PI-33 | import nie polega na odczytach bez blokady (podgląd, wpis niezaksięgowany): te mogą pominąć linię jeszcze niezatwierdzoną | `::test_the_import_finds_a_line_that_…` |
+| PI-34 | dwa równoczesne importy zapisują każdą pozycję raz; błąd bazy przy sprawdzaniu nie jest odpowiedzią „nie ma” | `ConcurrentImportTest`, w tym `::test_a_known_entry_whose_line_cannot_be_read_…` |
+
+Pomiar (5000 pozycji, 50 000 linii na rachunku, harness 24.0.4, MariaDB 11.4):
+
+| Przebieg | Przed | Po |
+| --- | --- | --- |
+| podgląd | 105,5 s | 5,2 s |
+| import | 156,4 s | 15,2 s |
+| ponowny import | 140,6 s | 9,3 s |
+| pamięć PHP (szczyt) | 26 MB | 39 MB |
+
+Decyzje:
+
+- **PI-x: bez nowej blokady.** Zostaje blokada wiersza rachunku i osobna transakcja na pozycję (§3): przerwany import zostawia kompletne pozycje, a inne pisanie na rachunku czeka najwyżej na jedną. Linie importów powstają tylko pod tą blokadą, więc przy odczytach wyłącznie pod nią każda linia innego importu jest zatwierdzona i ma `rowid` wyższy niż przeczytane wcześniej. Blokada nazwana (`GET_LOCK`) i transakcje porcjami są zbędne; pierwsza nie istnieje w PostgreSQL, drugie wycofywałyby poprawne pozycje razem z błędną.
+- **PI-y: ręczna zmiana w trakcie importu**, której przebieg nie zauważy do swojego końca (dawniej liczyła się od następnej pozycji):
+  - linia wpisana ręcznie w transakcji zatwierdzonej później niż linia o wyższym `rowid` albo numer dopisany do linii już przeczytanej: linia bez klucza importu i tak nie zatrzymuje zapisu, zmienia się tylko komunikat;
+  - linia importu przeniesiona w tym czasie z innego rachunku na ten: jej pozycja zostanie zapisana. Wymaga przeniesienia linii w ciągu kilku sekund importu tej samej pozycji.
+- **PI-z: pamięć** rośnie z liczbą linii rachunku. Zmierzono 50 000 linii (39 MB); większych rachunków nie mierzono.
+
+### 8.1 Kontrole i bramki
+
+Kontrole: `vendor/bin/phpunit` 982 testy (9 pomijanych bez schematów ISO 20022); pełne integracyjne na harnessach 24.0.4 z MariaDB 11.4 i 24.0.2 z MariaDB 11.8: po 241 zielonych; `php -l` na PHP 8.0 czysto. Bramka 1 (sesja): schemat, klucz importu, zapisywane dane i `EntryRecognition` bez zmian. Bramka 2 (jeden recenzent Opus, tylko odczyt): 0 wysokich, 2 średnie, 5 niskich, 4 informacyjne.
+
+| Id | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2PI6-1 | średnie | odczyt bez blokady przy wpisie niezaksięgowanym mógł przeskoczyć linię równoczesnego importu (podwójny zapis) | poprawione: osobny obiekt, test Red |
+| G2PI6-2 | średnie | test PI-33 nie dowodził rozdzielenia podglądu i importu | nowy test, Red przy wspólnym obiekcie |
+| G2PI6-3, 4 | niskie | nieścisłe zdania o zmianach ręcznych | poprawione, PI-32, PI-y |
+| G2PI6-5 | niskie | brak testu awarii odczytu znanej linii | dopisany |
+| G2PI6-6 | niskie | druga porcja odczytu bez testu | test PI-31 ma pełną porcję linii |
+| G2PI6-7 | niskie | linie testu zostawały w bazie harnessu | usuwane po teście |
+| G2PI6-8 | info | pamięć przy bardzo dużych rachunkach | dwie porcje naraz usunięte, PI-z |
+| G2PI6-9 | info | jedna referencja na bardzo wielu liniach: bez przyspieszenia | bez zmiany, powtórzone `rowid` usunięte |
+| G2PI6-10 | info | kontrola po imporcie pyta raz na wyciąg | bez zmiany |

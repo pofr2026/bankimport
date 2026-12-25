@@ -33,6 +33,9 @@ final class AccountModeStore
     /** read() and change(): no such account in the current entity. */
     public const ACCOUNT_UNAVAILABLE = 'account_unavailable';
 
+    /** importState(): the account is closed in Dolibarr. */
+    public const CLOSED = 'closed';
+
     /** Language key prefixes: refusal of a change (+ change() result) and label of a mode (+ MODE_*). */
     public const MODE_REFUSED_KEY = 'BANKIMPORT_ModeRefused_';
     public const MODE_LABEL_KEY = 'BANKIMPORT_Mode_';
@@ -58,6 +61,26 @@ final class AccountModeStore
         }
         $stored = $this->storedMode($accountId);
         return $stored === false ? self::UNREADABLE : AccountModePolicy::normalize((string) $stored);
+    }
+
+    /**
+     * What decides whether the import may write: read(), and CLOSED for an account in import mode that is
+     * closed in Dolibarr (it takes no new lines there either).
+     */
+    public function importState(int $accountId): string
+    {
+        $mode = $this->read($accountId);
+        if (!AccountModePolicy::allowsWrite($mode)) {
+            return $mode;
+        }
+        require_once DOL_DOCUMENT_ROOT . '/compta/bank/class/account.class.php';
+        $resql = $this->db->query('SELECT clos FROM ' . MAIN_DB_PREFIX . 'bank_account WHERE rowid = ' . $accountId);
+        $obj = $resql ? $this->db->fetch_object($resql) : null;
+        if (!$obj) {
+            dol_syslog(__METHOD__ . ' ' . $this->db->lasterror(), LOG_ERR);
+            return self::UNREADABLE;
+        }
+        return (int) $obj->clos === \Account::STATUS_OPEN ? $mode : self::CLOSED;
     }
 
     /**

@@ -21,6 +21,7 @@ require_once DOL_DOCUMENT_ROOT.'/compta/bank/class/account.class.php';
 // Pure helpers shipped with the module — required manually because Dolibarr's
 // runtime does not register our composer PSR-4 autoloader.
 require_once __DIR__ . '/ImportKey.php';
+require_once __DIR__ . '/StatementAccount.php';
 require_once __DIR__ . '/StatementSummary.php';
 require_once __DIR__ . '/StatementContinuity.php';
 require_once __DIR__ . '/StoredStatements.php';
@@ -30,18 +31,25 @@ require_once __DIR__ . '/ImportedEntries.php';
 require_once __DIR__ . '/EntryRecognition.php';
 require_once __DIR__ . '/IbanPseudonymizer.php';
 require_once __DIR__ . '/AccountModeStore.php';
+require_once __DIR__ . '/DolibarrLedger.php';
 require_once __DIR__ . '/CsvRow.php';
 require_once __DIR__ . '/StatementValue.php';
+require_once __DIR__ . '/StatementXml.php';
+require_once __DIR__ . '/ReconcileScreen.php';
 require_once __DIR__ . '/Reconcile/CalendarDate.php';
 require_once __DIR__ . '/Reconcile/EntryStatus.php';
 
+use BankImport\DolibarrLedger;
 use BankImport\AccountModeStore;
 use BankImport\CsvRow;
 use BankImport\Reconcile\AccountModePolicy;
 use BankImport\Reconcile\CalendarDate;
 use BankImport\Reconcile\EntryStatus;
 use BankImport\StatementValue;
+use BankImport\StatementXml;
+use BankImport\ReconcileScreen;
 use BankImport\ImportKey;
+use BankImport\StatementAccount;
 use BankImport\StatementSummary;
 use BankImport\StatementContinuity;
 use BankImport\StoredStatements;
@@ -65,21 +73,34 @@ class BankImport extends CommonObject
 
     /**
      * Prefix of the language keys that explain a refused import; the suffix is the state read by
-     * AccountModeStore::read() (a mode other than import, or a problem state).
+     * AccountModeStore::importState() (a mode other than import, or a problem state).
      */
     public const IMPORT_REFUSED_KEY = 'BANKIMPORT_ImportRefused_';
 
     /** Prefix of the language keys that explain why one entry or row of a file is not imported. */
     private const ENTRY_ERROR_KEY = 'BANKIMPORT_EntryError_';
 
-    /** Prefix of the language keys about an entry that is not written (+ EntryRecognition verdict or NOT_BOOKED). */
+    /**
+     * Prefix of the language keys about entries the user should look at (+ EntryRecognition verdict,
+     * TOO_LONG, NOT_BOOKED, NO_CONTINUITY or StatementAccount problem).
+     */
     private const RECOGNIZED_KEY = 'BANKIMPORT_Recognized_';
 
     /** Reason of note() for an entry the bank has not booked yet, next to the EntryRecognition verdicts. */
     private const NOT_BOOKED = 'not_booked';
 
+    /** Reason of note() for a statement whose balances cannot join the chain of StatementContinuity. */
+    private const NO_CONTINUITY = 'no_continuity';
+
     /** Verdicts that mean an error of the entry; the other ones are normal or worth a notice. */
-    private const RECOGNITION_ERRORS = array(EntryRecognition::CONFLICT, EntryRecognition::MISREAD);
+    private const RECOGNITION_ERRORS = array(EntryRecognition::CONFLICT, EntryRecognition::MISREAD, self::TOO_LONG);
+
+    /** Verdict on a new entry with a value the bank line cannot hold. */
+    public const TOO_LONG = 'too_long';
+
+    /** Characters the columns of llx_bank hold: num_chq and num_releve; banque. */
+    private const MAX_REFERENCE_LENGTH = 50;
+    private const MAX_BANK_LENGTH = 255;
 
     /** StatementValue code of a camt entry => suffix of its ENTRY_ERROR_KEY. */
     private const CAMT_VALUE_ERRORS = array(
@@ -107,8 +128,11 @@ class BankImport extends CommonObject
      */
     public $accountid;
 
+    /** Encodings of a CSV file offered on the import page. */
+    public const CSV_ENCODINGS = array('ISO-8859-1', 'UTF-8');
+
     /**
-     * @var string File encoding
+     * @var string Chosen encoding of a CSV file (see CsvRow::encodingOf())
      */
     public $encoding;
 
@@ -125,10 +149,14 @@ class BankImport extends CommonObject
      */
     private $modeByAccount = array();
 
+    /** @var array<int, array<int, ImportedEntries>> by account id and by being read under the lock, see importedEntries() */
+    private $importedEntries = array();
+
     /**
      * @var array CSV field mapping
      */
     public $fieldMapping = array(
+        'account' => 0,
         'booking_date' => 1,
         'value_date' => 2,
         'payment_purpose' => 4,
@@ -139,6 +167,7 @@ class BankImport extends CommonObject
         'counterparty_iban' => 12,
         'counterparty_bic' => 13,
         'amount' => 14,
+        'currency' => 15,
         'info' => 16
     );
 
@@ -260,7 +289,7 @@ class BankImport extends CommonObject
     /**
      * Why the configured account may not be imported into, or null when it may
      * (docs/specs/tryb-uzgadniaj.md §4.2). Only an account of the current entity in mode `import`
-     * may; `unset`, `reconcile`, an account out of reach and an unreadable mode all refuse
+     * may, unless it is closed; `unset`, `reconcile`, an account out of reach and an unreadable mode all refuse
      * (fail-closed: every state that is not `import` is refused by AccountModePolicy).
      *
      * The single implementation behind all three points of the block: writePlan() (the real guard,
@@ -274,7 +303,7 @@ class BankImport extends CommonObject
 
         $accountId = (int) $this->accountid;
         if (!isset($this->modeByAccount[$accountId])) {
-            $this->modeByAccount[$accountId] = (new AccountModeStore($this->db))->read($accountId);
+            $this->modeByAccount[$accountId] = (new AccountModeStore($this->db))->importState($accountId);
         }
         $state = $this->modeByAccount[$accountId];
         if (AccountModePolicy::allowsWrite($state)) {
@@ -364,6 +393,14 @@ class BankImport extends CommonObject
             return $result;
         }
 
+        $encoding = $this->csvEncoding($filename);
+        if ($encoding === null) {
+            fclose($handle);
+            $this->error = $this->entryErrorText('csv_encoding');
+            $result['errors'][] = $this->error;
+            return $result;
+        }
+
         $row = 0;
         $recognition = new EntryRecognition();
         $noted = array();
@@ -371,11 +408,11 @@ class BankImport extends CommonObject
             $row++;
             if ($row == 1) continue; // Skip header
 
-            // Convert encoding if needed
-            $data = $this->convertEncoding($data);
+            $raw = $data;
+            $data = CsvRow::toUtf8($raw, $encoding);
 
             if ($this->isCsvRowNotBooked($data)) {
-                $this->noteNotBooked($noted, $this->validateRow($data, $row) ? $this->planCsvRowData($data) : array(), $row);
+                $this->noteNotBooked($noted, $this->validateRow($data, $row) ? $this->planCsvRowData($data, $raw) : array(), $row);
                 continue;
             }
 
@@ -386,7 +423,7 @@ class BankImport extends CommonObject
             }
 
             // Process row
-            $this->countResult($result, $noted, $this->processRow($data, $recognition), 'Row', $row);
+            $this->countResult($result, $noted, $this->processRow($data, $raw, $recognition), 'Row', $row);
         }
 
         fclose($handle);
@@ -422,6 +459,9 @@ class BankImport extends CommonObject
         // where they are written by then. Keeps preview == commit.
         $recognition = new EntryRecognition();
         $noted = array();
+        // The chosen account; when it cannot be read, the import refuses for that reason itself.
+        $assigned = DolibarrLedger::assigned($this->db, (int) $this->accountid);
+        $account = is_array($assigned) ? $assigned['account'] : null;
 
         if ($this->detectFormat($filename) === 'xml') {
             $error = '';
@@ -439,12 +479,15 @@ class BankImport extends CommonObject
                         $this->noteNotBooked($noted, $this->planXmlNtry($ntry), $idx);
                         continue;
                     }
+                    if ($account !== null) {
+                        $this->noteProblem($noted, StatementAccount::problemOfEntry($stmt, $ntry, $account), $idx);
+                    }
                     $planned = $this->planXmlNtry($ntry);
                     if (isset($planned['error'])) {
                         $preview['errors'][] = "Entry $idx: " . $planned['error'];
                         continue;
                     }
-                    $this->appendPreviewRows($preview, $noted, $planned['plan'], $recognition, 'Entry', $idx);
+                    $this->appendPreviewRows($preview, $noted, $planned['plan'], (string) $stmt->Id, $recognition, 'Entry', $idx);
                 }
             }
             if ($idx === 0) {
@@ -456,25 +499,36 @@ class BankImport extends CommonObject
                 $preview['errors'][] = 'Could not open file';
                 return $preview;
             }
+            $encoding = $this->csvEncoding($filename);
+            if ($encoding === null) {
+                fclose($handle);
+                $preview['errors'][] = $this->entryErrorText('csv_encoding');
+                return $preview;
+            }
             $row = 0;
             while (($data = CsvRow::read($handle)) !== FALSE) {
                 $row++;
                 if ($row == 1) continue; // header
-                $data = $this->convertEncoding($data);
+                $raw = $data;
+                $data = CsvRow::toUtf8($raw, $encoding);
                 if ($this->isCsvRowNotBooked($data)) {
-                    $this->noteNotBooked($noted, $this->validateRow($data, $row) ? $this->planCsvRowData($data) : array(), $row);
+                    $this->noteNotBooked($noted, $this->validateRow($data, $row) ? $this->planCsvRowData($data, $raw) : array(), $row);
                     continue;
                 }
                 if (!$this->validateRow($data, $row)) {
                     $preview['errors'][] = "Row $row: " . $this->error;
                     continue;
                 }
-                $planned = $this->planCsvRowData($data);
+                if ($account !== null) {
+                    $this->noteProblem($noted, StatementAccount::problem((string) $data[$this->fieldMapping['account']],
+                        (string) ($data[$this->fieldMapping['currency']] ?? ''), $account), $row);
+                }
+                $planned = $this->planCsvRowData($data, $raw);
                 if (isset($planned['error'])) {
                     $preview['errors'][] = "Row $row: " . $planned['error'];
                     continue;
                 }
-                $this->appendPreviewRows($preview, $noted, $planned['plan'], $recognition, 'Row', $row);
+                $this->appendPreviewRows($preview, $noted, $planned['plan'], '', $recognition, 'Row', $row);
             }
             fclose($handle);
         }
@@ -491,19 +545,20 @@ class BankImport extends CommonObject
      * @param array       $preview Accumulator (by reference).
      * @param array       $noted   Entries worth a notice, see note() (by reference).
      * @param array       $plan    A plan of planXmlNtry() or planCsvRowData().
+     * @param string      $numReleve statement id; '' when the file has none
      * @param EntryRecognition $recognition of this run.
      * @param string      $unit    'Entry' or 'Row', with $number the place in the file.
      * @param int         $number
      * @return void
      */
-    private function appendPreviewRows(&$preview, &$noted, $plan, EntryRecognition $recognition, $unit, $number)
+    private function appendPreviewRows(&$preview, &$noted, $plan, $numReleve, EntryRecognition $recognition, $unit, $number)
     {
-        $stored = $this->importedEntries()->linesOf($plan);
+        $stored = $this->importedEntries(false)->linesOf($plan);
         if ($stored === null) {
             $preview['errors'][] = "$unit $number: " . $this->entryErrorText('database');
             return;
         }
-        $found = $recognition->judge($plan, $stored);
+        $found = $this->judge($recognition, $plan, $stored, $numReleve);
         $isNew = ($found['verdict'] === EntryRecognition::NEW);
         if ($isNew) {
             $recognition->planned($plan);
@@ -561,10 +616,23 @@ class BankImport extends CommonObject
      */
     private function note(&$noted, $found, $number)
     {
-        if ($found['verdict'] === EntryRecognition::REPEATED) {
+        if (in_array($found['verdict'], array(EntryRecognition::REPEATED, self::TOO_LONG), true)) {
             $noted[$found['verdict']][] = (string) $number;
         } elseif (!in_array($found['verdict'], array(EntryRecognition::NEW, EntryRecognition::DUPLICATE), true)) {
             $noted[$found['verdict']][] = $number . ' (' . $this->lineText($found['line']) . ')';
+        }
+    }
+
+    /**
+     * @param array<string, list<string>> $noted   see note()
+     * @param string|null                 $problem suffix of RECOGNIZED_KEY; null: nothing to note
+     * @param int                         $number  place in the file
+     * @return void
+     */
+    private function noteProblem(&$noted, $problem, $number)
+    {
+        if ($problem !== null) {
+            $noted[$problem][] = (string) $number;
         }
     }
 
@@ -579,7 +647,7 @@ class BankImport extends CommonObject
      */
     private function noteNotBooked(&$noted, $planned, $number)
     {
-        $stored = isset($planned['plan']) ? $this->importedEntries()->linesOf($planned['plan']) : null;
+        $stored = isset($planned['plan']) ? $this->importedEntries(false)->linesOf($planned['plan']) : null;
         // Judged on its own: it must not take the line of a booked entry of the file.
         $found = $stored ? (new EntryRecognition())->judge($planned['plan'], $stored) : null;
         $isStored = $found !== null && $found['verdict'] === EntryRecognition::DUPLICATE;
@@ -589,7 +657,7 @@ class BankImport extends CommonObject
     /**
      * Texts about the noted entries: errors for those that need the user, notices for the other ones.
      *
-     * @param array<string, list<string>> $noted see note(), also NOT_BOOKED
+     * @param array<string, list<string>> $noted see note(), also the other suffixes of RECOGNIZED_KEY
      * @return array{errors: list<string>, notices: list<string>}
      */
     private function notedTexts($noted)
@@ -622,7 +690,7 @@ class BankImport extends CommonObject
     {
         global $langs;
         $langs->load('bankimport@bankimport');
-        return $id > 0 ? $langs->trans(self::RECOGNIZED_KEY . 'line', $id) : $langs->trans(self::RECOGNIZED_KEY . 'earlier');
+        return $id > 0 ? $langs->transnoentities(self::RECOGNIZED_KEY . 'line', $id) : $langs->transnoentities(self::RECOGNIZED_KEY . 'earlier');
     }
 
     /**
@@ -645,7 +713,9 @@ class BankImport extends CommonObject
         $idx = 0;
         $recognition = new EntryRecognition();
         $noted = array();
+        $importedBefore = array();
         foreach ($xml->BkToCstmrStmt->Stmt as $stmt) {
+            $linesBefore = array();
             // <Stmt><Id> scopes every line of this statement via num_releve, so
             // post-import verification can aggregate exactly the rows we wrote.
             $numReleve = (string) $stmt->Id;
@@ -655,10 +725,14 @@ class BankImport extends CommonObject
                     $this->noteNotBooked($noted, $this->planXmlNtry($ntry), $idx);
                     continue;
                 }
-                $this->countResult($result, $noted, $this->processXmlEntry($ntry, $recognition, $numReleve), 'Entry', $idx);
+                $outcome = $this->processXmlEntry($ntry, $recognition, $numReleve);
+                $this->countResult($result, $noted, $outcome, 'Entry', $idx);
+                if (is_array($outcome) && $outcome['verdict'] === EntryRecognition::DUPLICATE) {
+                    array_push($linesBefore, $outcome['line'], $outcome['fee_line']);
+                }
             }
+            $importedBefore[] = $linesBefore;
         }
-        $result = $this->withNotedTexts($result, $noted);
 
         if ($idx === 0) {
             $result['errors'][] = 'No transactions (Ntry) found in XML';
@@ -670,10 +744,14 @@ class BankImport extends CommonObject
         // the same StatementSummary::parse() output, so there is no reason to walk
         // the document twice.
         $parsedStatements = StatementSummary::parse($xml);
+        foreach ($parsedStatements as $i => $stmt) {
+            $this->noteProblem($noted, self::isContinuityLink($stmt) ? null : self::NO_CONTINUITY, $i + 1);
+        }
+        $result = $this->withNotedTexts($result, $noted);
 
         // Post-import verification: compare the bank's own summary blocks
         // (<Bal>/<TxsSummry>) against what actually landed in llx_bank.
-        $result['verification'] = $this->verifyImport($parsedStatements);
+        $result['verification'] = $this->verifyImport($parsedStatements, $importedBefore);
 
         // Cross-statement continuity: persist this file's declared opening/closing
         // balances, then re-check the whole stored chain for a break that would
@@ -698,26 +776,28 @@ class BankImport extends CommonObject
             $error = 'Could not read XML file';
             return null;
         }
+        $refusal = StatementXml::refusal($content);
+        if ($refusal !== null) {
+            $error = $this->unreadableFileText($refusal);
+            return null;
+        }
 
         // Strip the default namespace declaration so SimpleXML element access works without prefixes.
-        $content = preg_replace('/\sxmlns="[^"]+"/', '', $content, 1);
+        $content = preg_replace('/(\s)xmlns="[^"]+"/', '$1', $content, 1);
 
         $prevUseErrors = libxml_use_internal_errors(true);
+        libxml_clear_errors();
         // LIBXML_NONET forbids any network access during parsing. libxml >= 2.9 already
         // disables external-entity expansion by default, so this is defense-in-depth for an
         // uploaded, attacker-influenced file rather than a fix for an active hole.
         $xml = simplexml_load_string($content, 'SimpleXMLElement', LIBXML_NONET);
+        $line = libxml_get_errors()[0]->line ?? 0;
+        libxml_clear_errors();
+        libxml_use_internal_errors($prevUseErrors);
         if ($xml === false) {
-            $errors = libxml_get_errors();
-            $error = 'Invalid XML';
-            if (!empty($errors)) {
-                $error .= ': ' . trim($errors[0]->message);
-            }
-            libxml_clear_errors();
-            libxml_use_internal_errors($prevUseErrors);
+            $error = $this->unreadableFileText('not_well_formed', $line);
             return null;
         }
-        libxml_use_internal_errors($prevUseErrors);
 
         if (!isset($xml->BkToCstmrStmt)) {
             $error = 'Not a CAMT bank statement (missing BkToCstmrStmt)';
@@ -734,17 +814,18 @@ class BankImport extends CommonObject
      * This is the thin Dolibarr-coupled glue around the pure StatementSummary
      * pipeline: parse() the expectation from XML, read the actuals back out of
      * llx_bank scoped by num_releve, run the verificationPrecondition() gate
-     * (which short-circuits DB errors / unscopable / zero-row statements into a
+     * (which short-circuits DB errors / unscopable statements into a
      * single 'error'/'skipped' record), then aggregate() + verify() each Stmt
      * whose preconditions are sound.
      *
      * @param array<int, array<string, mixed>> $parsedStatements StatementSummary::parse() output (one element per <Stmt>)
+     * @param array<int, list<int>> $importedBefore per <Stmt>, the lines its entries were recognized as
      * @return array<int, array<string, mixed>> Flat list of check-result records across all stmts
      */
-    private function verifyImport($parsedStatements)
+    private function verifyImport($parsedStatements, $importedBefore)
     {
         $checks = array();
-        foreach ($parsedStatements as $expectedStmt) {
+        foreach ($parsedStatements as $i => $expectedStmt) {
             $numReleve = (string) $expectedStmt['id'];
             $scopeEmpty = ($numReleve === '');
 
@@ -755,19 +836,14 @@ class BankImport extends CommonObject
             // the query and feed the gate an empty read instead.
             $read = $scopeEmpty
                 ? array('query_failed' => false, 'rows' => array())
-                : $this->readImportedRows($numReleve);
+                : $this->readImportedRows($numReleve, $importedBefore[$i]);
 
-            // Gate before verify(): a DB error, an unscopable statement (empty
-            // <Id>), or zero rows under a real scope all collapse into a
+            // Gate before verify(): a DB error or an unscopable statement (empty
+            // <Id>) would both collapse into a
             // misleading per-entry "missing" storm if fed straight into
             // verify(). The pure precondition turns each into one honest
             // 'error'/'skipped' disposition instead (reviewer findings #1/#2/#4).
-            $disposition = StatementSummary::verificationPrecondition(
-                $expectedStmt,
-                $read['query_failed'],
-                $scopeEmpty,
-                count($read['rows'])
-            );
+            $disposition = StatementSummary::verificationPrecondition($numReleve, $read['query_failed'], $scopeEmpty);
             if ($disposition !== null) {
                 $checks[] = $disposition;
                 continue;
@@ -794,20 +870,25 @@ class BankImport extends CommonObject
      * user-facing 'error' disposition stays generic and does not leak SQL or
      * schema structure to anyone holding the bankimport->import right.
      *
-     * Scoping is by num_releve = <Stmt><Id> on the configured account. The
+     * Scoping is by num_releve = <Stmt><Id> on the configured account, plus the
+     * lines that entries of this statement were recognized as: an overlapping
+     * export wrote them under its own <Id>, and a reconciliation in Dolibarr
+     * puts its own number there. The
      * per-entry handle is num_chq, where the import writes the CAMT.053
      * AcctSvcrRef (AGG-2); rows without it (none for Revolut) project to a
      * null ref and land in aggregate()'s unaddressable bucket.
      *
      * @param string $numReleve The <Stmt><Id> used as num_releve at import time
+     * @param list<int> $lineIds rowid of the recognized lines
      * @return array{query_failed: bool, rows: list<array{ref: ?string, amount: float}>}
      */
-    private function readImportedRows($numReleve)
+    private function readImportedRows($numReleve, $lineIds)
     {
         $rows = array();
         $sql = "SELECT amount, num_chq FROM " . MAIN_DB_PREFIX . "bank"
             . " WHERE fk_account = " . ((int) $this->accountid)
-            . " AND num_releve = '" . $this->db->escape($numReleve) . "'";
+            . " AND (num_releve = '" . $this->db->escape($numReleve) . "'"
+            . ($lineIds === array() ? '' : ' OR rowid IN (' . implode(', ', array_map('intval', $lineIds)) . ')') . ')';
         $resql = $this->db->query($sql);
         if (!$resql) {
             // Surface the failure as query_failed (verify() would otherwise read
@@ -856,22 +937,20 @@ class BankImport extends CommonObject
      * used deliberately so the SQL stays portable across the DB drivers Dolibarr
      * supports.
      *
-     * Statements that cannot anchor a continuity chain are skipped silently:
-     * continuity needs a sequence number to order the chain, a currency to scope
-     * it, and both balances to compare. A statement missing any of these
-     * contributes nothing to the check and must not pollute the table with an
-     * unorderable row.
+     * A statement that is no link of the chain (isContinuityLink()) contributes
+     * nothing to the check and must not pollute the table with an unorderable
+     * row; processFileXml() tells the user.
      *
      * @param array<string, mixed> $stmt One element of StatementSummary::parse()
      * @return void
      */
     private function persistStatementBalances($stmt)
     {
-        $seq = (string) ($stmt['electronic_seq_nb'] ?? '');
-        $currency = (string) ($stmt['currency'] ?? '');
-        if ($seq === '' || $currency === '' || $stmt['opbd'] === null || $stmt['clbd'] === null) {
+        if (!self::isContinuityLink($stmt)) {
             return;
         }
+        $seq = (string) $stmt['electronic_seq_nb'];
+        $currency = (string) $stmt['currency'];
 
         $table = MAIN_DB_PREFIX . StoredStatements::TABLE;
         $accountId = (int) $this->accountid;
@@ -882,7 +961,7 @@ class BankImport extends CommonObject
         // this method exists to protect. On any failure we roll back and leave the
         // prior row untouched. The lock of the account keeps two imports from deadlocking
         // on the gap both would lock with a DELETE that finds nothing.
-        if (!$this->db->begin() || !$this->importedEntries()->lock()) {
+        if (!$this->db->begin() || !$this->importedEntries(true)->lock()) {
             $this->undoTransaction();
             return;
         }
@@ -919,6 +998,18 @@ class BankImport extends CommonObject
             dol_syslog(__CLASS__ . '::persistStatementBalances commit ' . $this->db->lasterror(), LOG_ERR);
             $this->undoTransaction();
         }
+    }
+
+    /**
+     * Whether a statement can be checked for continuity: it needs a sequence number to order the chain,
+     * a currency to scope it, and both balances to compare.
+     *
+     * @param array<string, mixed> $stmt One element of StatementSummary::parse()
+     * @return bool
+     */
+    private static function isContinuityLink($stmt)
+    {
+        return $stmt['electronic_seq_nb'] !== '' && $stmt['currency'] !== '' && $stmt['opbd'] !== null && $stmt['clbd'] !== null;
     }
 
     /**
@@ -972,26 +1063,33 @@ class BankImport extends CommonObject
         $valDtTm = trim((string) $ntry->ValDt->DtTm);
         if ($valDtTm === '') $valDtTm = trim((string) $ntry->ValDt->Dt);
 
-        $dateo = $this->parseIsoDate($bookDtTm);
+        // The day the bank wrote, for an entry with a reference. Without one the day is part of the
+        // import key, so there it stays the day on this server: another key would import the entry again.
+        $bankRef = trim((string) $ntry->AcctSvcrRef);
+        $asWritten = ImportKey::isReference($bankRef);
+
+        $dateo = $this->parseIsoDate($bookDtTm, $asWritten);
         if (!$dateo) {
             return $this->entryError('camt_booking_date');
         }
         // The value-date fallback (datev defaults to dateo when absent) lives in EntryPlan, shared
         // with the CSV path; only an absent value date may use it, never an unreadable one.
-        $datev = $this->parseIsoDate($valDtTm);
+        $datev = $this->parseIsoDate($valDtTm, $asWritten);
         if (!$datev && $valDtTm !== '') {
             return $this->entryError('camt_value_date');
         }
 
         try {
             $plan = EntryPlan::planXmlEntry($ntry, $dateo, $datev, $this->splitFeesEnabled(), $langs->trans('BANKIMPORT_FeeLineLabel'));
+            // The key of an entry without a reference that was stored with its long text cut inside a character.
+            $formerKeys = $asWritten ? array() : array_column(EntryPlan::planXmlEntry($ntry, $dateo, $datev, false, '', true)['lines'], 'import_key');
         } catch (\InvalidArgumentException $e) {
             return $this->entryError(self::CAMT_VALUE_ERRORS[$e->getMessage()]);
         }
-        $plan['bank_ref'] = $plan['num_chq'];
-        // The day the bank wrote and the one stored, which near midnight depends on the server's time zone.
-        $plan['days'] = array_values(array_unique(array(date('Y-m-d', $dateo), CalendarDate::datePart($bookDtTm))));
-        $plan['former_keys'] = array();
+        $plan['bank_ref'] = $asWritten ? $bankRef : '';
+        // The day to be written, and the day an earlier version wrote: the one on this server.
+        $plan['days'] = array_values(array_unique(array(date('Y-m-d', $dateo), date('Y-m-d', $this->parseIsoDate($bookDtTm, false)))));
+        $plan['former_keys'] = array_values(array_diff($formerKeys, array($plan['lines'][0]['import_key'])));
         return array('plan' => $plan);
     }
 
@@ -1018,10 +1116,61 @@ class BankImport extends CommonObject
         return $langs->trans(self::ENTRY_ERROR_KEY . $reason);
     }
 
-    /** What the import already wrote to the configured account. */
-    private function importedEntries()
+    /**
+     * What an entry is to the account, for the preview and the import alike.
+     *
+     * @param string $numReleve statement id; '' when the file has none
+     * @return array{verdict: string, line: int} an EntryRecognition verdict or TOO_LONG
+     */
+    private function judge(EntryRecognition $recognition, array $plan, array $stored, $numReleve)
     {
-        return new ImportedEntries($this->db, (int) $this->accountid);
+        $found = $recognition->judge($plan, $stored);
+        // An entry already in the account stays "already imported", also where the database cut it.
+        if ($found['verdict'] === EntryRecognition::NEW && self::isTooLong($plan, $numReleve)) {
+            $found['verdict'] = self::TOO_LONG;
+        }
+        return $found;
+    }
+
+    /**
+     * A strict database refuses a value its column cannot hold and logs the statement with the bank data
+     * in it; another one cuts the value silently.
+     */
+    private static function isTooLong(array $plan, $numReleve)
+    {
+        // The planner cuts the name and the text; the core trims the bank before it stores it.
+        return dol_strlen($plan['num_chq']) > self::MAX_REFERENCE_LENGTH
+            || dol_strlen($numReleve) > self::MAX_REFERENCE_LENGTH
+            || dol_strlen(trim((string) $plan['bank_other'])) > self::MAX_BANK_LENGTH;
+    }
+
+    /**
+     * Why the whole XML file is not read, in the words of the reconcile screen. Never the text of the
+     * parser, which quotes the file.
+     *
+     * @param string $reason ReconcileScreen::KEY_FILE_ERROR suffix
+     * @param int    $line   line of the file, 0 = unknown
+     */
+    private function unreadableFileText($reason, $line = 0)
+    {
+        global $langs;
+        $langs->load('bankimport@bankimport');
+        $text = $langs->transnoentities(ReconcileScreen::KEY_FILE_ERROR . $reason);
+        return $line > 0
+            ? $langs->trans('BANKIMPORT_FileUnreadableLine', $text, $line)
+            : $langs->trans('BANKIMPORT_FileUnreadable', $text);
+    }
+
+    /**
+     * What the import already wrote to the configured account.
+     *
+     * @param bool $underLock Whether the caller holds ImportedEntries::lock() whenever it reads. Those reads
+     *                        have an object of their own: one made without the lock can pass over a line that
+     *                        another import has not committed yet, and the import would write it again.
+     */
+    private function importedEntries($underLock)
+    {
+        return $this->importedEntries[(int) $this->accountid][(int) $underLock] ??= new ImportedEntries($this->db, (int) $this->accountid);
     }
 
     /** @return bool Whether the caller has a transaction open on this connection. */
@@ -1086,18 +1235,17 @@ class BankImport extends CommonObject
             // split principal is keyed by the bare ref hash, and ref-less entries are never split. So
             // re-imports find the entry under any setting; whether what they find is this entry,
             // EntryRecognition decides.
-            $entries = $this->importedEntries();
+            $entries = $this->importedEntries(true);
             $stored = $entries->lock() ? $entries->linesOf($plan) : null;
             if ($stored === null) {
                 $this->undoTransaction();
                 return $this->entryErrorText('database');
             }
-            $found = $recognition->judge($plan, $stored);
+            $found = $this->judge($recognition, $plan, $stored, (string) $numReleve);
             if ($found['verdict'] !== EntryRecognition::NEW) {
                 $this->undoTransaction();
                 return $found;
             }
-
             $account = new Account($this->db);
             $account->fetch($this->accountid);
 
@@ -1234,30 +1382,32 @@ class BankImport extends CommonObject
      * ("tomorrow"), so only an ISO date or date-time of an existing day reaches it.
      *
      * @param string $dateString ISO-8601 datetime
+     * @param bool   $asWritten  The day in the text; else the day of that moment on this server, which
+     *                           is another one near midnight when the time zones differ.
      * @return int Timestamp (0 if invalid)
      */
-    private function parseIsoDate($dateString)
+    private function parseIsoDate($dateString, $asWritten)
     {
-        if (CalendarDate::datePart($dateString) === null) return 0;
+        $day = CalendarDate::datePart($dateString);
+        if ($day === null) return 0;
+        // Also refuses a time that does not exist and a placeholder day such as 1900-01-01.
         $ts = strtotime($dateString);
         if ($ts === false || $ts <= 0) return 0;
+        if ($asWritten) {
+            [$year, $month, $dayOfMonth] = CalendarDate::parts($day);
+            return dol_mktime(0, 0, 0, $month, $dayOfMonth, $year, 'tzserver');
+        }
         return dol_mktime(0, 0, 0, (int) date('m', $ts), (int) date('d', $ts), (int) date('Y', $ts));
     }
 
     /**
-     * Convert encoding of data array
-     *
-     * @param array $data Data array
-     * @return array Converted data array
+     * @param string $filename File path of a CSV file
+     * @return string|null see CsvRow::encodingOf(); also null when the file cannot be read
      */
-    private function convertEncoding($data)
+    private function csvEncoding($filename)
     {
-        if ($this->encoding && strtoupper($this->encoding) !== 'UTF-8') {
-            foreach ($data as &$field) {
-                $field = iconv($this->encoding, "UTF-8//TRANSLIT", $field);
-            }
-        }
-        return $data;
+        $content = file_get_contents($filename);
+        return $content === false ? null : CsvRow::encodingOf($content, (string) $this->encoding);
     }
 
     /**
@@ -1301,12 +1451,13 @@ class BankImport extends CommonObject
      * Process single CSV row
      *
      * @param array $data Row data
+     * @param array $raw  The row as written in the file
      * @param EntryRecognition $recognition of this run
      * @return true|array|string see writePlan(); also the error of the planner
      */
-    private function processRow($data, EntryRecognition $recognition)
+    private function processRow($data, $raw, EntryRecognition $recognition)
     {
-        $planned = $this->planCsvRowData($data);
+        $planned = $this->planCsvRowData($data, $raw);
         if (isset($planned['error'])) {
             return $planned['error'];
         }
@@ -1318,9 +1469,10 @@ class BankImport extends CommonObject
      * the dry-run preview.
      *
      * @param array $data Validated CSV row.
+     * @param array $raw  The row as written in the file, before its encoding was applied.
      * @return array{plan?: array, error?: string} Plan from EntryPlan::planCsvRow(), or why the row is refused.
      */
-    private function planCsvRowData($data)
+    private function planCsvRowData($data, $raw)
     {
         try {
             $dateo = $this->parseCsvDate($data[$this->fieldMapping['booking_date']]);
@@ -1341,11 +1493,34 @@ class BankImport extends CommonObject
         }
 
         $plan = EntryPlan::planCsvRow($data, $this->fieldMapping, $amount, $dateo, $datev);
-        $misread = EntryPlan::planCsvRow($data, $this->fieldMapping, StatementValue::formerCsvAmount($data[$this->fieldMapping['amount']]), $dateo, $datev);
         $plan['bank_ref'] = '';
         $plan['days'] = array(date('Y-m-d', $dateo));
-        $plan['former_keys'] = array_values(array_diff(array($misread['lines'][0]['import_key']), array($plan['lines'][0]['import_key'])));
+        $plan['former_keys'] = $this->formerCsvKeys($plan, $data, $raw, $amount, $dateo, $datev);
         return array('plan' => $plan);
+    }
+
+    /**
+     * Import keys an earlier version may have stored this row under: with the amount as read in a language
+     * that writes a comma between thousands, with the encoding the user chose whatever the file had (this
+     * file, or the same rows exported in UTF-8 and read as ISO-8859-1), and
+     * with a long text cut inside a character. All of them are part of the key of a row.
+     *
+     * @param array $plan plan of the row as it is read now
+     * @param array $data the row in UTF-8
+     * @param array $raw  the row as written in the file
+     * @return list<string>
+     */
+    private function formerCsvKeys($plan, $data, $raw, $amount, $dateo, $datev)
+    {
+        $keys = array();
+        foreach (array($data, CsvRow::toUtf8($data, 'ISO-8859-1'), $raw) as $data) {
+            foreach (array($amount, StatementValue::formerCsvAmount($data[$this->fieldMapping['amount']])) as $readAmount) {
+                $former = EntryPlan::planCsvRow($data, $this->fieldMapping, $readAmount, $dateo, $datev, true);
+                $keys[$former['lines'][0]['import_key']] = true;
+            }
+        }
+        unset($keys[$plan['lines'][0]['import_key']]);
+        return array_map('strval', array_keys($keys));
     }
 
     /**

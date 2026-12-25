@@ -131,7 +131,8 @@ final class DolibarrLedger implements LedgerSource
 
     /**
      * Rachunek bieżącego podmiotu w dowolnym trybie, z numerami tylko w pamięci: dla przypisania wyciągów
-     * paczki EBICS do rachunków użytkownika EBICS (docs/specs/odbior-ebics.md §7.2), także w trybie
+     * paczki EBICS do rachunków użytkownika EBICS (docs/specs/odbior-ebics.md §7.2) i dla ostrzeżeń
+     * podglądu importu (poprawki-importu.md §7), także w trybie
      * `import` i `unset`, które nie pozwalają uzgadniać.
      *
      * @param \DoliDB $db
