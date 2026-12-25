@@ -21,6 +21,7 @@ Granice każdej poprawki:
 | 1 | odczyt kwot i dat według zapisu pliku (§2) | zrobiony 2026-12-25 |
 | 2 | jeden zapis wpisu przy równoczesnym imporcie i błędzie bazy (§3) | zrobiony 2026-12-25 |
 | 3 | rozpoznawanie wpisu, którego klucz już jest na rachunku (§4) | zrobiony 2026-12-25 |
+| 4 | tylko wpisy zaksięgowane przez bank (§5) | zrobiony 2026-12-25 |
 
 ## 2. Kwoty i daty według zapisu pliku
 
@@ -156,3 +157,40 @@ Kontrole: `vendor/bin/phpunit` 890 testów (9 pomijanych bez schematów ISO 2002
 | G2PI3-8…9 | niskie | nieaktualne komentarze, słabsze testy | poprawione |
 | G2PI3-10 | info | osobny błąd na każdy wpis przy banku ze stałą referencją | poprawione: jeden tekst z listą wpisów |
 | G2PI3-11 | info | brak wczytania języka | poprawione |
+
+## 5. Tylko wpisy zaksięgowane przez bank
+
+Import zapisywał jako linię także wpisy, których bank jeszcze nie zaksięgował. Regułę R7 trybu `reconcile` (`tryb-uzgadniaj.md` §7) stosuje teraz też import: status czyta wspólna klasa `core/class/Reconcile/EntryStatus.php`, wydzielona z `CamtParser` bez zmiany zachowania; wiersz CSV rozpoznaje `CsvRow::isNotBooked()`.
+
+### 5.1 Kryteria
+
+| Id | Kryterium | Dowód |
+| --- | --- | --- |
+| PI-16 | wpis CAMT o statusie innym niż `BOOK` (tekst `Sts` w .04, `Sts/Cd` albo `Sts/Prtry` w .08) nie jest zapisywany; podgląd i import podają liczbę i numery | `ImportOnlyBookedEntriesTest`, `EntryStatusTest` |
+| PI-17 | wpis bez `Sts` albo z pustym jest importowany jak dotąd | oba testy |
+| PI-18 | wiersz CSV z „vorgemerkt” w kolumnie `Info` jest pomijany z komunikatem, także gdy nie ma dnia księgowania; bez tej kolumny jak dotąd | `ImportOnlyBookedEntriesTest`, także wiersz bez kolumny |
+| PI-19 | kontrola po imporcie nie oczekuje pominiętych wpisów; sumy `TxsSummry` wyciągu z takimi wpisami są „nie do sprawdzenia” | `EntryStatusTest::test_the_summary_…`, `ImportOnlyBookedEntriesTest` |
+| PI-20 | ten sam wpis w późniejszym wyciągu jako `BOOK` jest zapisywany raz | `::test_the_entry_is_imported_once_it_is_booked` |
+
+Red (przed poprawką, 4 z 4 czerwone): .04, .08 i CSV zapisywały niezaksięgowane wpisy jako linie.
+
+### 5.2 Decyzje
+
+- **PI-m: każdy podany status inny niż `BOOK` znaczy „niezaksięgowany”**, także `FUTR` i kod własny banku, jak w R7. `Sts` bez czytelnej treści (niezgodny ze schematem) liczy się jak brak statusu. Pominięcie jest widoczne, więc nieznany kod nie znika po cichu.
+- **PI-n: linie zapisane wcześniej zostają, ale są nazwane.** Przy ponownym wczytaniu pliku komunikat podaje numer linii, która już stoi za niezaksięgowanym wpisem (`noteNotBooked()`); samo `llx_bank` nie przechowuje statusu, więc bez pliku nie da się ich znaleźć. Gdy bank księguje taki wpis z innym dniem lub kwotą, teksty `changed` i `conflict` wymieniają też tę przyczynę, żeby operacja nie została wpisana drugi raz.
+- **PI-o: sumy `TxsSummry` nie są przeliczane.** Plik nie mówi, czy bank wliczył do nich wpisy niezaksięgowane; porównanie dawałoby fałszywą niezgodność albo fałszywą zgodność.
+
+### 5.3 Kontrole i bramki
+
+Kontrole: `vendor/bin/phpunit` 915 testów (9 pomijanych bez schematów ISO 20022); pełne integracyjne na harnessach 24.0.4 z MariaDB 11.4 i 24.0.2 z MariaDB 11.8: po 184 zielone; `php -l` na PHP 8.0 czysto. Bramka 1 (sesja): klucz importu, schemat i wynik `CamtParser` nietknięte. Bramka 2 (jeden recenzent Opus, tylko odczyt): 0 wysokich, 2 średnie, 5 niskich, 2 informacyjne.
+
+| Id | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2PI4-1 | średnie | dawne linie z wpisów niezaksięgowanych w większości przypadków nie były nigdzie pokazane | poprawione: komunikat podaje numer linii, także w podglądzie i dla CSV; test |
+| G2PI4-2 | średnie | teksty `changed` i `conflict` mogły skłonić do drugiego wpisania takiej operacji | poprawione: wymieniają tę przyczynę |
+| G2PI4-3…4 | niskie | dwa teksty strony podawały nieprawdziwą przyczynę | poprawione |
+| G2PI4-5 | niskie | README bez statusu i kolumny `Info` | poprawione |
+| G2PI4-6 | niskie | testy słabsze niż opis (brak kolumny, ponowny import, dokładne wyniki kontroli) | poprawione |
+| G2PI4-7 | niskie | nieaktualne komentarze | poprawione |
+| G2PI4-8 | info | `Sts` bez czytelnej treści | bez zmiany, opisane w PI-m |
+| G2PI4-9 | info | rada dla wpisów tylko informacyjnych | poprawione |

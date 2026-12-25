@@ -7,6 +7,9 @@ namespace BankImport;
 // composer autoloader (BankImport.class.php loads each helper with a flat require).
 require_once __DIR__ . '/Amount.php';
 require_once __DIR__ . '/StatementValue.php';
+require_once __DIR__ . '/Reconcile/EntryStatus.php';
+
+use BankImport\Reconcile\EntryStatus;
 
 /**
  * Pure helper that parses the verification-relevant blocks of a CAMT.053 document
@@ -47,7 +50,7 @@ class StatementSummary
      *     'currency'              => string,     // <Stmt><Acct><Ccy>
      *     'opbd'                  => float|null, // signed (CdtDbtInd applied)
      *     'clbd'                  => float|null, // signed
-     *     'summary_available'     => bool,       // true iff <TxsSummry> present
+     *     'summary_available'     => bool,       // true iff <TxsSummry> present and only booked entries
      *     'count'                 => int|null,   // NbOfNtries; null if no summary
      *     'credit_count'          => int|null,
      *     'debit_count'           => int|null,
@@ -139,7 +142,8 @@ class StatementSummary
     }
 
     /**
-     * Extract TxsSummry totals. Two layers of optionality, both honored:
+     * Extract TxsSummry totals. They are not used when the statement holds entries that are not
+     * booked (see below), and two layers of optionality are honored:
      *
      *  1. The whole <TxsSummry> block may be absent (some banks omit it
      *     even though CAMT.053 strongly recommends it). Then every count/sum
@@ -169,7 +173,9 @@ class StatementSummary
             'debit_sum'         => null,
             'net_entry'         => null,
         ];
-        if (!isset($stmt->TxsSummry)) {
+        // Totals of a statement with entries that are not booked, and so not imported, may include them;
+        // nothing in the file says whether they do, so they prove nothing about the imported lines.
+        if (!isset($stmt->TxsSummry) || self::hasUnbookedEntries($stmt)) {
             return $nulled;
         }
         $summary = $stmt->TxsSummry;
@@ -206,6 +212,16 @@ class StatementSummary
             'debit_sum'         => $debitSum,
             'net_entry'         => $netEntry,
         ];
+    }
+
+    private static function hasUnbookedEntries(\SimpleXMLElement $stmt): bool
+    {
+        foreach ($stmt->Ntry as $ntry) {
+            if (EntryStatus::isNotBooked($ntry)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -245,6 +261,9 @@ class StatementSummary
         $byRef = [];
         $unaddressable = [];
         foreach ($stmt->Ntry as $ntry) {
+            if (EntryStatus::isNotBooked($ntry)) {
+                continue; // the import leaves it out, so it is not expected in the ledger
+            }
             // An unreadable amount stays an expected entry (the import refused it, so it is missing
             // from the ledger); its value is unknown and adds nothing to a sum.
             $signed = self::signedAmount($ntry) ?? 0.0;
@@ -414,7 +433,8 @@ class StatementSummary
      *    'detail'   => string]    // human-readable reason (especially for 'skipped' and per_entry)
      *
      * Degradation: when the corresponding expected field is null (PARSE-1 payoff —
-     * either the whole <TxsSummry> was absent, or a sub-block within it), the
+     * the whole <TxsSummry> was absent, or a sub-block within it, or the statement holds entries that
+     * are not booked), the
      * scalar check is emitted as status='skipped' instead of comparing against
      * a fabricated zero. per_entry and unaddressable_sum always run because they
      * derive from <Ntry> data, which is independent of <TxsSummry> presence.
@@ -492,8 +512,7 @@ class StatementSummary
 
     /**
      * Emit one scalar check record. When the expected value is null (parse()
-     * could not extract it because the relevant <TxsSummry> sub-block was
-     * absent — PARSE-1 payoff) we report status='skipped' so verify() does
+     * gives none, see extractSummary() — PARSE-1 payoff) we report status='skipped' so verify() does
      * not fabricate a complaint against missing oracle data.
      *
      * @param mixed $expected
@@ -514,7 +533,7 @@ class StatementSummary
                 'ref'      => null,
                 'expected' => null,
                 'actual'   => $actual,
-                'detail'   => "Skipped: expected value not available in parse() output (source XML omitted it).",
+                'detail'   => "Skipped: expected value not available in parse() output (the statement omits it, or holds entries that are not booked).",
             ];
         }
 
@@ -593,7 +612,7 @@ class StatementSummary
                     'ref'      => (string) $ref,
                     'expected' => null,
                     'actual'   => (float) $actEntry['signed'],
-                    'detail'   => 'Entry in actual not present in expected source (duplicate, manual, or wrong num_releve).',
+                    'detail'   => 'Entry in actual not present in expected source (duplicate, manual, wrong num_releve, or not booked by the bank).',
                 ];
             }
         }
