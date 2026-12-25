@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fictional. Version .08 with the names of the parties one level deeper: with and without an initiating party, with a
+     bank reference, without one and with the placeholder "0". -->
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08">
+  <BkToCstmrStmt>
+    <GrpHdr><MsgId>MSG-UPG-PARTIES</MsgId><CreDtTm>2026-02-01T06:00:00</CreDtTm></GrpHdr>
+    <Stmt>
+      <Id>STMT-UPG-PARTIES</Id>
+      <CreDtTm>2026-02-01T06:00:00</CreDtTm>
+      <Acct><Id><Othr><Id>FIKTIV-UPG</Id></Othr></Id><Ccy>EUR</Ccy></Acct>
+      <Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">1000.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2026-01-31</Dt></Dt></Bal>
+      <Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">930.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2026-01-31</Dt></Dt></Bal>
+      <Ntry>
+        <Amt Ccy="EUR">10.00</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-01-15</Dt></BookgDt>
+        <AcctSvcrRef>UPG-08-BOTH</AcctSvcrRef>
+        <NtryDtls><TxDtls><RltdPties><InitgPty><Pty><Nm>Erika Beispiel</Nm></Pty></InitgPty><Cdtr><Pty><Nm>Alfa Beispiel AG</Nm></Pty></Cdtr></RltdPties><RmtInf><Ustrd>with initiating party</Ustrd></RmtInf></TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">20.00</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-01-15</Dt></BookgDt>
+        <AcctSvcrRef>UPG-08-PARTY</AcctSvcrRef>
+        <NtryDtls><TxDtls><RltdPties><Cdtr><Pty><Nm>Beta Muster GmbH</Nm></Pty></Cdtr></RltdPties><RmtInf><Ustrd>without initiating party</Ustrd></RmtInf></TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">30.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-01-15</Dt></BookgDt>
+        <AcctSvcrRef>UPG-08-IN</AcctSvcrRef>
+        <NtryDtls><TxDtls><RltdPties><InitgPty><Pty><Nm>Erika Beispiel</Nm></Pty></InitgPty><Dbtr><Pty><Nm>Gamma Fiktiv SA</Nm></Pty></Dbtr></RltdPties><RmtInf><Ustrd>incoming</Ustrd></RmtInf></TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">30.00</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-01-15</Dt></BookgDt>
+        <NtryDtls><TxDtls><RltdPties><InitgPty><Pty><Nm>Erika Beispiel</Nm></Pty></InitgPty><Cdtr><Pty><Nm>Alfa Beispiel AG</Nm></Pty></Cdtr></RltdPties><RmtInf><Ustrd>without reference</Ustrd></RmtInf></TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">40.00</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-01-15</Dt></BookgDt>
+        <AcctSvcrRef>0</AcctSvcrRef>
+        <NtryDtls><TxDtls><RltdPties><InitgPty><Pty><Nm>Erika Beispiel</Nm></Pty></InitgPty><Cdtr><Pty><Nm>Beta Muster GmbH</Nm></Pty></Cdtr></RltdPties><RmtInf><Ustrd>placeholder reference</Ustrd></RmtInf></TxDtls></NtryDtls>
+      </Ntry>
+    </Stmt>
+  </BkToCstmrStmt>
+</Document>

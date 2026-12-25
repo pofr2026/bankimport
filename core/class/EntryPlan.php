@@ -281,4 +281,22 @@ class EntryPlan
     {
         return preg_match('//u', $text) === 1;
     }
+
+    /**
+     * Adds to a plan of planXmlEntry() what EntryRecognition needs of the names, and stores the other party under its
+     * own name also from version .08 (EntryText::partyOf()). Only for an entry with a bank reference: without one the
+     * name is part of the import key, so there it stays the one planXmlEntry() read.
+     *
+     * @return array the plan with 'party', 'former_owner' and, if need be, another 'owner_other'
+     */
+    public static function withParty(array $plan, \SimpleXMLElement $ntry): array
+    {
+        $party = EntryText::partyOf($ntry);
+        $plan['former_owner'] = $plan['owner_other'];
+        $plan['party'] = $party !== '' ? $party : $plan['owner_other'];
+        if (ImportKey::isReference($plan['num_chq'])) {
+            $plan['owner_other'] = self::limitString($plan['party'], false);
+        }
+        return $plan;
+    }
 }

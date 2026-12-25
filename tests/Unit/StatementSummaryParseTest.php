@@ -383,4 +383,17 @@ class StatementSummaryParseTest extends TestCase
         $this->assertNull($stmt['credit_sum']);
         $this->assertSame(0.0, $stmt['entries']['R-1']['signed'], 'still an expected entry, of unknown amount');
     }
+
+    /** The reference as the import reads it: trimmed, and the placeholder "0" is none (ImportKey::isReference()). */
+    public function test_a_placeholder_is_no_reference_and_spaces_do_not_count(): void
+    {
+        $entry = static fn(string $ref): string => '<Ntry><Amt Ccy="EUR">5.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><AcctSvcrRef>' . $ref . '</AcctSvcrRef></Ntry>';
+        [$stmt] = StatementSummary::parse($this->wrapStmts('<Stmt><Id>S-1</Id>' . $entry('0') . $entry(' 0 ') . $entry(' ') . $entry(" R-1\n") . $entry('00') . $entry('&lt;0&gt;') . '</Stmt>'));
+
+        $this->assertSame(['R-1', '00', '<0>'], array_map('strval', array_keys($stmt['entries'])));
+        $this->assertSame([-5.0, -5.0, -5.0], array_column($stmt['unaddressable_entries'], 'signed'));
+        // What is left of a reference may be the placeholder: Dolibarr stores no number for it.
+        $stored = StatementSummary::withReferences($stmt, static fn(string $ref): string => trim($ref, '<>'));
+        $this->assertSame([['R-1', '00'], 4], [array_map('strval', array_keys($stored['entries'])), count($stored['unaddressable_entries'])]);
+    }
 }

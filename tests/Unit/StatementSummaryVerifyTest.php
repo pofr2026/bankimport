@@ -341,6 +341,17 @@ class StatementSummaryVerifyTest extends TestCase
         $this->assertEqualsWithDelta(60.00, $check['actual'], 0.005);
     }
 
+    /** A payment and its reversal that are both missing cancel out in the sum of all. */
+    public function test_missing_unaddressable_entries_that_cancel_out_are_flagged(): void
+    {
+        $expected = $this->buildExpected([], unaddressableSignedAmounts: [-50.00, 50.00, -50.00, 50.00]);
+
+        $check = $this->findCheck(StatementSummary::verify($expected, $this->buildActual([], unaddressableSignedAmounts: [-50.00, 50.00])), 'unaddressable_sum');
+        $this->assertSame(['mismatch', 100.0, 50.0], [$check['status'], $check['expected'], $check['actual']]);
+        $same = $this->buildActual([], unaddressableSignedAmounts: [50.00, 50.00, -100.00]);
+        $this->assertSame('ok', $this->findCheck(StatementSummary::verify($expected, $same), 'unaddressable_sum')['status']);
+    }
+
     /**
      * AGG-8 guard: a ref whose actual signed amount aggregates to 0 (e.g. a
      * split that exactly cancels) makes credit_count + debit_count != count

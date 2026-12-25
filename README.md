@@ -93,7 +93,7 @@ Mapping pro `<Ntry>` (Transaktion) zu Dolibarr-Feldern. Bei mehreren `<TxDtls>` 
 | `Ntry/BookgDt/DtTm` (Fallback `Dt`) | dateo | Buchungstag (der Tag, wie ihn die Bank schreibt; ohne `AcctSvcrRef` der Tag in der Zeitzone des Servers) |
 | `Ntry/ValDt/DtTm` (Fallback `Dt`) | datev | Valutadatum |
 | `Ntry/NtryDtls/TxDtls/RmtInf/Ustrd` (Fallback `AddtlTxInf`, dann `Ntry/AddtlNtryInf`) | label | Verwendungszweck |
-| `Ntry/NtryDtls/TxDtls/RltdPties/Dbtr|Cdtr/Nm` (Fallback `InitgPty/Pty/Nm`) | owner_other | Kontrahent (Dbtr bei CRDT, Cdtr bei DBIT) |
+| `Ntry/NtryDtls/TxDtls/RltdPties/Dbtr|Cdtr/Pty/Nm` (Version .08) oder `Dbtr|Cdtr/Nm` (Fallback `InitgPty/Pty/Nm`) | owner_other | Kontrahent (Dbtr bei CRDT, Cdtr bei DBIT). Ohne `AcctSvcrRef` oder mit dem Platzhalter `0` wird `Dbtr|Cdtr/Pty/Nm` nicht gelesen, weil der Name dort Teil des import_key ist |
 | `Ntry/NtryDtls/TxDtls/RltdPties/DbtrAcct|CdtrAcct/Id/IBAN` | iban_other | IBAN der Gegenpartei |
 | `Ntry/NtryDtls/TxDtls/RltdAgts/DbtrAgt|CdtrAgt/FinInstnId/BICFI` (Fallback `BIC`) | bank_other | BIC der Gegenpartei |
 | `Ntry/AcctSvcrRef` | import_key (SHA-1, 14 Zeichen) + notes (`AcctSvcrRef=…`) | Eindeutige Transaktions-ID für Duplikat-Erkennung |

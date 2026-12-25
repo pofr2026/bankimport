@@ -36,6 +36,7 @@ final class HarnessFixtures
 
     /** Charges that versions split off in different ways (docs/specs/poprawki-importu.md §9.3), for upgrade.sh. */
     public const CHARGES_FILE = 'upgrade/camt053_charges.xml';
+    public const PARTIES_FILE = 'upgrade/camt053_parties_v08.xml';
 
     /** @param \DoliDB $db */
     public static function createBankAccount($db, \User $user): int

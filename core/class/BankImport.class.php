@@ -59,7 +59,6 @@ use BankImport\FeeSplitter;
 use BankImport\EntryPlan;
 use BankImport\ImportedEntries;
 use BankImport\EntryRecognition;
-use BankImport\EntryText;
 use BankImport\IbanPseudonymizer;
 
 /**
@@ -887,8 +886,11 @@ class BankImport extends CommonObject
      * export wrote them under its own <Id>, and a reconciliation in Dolibarr
      * puts its own number there. The
      * per-entry handle is num_chq, where the import writes the CAMT.053
-     * AcctSvcrRef (AGG-2); rows without it (none for Revolut) project to a
-     * null ref and land in aggregate()'s unaddressable bucket.
+     * AcctSvcrRef (AGG-2); rows without it (none for Revolut), also those of the
+     * placeholder "0", for which Dolibarr stores no number, project to a
+     * null ref and land in aggregate()'s unaddressable bucket. The fee line of such
+     * an entry is written right after its main line and is added to the row before it.
+     * With its main line deleted that is another entry: the sums still do not match.
      *
      * @param string $statementId The <Stmt><Id> of the file
      * @param list<int> $lineIds rowid of the recognized lines
@@ -897,10 +899,11 @@ class BankImport extends CommonObject
     private function readImportedRows($statementId, $lineIds)
     {
         $rows = array();
-        $sql = "SELECT amount, num_chq FROM " . MAIN_DB_PREFIX . "bank"
+        $sql = "SELECT amount, num_chq, import_key FROM " . MAIN_DB_PREFIX . "bank"
             . " WHERE fk_account = " . ((int) $this->accountid)
             . " AND (num_releve IN ('" . $this->db->escape($statementId) . "', '" . $this->db->escape(BankLineText::reference($statementId)) . "')"
-            . ($lineIds === array() ? '' : ' OR rowid IN (' . implode(', ', array_map('intval', $lineIds)) . ')') . ')';
+            . ($lineIds === array() ? '' : ' OR rowid IN (' . implode(', ', array_map('intval', $lineIds)) . ')') . ')'
+            . ' ORDER BY rowid';
         $resql = $this->db->query($sql);
         if (!$resql) {
             // Surface the failure as query_failed (verify() would otherwise read
@@ -909,9 +912,15 @@ class BankImport extends CommonObject
             dol_syslog(__CLASS__ . '::readImportedRows ' . $this->db->lasterror(), LOG_ERR);
             return array('query_failed' => true, 'rows' => $rows);
         }
+        $feeKey = EntryRecognition::placeholderFeeKey();
         while ($obj = $this->db->fetch_object($resql)) {
             $ref = BankLineText::reference((string) $obj->num_chq);
-            $rows[] = array('ref' => $ref !== '' ? $ref : null, 'amount' => (float) $obj->amount);
+            $last = count($rows) - 1;
+            if ($obj->import_key === $feeKey && $last >= 0 && $rows[$last]['ref'] === null) {
+                $rows[$last]['amount'] += (float) $obj->amount;
+                continue;
+            }
+            $rows[] = array('ref' => ImportKey::isReference($ref) ? $ref : null, 'amount' => (float) $obj->amount);
         }
         return array('query_failed' => false, 'rows' => $rows);
     }
@@ -1110,8 +1119,7 @@ class BankImport extends CommonObject
             return $this->entryError(self::CAMT_VALUE_ERRORS[$e->getMessage()]);
         }
         $plan['bank_ref'] = $asWritten ? $bankRef : '';
-        $party = EntryText::partyOf($ntry);
-        $plan['party'] = $party !== '' ? $party : $plan['owner_other'];
+        $plan = EntryPlan::withParty($plan, $ntry);
         // The day to be written, and the day an earlier version wrote: the one on this server.
         $plan['days'] = array_values(array_unique(array(date('Y-m-d', $dateo), date('Y-m-d', $this->parseIsoDate($bookDtTm, false)))));
         $plan['former_keys'] = array_values(array_diff(array_unique($formerKeys), array($plan['lines'][0]['import_key'])));
@@ -1541,7 +1549,7 @@ class BankImport extends CommonObject
 
         $plan = EntryPlan::planCsvRow($data, $this->fieldMapping, $amount, $dateo, $datev);
         $plan['bank_ref'] = '';
-        $plan['party'] = $plan['owner_other'];
+        $plan['party'] = $plan['former_owner'] = $plan['owner_other'];
         $plan['days'] = array(date('Y-m-d', $dateo));
         $plan['former_keys'] = $this->formerCsvKeys($plan, $data, $raw, $amount, $dateo, $datev);
         return array('plan' => $plan);

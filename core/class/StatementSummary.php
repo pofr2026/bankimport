@@ -6,6 +6,7 @@ namespace BankImport;
 // is self-contained under Dolibarr's runtime, which does not register the module's
 // composer autoloader (BankImport.class.php loads each helper with a flat require).
 require_once __DIR__ . '/Amount.php';
+require_once __DIR__ . '/ImportKey.php';
 require_once __DIR__ . '/StatementValue.php';
 require_once __DIR__ . '/Reconcile/EntryStatus.php';
 
@@ -60,7 +61,7 @@ class StatementSummary
      *     'entries'               => array<string, array{signed: float, currency: string}>,
      *                                            //   keyed by AcctSvcrRef
      *     'unaddressable_entries' => list<array{signed: float, currency: string}>,
-     *                                            //   entries with no AcctSvcrRef
+     *                                            //   entries with no AcctSvcrRef, or the placeholder "0"
      *   ]
      *
      * Sign convention throughout:
@@ -238,7 +239,7 @@ class StatementSummary
     /**
      * One parsed statement with the reference of each entry as $stored gives it. Entries whose references
      * become the same are added up, like a repeated reference in extractEntries(); an entry left without
-     * one is unaddressable.
+     * one, or with the placeholder "0", is unaddressable.
      *
      * @param array<string, mixed> $stmt one element of parse()'s output list
      * @param callable(string): string $stored
@@ -249,7 +250,7 @@ class StatementSummary
         $entries = [];
         foreach ($stmt['entries'] as $ref => $entry) {
             $ref = $stored((string) $ref);
-            if ($ref === '') {
+            if (!ImportKey::isReference($ref)) {
                 $stmt['unaddressable_entries'][] = $entry;
             } elseif (isset($entries[$ref])) {
                 $entries[$ref]['signed'] += $entry['signed'];
@@ -272,7 +273,7 @@ class StatementSummary
     }
 
     /**
-     * Walk every <Ntry>, key those carrying an <AcctSvcrRef> into the
+     * Walk every <Ntry>, key those carrying a real <AcctSvcrRef> into the
      * `entries` map and drop the rest into `unaddressable_entries`. The
      * separation matters because verify()'s per-entry check (#3) can only
      * compare expected-vs-actual for refs it can address; anonymous entries
@@ -299,8 +300,9 @@ class StatementSummary
             if ($currency === '') {
                 $currency = $stmtCurrency;
             }
-            $ref = (string) $ntry->AcctSvcrRef;
-            if ($ref === '') {
+            // As the import reads it (EntryPlan); the placeholder "0" of several entries is no common reference.
+            $ref = trim((string) $ntry->AcctSvcrRef);
+            if (!ImportKey::isReference($ref)) {
                 $unaddressable[] = ['signed' => $signed, 'currency' => $currency];
             } elseif (isset($byRef[$ref])) {
                 // Duplicate AcctSvcrRef in source (bank bug or malformed export):
@@ -481,10 +483,16 @@ class StatementSummary
         }
 
         // Check 6: unaddressable_sum — refless entries cannot be addressed
-        // individually, so we compare their summed signed amounts only.
-        $expectedSum = self::sumSigned($expectedStmt['unaddressable_entries'] ?? []);
-        $actualSum   = self::sumSigned($actual['unaddressable_entries'] ?? []);
-        $matches = self::amountsMatch($expectedSum, $actualSum);
+        // individually, so we compare their sums only: of all, and of the credits, because
+        // a missing payment and its missing reversal cancel out in the sum of all.
+        foreach ([false, true] as $creditsOnly) {
+            $expectedSum = self::sumSigned($expectedStmt['unaddressable_entries'] ?? [], $creditsOnly);
+            $actualSum   = self::sumSigned($actual['unaddressable_entries'] ?? [], $creditsOnly);
+            $matches = self::amountsMatch($expectedSum, $actualSum);
+            if (!$matches) {
+                break;
+            }
+        }
         $checks[] = [
             'check'    => 'unaddressable_sum',
             'stmt'     => $stmtId,
@@ -494,7 +502,7 @@ class StatementSummary
             'actual'   => $actualSum,
             'detail'   => $matches
                 ? 'Refless entries sum matches within tolerance.'
-                : sprintf('Refless entries sum: expected %s, got %s.', self::fmt($expectedSum), self::fmt($actualSum)),
+                : sprintf('Refless entries sum%s: expected %s, got %s.', $creditsOnly ? ' of credits' : '', self::fmt($expectedSum), self::fmt($actualSum)),
         ];
 
         return $checks;
@@ -615,11 +623,12 @@ class StatementSummary
      * out so both expected and actual sides go through the same path and
      * the verify() body stays readable.
      */
-    private static function sumSigned(array $entries): float
+    private static function sumSigned(array $entries, bool $creditsOnly): float
     {
         $sum = 0.0;
         foreach ($entries as $entry) {
-            $sum += (float) ($entry['signed'] ?? 0);
+            $signed = (float) ($entry['signed'] ?? 0);
+            $sum += $creditsOnly ? max($signed, 0.0) : $signed;
         }
         return $sum;
     }
@@ -659,7 +668,8 @@ class StatementSummary
      * direction counts and sums (they net to nothing).
      *
      * Rows with null / empty 'ref' (CAMT.053 entries that lacked AcctSvcrRef
-     * in the source and were therefore stored without a per-entry handle) go
+     * in the source, or had the placeholder "0", and were therefore stored
+     * without a per-entry handle) go
      * to unaddressable_entries as a list — they still contribute to count and
      * to sums but verify()'s per-ref check cannot address them individually.
      *

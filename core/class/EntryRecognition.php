@@ -22,7 +22,8 @@ require_once __DIR__ . '/ImportKey.php';
  * To the plan of EntryPlan the caller adds:
  *   'bank_ref'    => string        AcctSvcrRef when the import key is made of it (ImportKey::isReference()),
  *                                  else '' (always for CSV)
- *   'party'       => string        name of the other party (EntryText::partyOf()), else the stored `owner_other`
+ *   'party'       => string        name of the other party, whole (EntryText::partyOf()), else `owner_other`
+ *   'former_owner' => string       name earlier versions stored; another one than `party` for version .08
  *   'days'        => list<string>  `YYYY-MM-DD` the import may have stored the entry under
  *   'former_keys' => list<string>  other keys it may be stored under: by an earlier version that read the row
  *                                  wrongly, or with the other setting for fees
@@ -68,7 +69,7 @@ final class EntryRecognition
     /** @var array<string, list<array<string, mixed>>> lines of planned() by import key */
     private array $planned = array();
     private int $lastPlannedId = 0;
-    /** @var array<string, list<array{amount: float, day: string, owner: string, stored_owner: string}>> earlier entries of the file by import key */
+    /** @var array<string, list<array{amount: float, day: string, owner: string, former_owner: string}>> earlier entries of the file by import key */
     private array $entries = array();
 
     /**
@@ -83,7 +84,7 @@ final class EntryRecognition
             $lines = array_merge($lines, $this->planned[$key] ?? array());
         }
         $key = self::keyOf($plan);
-        $entry = array('amount' => (float) array_sum(array_column($plan['lines'], 'amount')), 'day' => $plan['days'][0], 'owner' => $plan['party'], 'stored_owner' => $plan['owner_other']);
+        $entry = array('amount' => (float) array_sum(array_column($plan['lines'], 'amount')), 'day' => $plan['days'][0], 'owner' => $plan['party'], 'former_owner' => $plan['former_owner']);
         $earlier = array_filter($this->entries[$key] ?? array(), static fn(array $e): bool => $e['day'] === $entry['day'] && Amount::match($e['amount'], $entry['amount']));
         $repeats = self::ofSameParty($earlier, $entry) !== array();
         $this->entries[$key][] = $entry;
@@ -234,7 +235,7 @@ final class EntryRecognition
     }
 
     /**
-     * How well a name fits the other party of the entry. The import stores another name for some entries (the
+     * How well a name fits the other party of the entry. Earlier versions stored another name for some entries (the
      * initiating party, see EntryText); a line with that one says nothing about the party.
      *
      * @return int one of DIFFERENT, UNKNOWN, CUT, EQUAL
@@ -242,7 +243,7 @@ final class EntryRecognition
     private static function likeness(string $name, array $entry): int
     {
         $likeness = self::compareNames($name, $entry['owner']);
-        return $likeness === self::DIFFERENT && $entry['stored_owner'] !== '' && self::compareNames($name, $entry['stored_owner']) !== self::DIFFERENT
+        return $likeness === self::DIFFERENT && $entry['former_owner'] !== '' && self::compareNames($name, $entry['former_owner']) !== self::DIFFERENT
             ? self::UNKNOWN : $likeness;
     }
 

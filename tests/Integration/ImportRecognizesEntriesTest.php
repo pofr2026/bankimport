@@ -3,6 +3,7 @@
 namespace BankImport\Tests\Integration;
 
 use BankImport\EntryRecognition;
+use BankImport\ImportKey;
 use BankImport\Reconcile\AccountModePolicy;
 use BankImport\Tests\Support\CamtFixtureBuilder;
 use BankImport\Tests\Support\CsvStatementBuilder;
@@ -109,26 +110,71 @@ final class ImportRecognizesEntriesTest extends TestCase
         $this->assertContains('mismatch', array_column($result['verification'], 'status'));
     }
 
-    /** Version .08 puts the name one level deeper; the stored name of such an entry stays as it was. */
+    /** Version .08 puts the name one level deeper. */
     public function test_another_party_in_a_file_of_version_08_is_named(): void
     {
-        $to = static fn(string $name): array => ['details' => [['creditorParty' => $name, 'initiator' => 'Erika Beispiel']]] + self::PAYMENT;
-        $entries = [$to('Alfa Beispiel AG'), $to('Beta Muster GmbH')];
-        $notice = fn(string $place): array => [self::text('other_party', 1, '2 (' . $this->parties('Beta Muster GmbH', $place, 'Alfa Beispiel AG') . ')')];
-        $this->assertSame($notice(self::text('earlier')), $this->preview(...$entries)['notices']);
+        $entries = [self::to08('Alfa Beispiel AG'), self::to08('Beta Muster GmbH')];
+        $notice = fn(int $number, string $place): array => [self::text('other_party', 1, $number . ' (' . $this->parties('Beta Muster GmbH', $place, 'Alfa Beispiel AG') . ')')];
+        $preview = $this->preview(...$entries);
+        $this->assertSame([$notice(2, self::text('earlier')), 'Alfa Beispiel AG'], [$preview['notices'], $preview['rows'][0]['owner']]);
         $result = $this->import(...$entries);
-        $line = ImportedLines::ofAccount($GLOBALS['db'], $this->accountId)[0]['id'];
-        $this->assertSame([1, 0, [], $notice(self::text('line', $line))], self::outcome($result));
+        [$line] = ImportedLines::ofAccount($GLOBALS['db'], $this->accountId);
+        $this->assertSame([1, 0, [], $notice(2, self::text('line', $line['id']))], self::outcome($result));
+        $this->assertSame('Alfa Beispiel AG', $line['owner']);
         $this->assertSame([0, 1, [], []], self::outcome($this->import($entries[0])));
+
+        // Also when it comes in a file of its own.
+        $this->assertSame($notice(1, self::text('line', $line['id'])), $this->preview($entries[1])['notices']);
+        $this->assertSame([0, 0, [], $notice(1, self::text('line', $line['id']))], self::outcome($this->import($entries[1])));
+        $this->assertSame([-80.0], $this->amounts());
+    }
+
+    public function test_the_fee_line_has_the_name_of_version_08_too(): void
+    {
+        $this->importWithFees(true, ['ref' => 'REF-8'] + self::to08('Alfa Beispiel AG') + self::withFee('Alfa Beispiel AG'));
+        $this->assertSame(['Alfa Beispiel AG', 'Alfa Beispiel AG'], array_column(ImportedLines::ofAccount($GLOBALS['db'], $this->accountId), 'owner'));
+    }
+
+    public static function namesOfEarlierVersions(): array
+    {
+        return ['initiating party' => ['Erika Beispiel'], 'no name' => ['']];
+    }
+
+    /** An earlier version stored the initiating party, or no name, from version .08: that is no other party. */
+    #[DataProvider('namesOfEarlierVersions')]
+    public function test_a_line_with_the_name_of_an_earlier_version_is_recognized(string $stored): void
+    {
+        $entry = self::to08('Alfa Beispiel AG');
+        $this->import($entry);
+        self::execute('UPDATE ' . MAIN_DB_PREFIX . "bank SET emetteur = '" . $stored . "' WHERE fk_account = " . $this->accountId);
+
+        $this->assertSame([[], [], ['duplicate']], [$this->preview($entry)['conflicts'], $this->preview($entry)['notices'], array_column($this->preview($entry)['rows'], 'status')]);
+        $this->assertSame([0, 1, [], []], self::outcome($this->import($entry)));
+        $this->assertSame([$stored], array_column(ImportedLines::ofAccount($GLOBALS['db'], $this->accountId), 'owner'));
+    }
+
+    /** Without a reference the name is part of the import key: name and key stay those of earlier versions. */
+    public function test_the_name_of_an_entry_without_a_reference_stays(): void
+    {
+        global $db;
+        foreach ([null, '0'] as $reference) {
+            $this->setUp();
+            $this->import(['ref' => $reference] + self::to08('Alfa Beispiel AG'));
+            [$line] = ImportedLines::ofAccount($db, $this->accountId);
+            $key = ImportKey::build($reference, '', 'Erika Beispiel', -80.0, self::PAYMENT['additionalInfo'], '', strtotime('2026-01-15 00:00:00'));
+            $this->assertSame(['Erika Beispiel', $key], [$line['owner'], $line['import_key']]);
+        }
     }
 
     /** What the import stores without markup is still the name in the file. */
     public function test_a_name_with_markup_is_recognized_in_the_stored_line(): void
     {
-        $entry = self::to('A<B Muster> & Co AG');
-        $this->import($entry);
-        $this->assertSame([0, 1, [], []], self::outcome($this->import($entry)));
-        $this->assertSame([-80.0], $this->amounts());
+        foreach ([self::to('A<B Muster> & Co AG'), self::to08('A<B Muster> & Co AG')] as $entry) {
+            $this->setUp();
+            $this->import($entry);
+            $this->assertSame([0, 1, [], []], self::outcome($this->import($entry)));
+            $this->assertSame([[-80.0, 'AB Muster & Co AG']], array_map(static fn(array $l): array => [$l['amount'], $l['owner']], ImportedLines::ofAccount($GLOBALS['db'], $this->accountId)));
+        }
     }
 
     /** A line renamed by hand in the page of the line stays; only another name is worth a look. */
@@ -213,7 +259,7 @@ final class ImportRecognizesEntriesTest extends TestCase
         $both = ImportRunner::processContent($db, $this->accountId, $xml, $splitFirst);
         $this->assertSame([0, 2, [], []], self::outcome($both));
         // The check of this other statement knows the fee line only from the recognition.
-        $this->assertSame('ok', array_column($both['verification'], 'status', 'check')['debit_sum']);
+        $this->assertSame(['ok'], array_values(array_unique(array_column($both['verification'], 'status'))));
         $this->assertSame([...$stored, ...($splitFirst ? [-200.0] : [-198.0, -2.0])], $this->amounts());
     }
 
@@ -319,6 +365,12 @@ final class ImportRecognizesEntriesTest extends TestCase
     private static function to(string $name): array
     {
         return self::PAYMENT + ['bookingDate' => '2026-01-15', 'details' => [['creditor' => $name]]];
+    }
+
+    /** The same in version .08, ordered by someone else. */
+    private static function to08(string $name): array
+    {
+        return ['details' => [['creditorParty' => $name, 'initiator' => 'Erika Beispiel']]] + self::to($name);
     }
 
     /** A payment of 200.00 with the placeholder "0" as reference that holds a fee of 2.00. */

@@ -26,6 +26,8 @@ Granice każdej poprawki:
 | 6 | znane linie rachunku czytane raz (§8) | zrobiony 2026-12-25 |
 | 7 | inny kontrahent pod tą samą referencją, zwrot opłaty (§9) | zrobiony 2026-12-25 |
 | 8 | wpis z referencją zastępczą „0” przy innym ustawieniu podziału opłat (§10) | zrobiony 2026-12-25 |
+| 9 | nazwa kontrahenta z plików camt .08 w nowych liniach (§11) | zrobiony 2026-12-25 |
+| 10 | kontrola po imporcie dla wpisów z referencją zastępczą „0” (§12) | zrobiony 2026-12-25 |
 
 ## 2. Kwoty i daty według zapisu pliku
 
@@ -319,7 +321,7 @@ Zlecenie sesji głównej po niezależnym przeglądzie `a81f02e`, w granicach zgo
 | --- | --- | --- |
 | PI-35 | wpis z referencją, kwotą i dniem zapisanej linii, w której stoi nazwa innego kontrahenta, nie jest zapisywany i nie znika: podgląd i import podają dzień, kwotę, referencję i nazwę z pliku oraz numer i nazwę linii | `ImportRecognizesEntriesTest::test_a_transaction_with_another_party_…`, `EntryRecognitionTest` |
 | PI-36 | w jednym pliku taki wpis nie jest nazwany powtórzeniem „tych samych danych” | `::test_another_party_in_the_same_file_…`, `EntryRecognitionTest` |
-| PI-36a | w pliku .08, gdzie nazwa stoi w `Pty/Nm`, to samo w obrębie jednego pliku; ponowny import nie daje uwagi | `::test_another_party_in_a_file_of_version_08_is_named`, `EntryRecognitionTest` |
+| PI-36a | w pliku .08, gdzie nazwa stoi w `Pty/Nm`, to samo w obrębie jednego pliku, a od §11 także w osobnym; ponowny import nie daje uwagi | `::test_another_party_in_a_file_of_version_08_is_named`, `EntryRecognitionTest` |
 | PI-37 | nazwa ucięta, bez znaków usuwanych przy zapisie (`BankLineText`), inna tylko wielkością liter, odstępami lub znakami przestankowymi albo brakująca nie daje uwagi | `::test_a_line_renamed_by_hand_…`, `::test_a_name_with_markup_…`, `EntryRecognitionTest` (`names()`) |
 | PI-38 | operacja wpisana ręcznie z tym samym numerem i swoim kontrahentem kończy uwagę | `::test_a_transaction_with_another_party_…` |
 | PI-39 | zwrot opłaty (`CdtDbtInd` = `CRDT`) zostawia wpis cały niezależnie od zapisu domyślnej przestrzeni nazw (`xmlns="…"`, `xmlns='…'`, odstępy przy `=`) | `::test_a_refunded_charge_…`, `FeeSplitterTest::test_a_refund_is_recognized_…` |
@@ -356,7 +358,7 @@ Kontrole na scalonym drzewie (`7aeba2c` i ta zmiana): `vendor/bin/phpunit` 1103 
 
 | Id | Waga | Zgłoszenie | Status |
 | --- | --- | --- | --- |
-| G2PI7-1 | wysokie | nazwa kontrahenta w wersji .08 nie była czytana do rozpoznania | poprawione w obrębie pliku (`EntryText::partyOf()`), testy; porównanie z linią używa nazwy, którą import zapisał, reszta zgłoszona sesji głównej do decyzji właściciela |
+| G2PI7-1 | wysokie | nazwa kontrahenta w wersji .08 nie była czytana do rozpoznania | poprawione w obrębie pliku (`EntryText::partyOf()`), testy; zapisywana nazwa: przyrost 9, §11 |
 | G2PI7-2 | średnie | linia wpisana ręcznie z inną pisownią nazwy daje uwagę, a teksty nie mówiły o nazwie | teksty i dziennik zmian proszą o nazwę jak w pliku, §9.2 |
 | G2PI7-3 | średnie | linia bez nazwy trafiała do niewłaściwego wpisu, właściwy dostawał fałszywą uwagę | poprawione, PI-ad, testy |
 | G2PI7-4 | średnie | wpis z zastępczym „0” przy zmianie ustawienia podziału opłat | poprawione w przyroście 8, §10 |
@@ -403,3 +405,61 @@ Kontrole: `vendor/bin/phpunit` 1114 testów (9 pomijanych bez schematów ISO 200
 | G2PI8-7, 8 | niskie | niepełny tekst, nieścisłe komentarze i odsyłacz | poprawione |
 | G2PI8-9 | niskie | brak testu podglądu i granicy porcji | dopisane |
 | G2PI8-10…12 | info | koszt przy wielu opłatach, zbędne plany, długie wiersze | poprawione |
+
+## 11. Nazwa kontrahenta z plików camt .08
+
+Zgoda właściciela z 2026-12-25 (`AGENTS.md`): nowe linie z referencją banku dostają właściwą nazwę kontrahenta także z plików w wersji .08.
+
+W wersji .08 nazwa stoi o poziom głębiej (`Dbtr|Cdtr/Pty/Nm`). Import jej tam nie czytał i zapisywał nazwę zlecającego (`InitgPty`), a bez niej pustą. Z takiej linii nie da się poznać innego kontrahenta, więc druga operacja z tą samą referencją, kwotą i dniem w osobnym pliku była nadal „już zaimportowana” bez uwagi.
+
+| Id | Kryterium | Dowód |
+| --- | --- | --- |
+| PI-44 | nowa linia wpisu z referencją ma nazwę kontrahenta z `Pty/Nm`, w podglądzie i imporcie tę samą, bez znaków usuwanych przy zapisie i bez znaku uciętego w połowie | `EntryPlanTest::test_the_other_party_of_version_08_…`, `ImportRecognizesEntriesTest::test_another_party_in_a_file_of_version_08_…`, `::test_a_name_with_markup_…` |
+| PI-45 | operacja innego kontrahenta z osobnego pliku .08 daje uwagę | `::test_another_party_in_a_file_of_version_08_…` |
+| PI-46 | bez referencji i z „0” nazwa i klucz importu są bez zmian | `::test_the_name_of_an_entry_without_a_reference_stays`, `EntryPlanTest` |
+| PI-47 | plik .08 zapisany przez dawną wersję (zlecający albo pusta nazwa) daje same pominięcia, bez uwag i bez zmiany linii | `::test_a_line_with_the_name_of_an_earlier_version_…`, `UpgradeTest` z `camt053_parties_v08.xml` (`upgrade.sh`) |
+
+- **PI-ag: nazwa podmieniana poza kluczem.** `EntryPlan::withParty()` zmienia tylko nazwę zapisywaną przy wpisie z referencją; klucz takiego wpisu powstaje z samej referencji. Bez referencji nazwa jest częścią klucza, więc zostaje dawna: inaczej ponowny import dopisałby wpis drugi raz.
+- **PI-ah: linia z dawną nazwą nie mówi nic o kontrahencie.** Rozpoznanie zna obie nazwy (`party`, `former_owner`); zgodność z dawną znaczy „nieznany”, nie „inny”.
+- **PI-aj: kilku kontrahentów w jednym wpisie** (paczka): linia ma nazwę pierwszego, jak dotąd w wersji .04.
+- **Znane ograniczenia:** dla linii zapisanej przez dawną wersję z pliku .08 innego kontrahenta z osobnego pliku nie da się poznać. To samo dotyczy nowej linii, gdy jej kontrahent jest zlecającym drugiej operacji: dawniej była tam uwaga, bo w linii stał zlecający pierwszej. Z samej linii nie widać, która wersja ją zapisała, więc to cena PI-47.
+- Gdy bank poda tę samą operację raz z kontrahentem, a raz tylko ze zlecającym, ponowny import może dać uwagę „inny kontrahent”. Nic nie jest wtedy zapisywane.
+- Tryb `reconcile` i kontrakt `read-1` czytają nazwę jak dotąd (`EntryText::ofDetail()`); jej zmiana tam wymaga osobnej decyzji.
+
+Red (przed poprawką): 3 przypadki `EntryPlanTest` i 2 testy integracyjne (zapisana nazwa zlecającego zamiast kontrahenta). PI-46 i PI-47 pilnują stanu dotychczasowego; bez `former_owner` test PI-47 ze zlecającym jest czerwony.
+
+Kontrole i bramki wspólnie z §12: §12.1.
+
+## 12. Kontrola po imporcie i referencja zastępcza „0”
+
+Zlecenie sesji głównej z 2026-12-25, w granicach zgody właściciela z 2026-12-24. Zmienia się tylko odczyt i porównanie po imporcie, nie zapis.
+
+Dolibarr nie zapisuje numeru „0” (`Account::addline()` bierze go za pusty), a kontrola szukała wpisu o tym numerze. Po poprawnym imporcie zgłaszała więc brakujący wpis, a przy podziale opłat także złą liczbę, bo linię opłaty liczyła osobno.
+
+| Id | Kryterium | Dowód |
+| --- | --- | --- |
+| PI-48 | po poprawnym imporcie wpisów z „0”, z podziałem opłat i bez, także rozpoznanych w innym wyciągu, kontrola nie zgłasza niczego | `ImportChecksTest::test_entries_with_a_placeholder_reference_…`, `ImportRecognizesEntriesTest::test_an_entry_with_a_placeholder_reference_…` |
+| PI-49 | niezapisany wpis z „0” (drugi z dwóch równych; linia bez swojej opłaty) kontrola nadal zgłasza | `ImportChecksTest::test_entries_with_a_placeholder_reference_…` |
+| PI-50 | brak płatności i jej zwrotu, które razem dają zero, jest zgłaszany także bez podsumowania banku | `StatementSummaryVerifyTest::test_missing_unaddressable_entries_…` |
+
+- **PI-ai: „0” to brak referencji także w kontroli** (`ImportKey::isReference()`, ta sama reguła co klucz importu). Wpisy z „0” są sprawdzane jak wpisy bez referencji: sumą wszystkich i sumą wpływów, a jeśli plik ma podsumowanie banku (`TxsSummry`), także liczbą i sumami całego wyciągu. Kontrola nie powie więc, którego z nich brakuje.
+- Linia opłaty wpisu z „0” jest doliczana do linii tuż przed nią, jak w §10. Gdy ktoś usunął jej linię główną, trafia do innego wpisu: kontrola zgłasza niezgodną sumę, ale może wskazać wpływy zamiast wypływów (`ImportChecksTest::test_a_fee_line_left_alone_is_reported`).
+- Odstępy wokół referencji w pliku nie liczą się, bo import też je usuwa (`StatementSummaryParseTest::test_a_placeholder_is_no_reference_…`).
+
+Red (przed poprawką): 1 test jednostkowy i 3 integracyjne; po bramce 2 jeden jednostkowy (PI-50).
+
+### 12.1 Kontrole i bramki (przyrosty 9 i 10)
+
+Kontrole: `vendor/bin/phpunit` 1128 testów (9 pomijanych bez schematów ISO 20022); pełne integracyjne na harnessach 24.0.4 z MariaDB 11.4 i 24.0.2 z MariaDB 11.8: po 295 zielonych; `upgrade.sh` z `v0.0.18` i `4f7a261` zielony; `php -l` na PHP 8.0 czysto. Bramka 1 (sesja): klucz importu, schemat, zapisane linie, tryb `reconcile` i kontrakt `read-1` bez zmian. Bramka 2 (jeden recenzent Opus, tylko odczyt, oba przyrosty razem): 0 krytycznych, wysokich i średnich, 6 niskich, 4 informacyjne. Poprawki po bramce sprawdziła sesja testami.
+
+| Id | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2PI9-1 | niskie | brakujące wpisy „0”, które znoszą się do zera, nie były zgłaszane w pliku bez `TxsSummry` | poprawione, PI-50, test Red |
+| G2PI9-2 | niskie | osierocona linia opłaty doliczana do cudzej linii | zostaje: alarm nie ginie (test), wskazuje tylko inną stronę; reguła „poprzednia linia rachunku” daje to samo (sprawdzone) |
+| G2PI9-3 | niskie | inny kontrahent przemilczany, gdy kontrahent z linii jest zlecającym drugiej operacji | zostaje, cena PI-47; opisane w §11 i w dzienniku zmian, przypadek testu |
+| G2PI9-4 | niskie | paczka dostaje nazwę pierwszego kontrahenta, bez decyzji i testu | PI-aj, dwa przypadki testu |
+| G2PI9-5, 6 | niskie | README i dziennik zmian bez „0”, nieaktualne komentarze | poprawione |
+| G2PI9-7 | info | uwaga, gdy bank raz podaje kontrahenta, a raz tylko zlecającego | opisane w §11 |
+| G2PI9-8 | info | referencja, z której po usunięciu znaków zostaje „0”, z podziałem opłat: zła liczba w kontroli | bez zmiany, przypadek skrajny |
+| G2PI9-9 | info | drugi z dwóch równych wpisów wpisany ręcznie nadal brakuje w kontroli | wcześniejsze, bez zmiany |
+| G2PI9-10 | info | brak testu nazwy linii opłaty | dopisany |

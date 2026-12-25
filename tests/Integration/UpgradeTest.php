@@ -103,6 +103,8 @@ final class UpgradeTest extends TestCase
             $result = ImportRunner::processFixture($db, (int) $id, $seed['fixture'], $seed['split_fees']);
             $this->assertSame([], $result['errors'], $seed['fixture']);
             $this->assertSame(0, $result['success'], $seed['fixture']);
+            // An entry taken for another party's is not among them: the older version stored other names from version .08
+            // (docs/specs/poprawki-importu.md §11).
             $this->assertSame($seed['imported'], $result['skipped'], $seed['fixture']);
             // Also with the other setting for fees (docs/specs/poprawki-importu.md §10).
             $other = ImportRunner::processFixture($db, (int) $id, $seed['fixture'], !$seed['split_fees']);

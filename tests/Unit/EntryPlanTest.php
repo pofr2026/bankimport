@@ -4,6 +4,7 @@ namespace BankImport\Tests\Unit;
 
 use BankImport\EntryPlan;
 use BankImport\ImportKey;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -434,5 +435,37 @@ class EntryPlanTest extends TestCase
             'invoice_ref_token'   => null,
             'counterparty_iban'   => 'DE00123456780000000099',
         ], $plan['line_ref']);
+    }
+
+    public static function partiesOfVersion08(): array
+    {
+        $initiator = '<InitgPty><Pty><Nm>Erika Beispiel</Nm></Pty></InitgPty>';
+        $party = '<Cdtr><Pty><Nm>Alfa Beispiel AG</Nm></Pty></Cdtr>';
+        // 'x' and 127 characters of two bytes are the 255 bytes a line can hold; one more is not cut in half.
+        $long = 'x' . str_repeat('ü', 128);
+        return [
+            'both'                     => ['R-1', $initiator . $party, 'Alfa Beispiel AG', 'Erika Beispiel'],
+            'no initiating party'      => ['R-1', $party, 'Alfa Beispiel AG', ''],
+            'only the initiating one'  => ['R-1', $initiator, 'Erika Beispiel', 'Erika Beispiel'],
+            'too long'                 => ['R-1', '<Cdtr><Pty><Nm>' . $long . '</Nm></Pty></Cdtr>', 'x' . str_repeat('ü', 127), ''],
+            'name as in version .04'   => ['R-1', '<Cdtr><Nm>Alfa Beispiel AG</Nm></Cdtr>', 'Alfa Beispiel AG', 'Alfa Beispiel AG'],
+            'first of several'         => ['R-1', $party . '</RltdPties></TxDtls><TxDtls><RltdPties><Cdtr><Pty><Nm>Beta AG</Nm></Pty></Cdtr>', 'Alfa Beispiel AG', ''],
+            'named only in the second' => ['R-1', $initiator . '</RltdPties></TxDtls><TxDtls><RltdPties>' . $party, 'Alfa Beispiel AG', 'Erika Beispiel'],
+            'no reference'             => ['', $initiator . $party, 'Erika Beispiel', 'Erika Beispiel'],
+            'placeholder as reference' => ['0', $initiator . $party, 'Erika Beispiel', 'Erika Beispiel'],
+        ];
+    }
+
+    /** With a reference the line gets the name of the other party; without one the name is in the import key and stays. */
+    #[DataProvider('partiesOfVersion08')]
+    public function test_the_other_party_of_version_08_is_stored_for_an_entry_with_a_reference(string $reference, string $parties, string $stored, string $former): void
+    {
+        $ntry = $this->makeNtry('<Ntry><Amt Ccy="CHF">10.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><AcctSvcrRef>' . $reference . '</AcctSvcrRef>'
+            . '<NtryDtls><TxDtls><RltdPties>' . $parties . '</RltdPties></TxDtls></NtryDtls></Ntry>');
+        $plan = EntryPlan::planXmlEntry($ntry, 0, 0, false, 'Fee');
+        $named = EntryPlan::withParty($plan, $ntry);
+
+        $this->assertSame([$stored, $former], [$named['owner_other'], $named['former_owner']]);
+        $this->assertSame($plan['lines'], $named['lines'], 'import key and amounts');
     }
 }

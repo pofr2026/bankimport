@@ -76,6 +76,47 @@ final class ImportChecksTest extends TestCase
         $this->assertContains('mismatch', array_column($result['verification'], 'status'));
     }
 
+    /** Dolibarr stores no number for the placeholder "0", and the fee line split off is no entry of its own. */
+    public function test_entries_with_a_placeholder_reference_are_checked_like_entries_without_one(): void
+    {
+        global $db;
+        $fee = ['charges' => '<TtlChrgsAndTaxAmt Ccy="CHF">1.00</TtlChrgsAndTaxAmt>', 'cd' => 'DBIT'];
+        $entries = [self::entry('0', '10.00', $fee), self::entry('0', '20.00', $fee), self::entry('0', '5.00', ['cd' => 'CRDT']), self::entry('A', '7.00', $fee), ['amount' => '3.00']];
+        foreach ([false, true] as $splitFees) {
+            $this->setUp();
+            $import = fn(array $entries, string $id, bool $split): array => ImportRunner::processContent($db, $this->accountId, self::camt($entries, ['id' => $id]), $split);
+            $fresh = $import($entries, 'S-1', $splitFees);
+            $this->assertSame([5, $splitFees ? 8 : 5], [$fresh['success'], count(ImportedLines::ofAccount($db, $this->accountId))]);
+            $this->assertSame([], self::mismatches($fresh));
+            $this->assertSame([], self::mismatches($import($entries, 'S-2', !$splitFees)), 'recognized in another statement');
+
+            // One that is not written is still missing: the second of two equal ones.
+            $twice = $import([...$entries, $entries[1]], 'S-3', $splitFees);
+            $this->assertSame([5, ['count', 'debit_sum', 'net_entry', 'unaddressable_sum']], [$twice['skipped'], self::mismatches($twice)]);
+        }
+        // So is one whose fee line was deleted: its main line has another amount.
+        $fee = ImportedLines::ofAccount($db, $this->accountId)[1];
+        $this->assertSame(-1.0, $fee['amount']);
+        $this->assertNotFalse($db->query('DELETE FROM ' . MAIN_DB_PREFIX . 'bank WHERE rowid = ' . $fee['id']));
+        $broken = $import($entries, 'S-4', true);
+        $this->assertSame([0, 1, ['count', 'debit_sum', 'net_entry', 'unaddressable_sum']], [$broken['success'], count($broken['errors']), self::mismatches($broken)]);
+    }
+
+    /** A fee line whose main line was deleted is one too many, whichever entry it is added to. */
+    public function test_a_fee_line_left_alone_is_reported(): void
+    {
+        global $db;
+        $entries = [self::entry('0', '5.00', ['cd' => 'CRDT']), self::entry('0', '20.00', ['cd' => 'DBIT', 'charges' => '<TtlChrgsAndTaxAmt Ccy="CHF">1.00</TtlChrgsAndTaxAmt>'])];
+        ImportRunner::processContent($db, $this->accountId, self::camt($entries, []), true);
+        $lines = ImportedLines::ofAccount($db, $this->accountId);
+        $this->assertSame([5.0, -19.0, -1.0], array_column($lines, 'amount'));
+        $this->assertNotFalse($db->query('DELETE FROM ' . MAIN_DB_PREFIX . 'bank WHERE rowid = ' . $lines[1]['id']));
+
+        $result = ImportRunner::processContent($db, $this->accountId, self::camt($entries, []), true);
+        $this->assertSame([5.0, -1.0, -19.0, -1.0], array_column(ImportedLines::ofAccount($db, $this->accountId), 'amount'));
+        $this->assertSame([], array_diff(['net_entry', 'unaddressable_sum'], self::mismatches($result)));
+    }
+
     public function test_a_statement_that_cannot_be_checked_for_continuity_is_named(): void
     {
         global $db;
@@ -95,6 +136,12 @@ final class ImportChecksTest extends TestCase
         $this->assertSame([], ImportedLines::ofAccount($db, $this->accountId));
         $this->updateAccount('clos = 0');
         $this->assertSame(1, ImportRunner::processContent($db, $this->accountId, self::camt([self::entry('A', '1.00')], []))['success']);
+    }
+
+    /** @return list<string> the checks after the import that found something */
+    private static function mismatches(array $result): array
+    {
+        return array_column(array_filter($result['verification'], static fn(array $c): bool => $c['status'] !== 'ok'), 'check');
     }
 
     private static function entry(string $ref, string $amount, array $more = []): array

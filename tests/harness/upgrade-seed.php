@@ -62,7 +62,7 @@ $moduleTables = FinancialSnapshot::tableChecksums($db, HarnessFixtures::MODULE_T
 $hasModes = isset($moduleTables[\BankImport\AccountModeStore::TABLE]);
 
 $accounts = [];
-foreach ([HarnessFixtures::CAMT053_FILE => false, HarnessFixtures::CSV_FILE => false, HarnessFixtures::CHARGES_FILE => true] as $fixture => $splitFees) {
+foreach ([HarnessFixtures::CAMT053_FILE => false, HarnessFixtures::CSV_FILE => false, HarnessFixtures::CHARGES_FILE => true, HarnessFixtures::PARTIES_FILE => false] as $fixture => $splitFees) {
     $accountId = HarnessFixtures::createBankAccount($db, $user);
     if ($hasModes) {
         AccountModeFixture::set($db, $accountId, AccountModePolicy::MODE_IMPORT);

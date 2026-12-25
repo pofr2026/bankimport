@@ -52,6 +52,10 @@ final class EntryRecognitionTest extends TestCase
             '.08, other party in the same file'   => [[], [$to08('Alfa AG'), $to08('Beta AG'), $to08('Alfa AG')], ['new', 'other_party', 'repeated']],
             '.08 with one initiator'              => [[], [$to08('Alfa AG', $erika), $to08('Beta AG', $erika)], ['new', 'other_party']],
             '.08, line with the initiator'        => [[$line('Erika Beispiel')], [$to08('Alfa AG', $erika)], ['duplicate']],
+            '.08, line without a name'            => [[$line('')], [$to08('Alfa AG', $erika)], ['duplicate']],
+            '.08, known, then another party'      => [[$line('Alfa AG')], [$to08('Beta AG', $erika), $to08('Alfa AG', $erika)], ['other_party', 'duplicate']],
+            // The price of the case above: the line may as well hold the initiating party of this entry.
+            '.08, party initiates the other one'  => [[$line('Erika Beispiel')], [$to08('Beta AG', $erika)], ['duplicate']],
             '.08, entered by hand'                => [[$line('Erika Beispiel'), $line('Beta AG', 'manual')], [$to08('Beta AG', $erika), $to08('Alfa AG', $erika)], ['duplicate', 'duplicate']],
             '.08, line of another party'          => [[$line('Gamma AG')], [$to08('Alfa AG', $erika)], ['other_party']],
             'other party, other amount'           => [[[-75.0, self::DAY, 'main', 'Alfa AG']], [$to('Alfa AG'), $to('Beta AG')], ['changed', 'changed']],
@@ -218,7 +222,7 @@ final class EntryRecognitionTest extends TestCase
             foreach ($entries as $amount) {
                 // The key of the whole entry of 198.00 is that of the main line of the other one.
                 [$own, $former, $split] = $amount === -198.0 ? ['S', [], []] : [$key, [$key === 'S' ? 'W' : 'S'], ['S']];
-                $plan = ['bank_ref' => '', 'party' => '', 'owner_other' => '', 'num_chq' => '0', 'days' => [self::DAY], 'former_keys' => $former,
+                $plan = ['bank_ref' => '', 'party' => '', 'former_owner' => '', 'owner_other' => '', 'num_chq' => '0', 'days' => [self::DAY], 'former_keys' => $former,
                     'split_keys' => $split, 'lines' => [['amount' => $amount, 'import_key' => $own]]];
                 $verdicts[] = implode(' ', $recognition->judge($plan, $lines));
             }
@@ -275,7 +279,7 @@ final class EntryRecognitionTest extends TestCase
         $ntry = simplexml_load_string(preg_replace('/\sxmlns="[^"]+"/', '', $xml, 1))->BkToCstmrStmt->Stmt->Ntry;
         $day = strtotime((string) $ntry->BookgDt->Dt);
         $plan = EntryPlan::planXmlEntry($ntry, $day, $day, $splitFees, 'Fee');
-        return $plan + ['bank_ref' => $plan['num_chq'], 'party' => EntryText::partyOf($ntry) ?: $plan['owner_other'], 'days' => [(string) $ntry->BookgDt->Dt], 'former_keys' => []];
+        return EntryPlan::withParty($plan, $ntry) + ['bank_ref' => $plan['num_chq'], 'days' => [(string) $ntry->BookgDt->Dt], 'former_keys' => []];
     }
 
     private static function key(string $reference): string

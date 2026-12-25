@@ -7,7 +7,8 @@ namespace BankImport;
  * IBAN and BIC (docs/specs/tryb-uzgadniaj.md §31, W-7).
  *
  * One implementation for both paths: the import plan (EntryPlan::planXmlEntry(), whose label, owner,
- * IBAN and BIC feed the written line and the import key) and the reconcile parser, which keeps the
+ * IBAN and BIC feed the written line and the import key; the owner of an entry with a reference comes
+ * from partyOf()) and the reconcile parser, which keeps the
  * name and the text (to describe bank positions on the result screen, W-7) and the counterparty
  * account, IBAN or `Othr/Id` (for the read contract of other modules, W1, §35), in memory only; the
  * BIC never enters the reconcile model.
@@ -89,9 +90,9 @@ final class EntryText
     }
 
     /**
-     * Name to recognize the other party of a whole entry by: the first one its details have, also from `Pty/Nm`,
-     * where version .08 puts it. ofDetail() must not read that one: its name is stored and is part of the
-     * import key of an entry without a reference.
+     * Name of the other party of a whole entry: the first one its details have, also from `Pty/Nm`, where version
+     * .08 puts it. The import stores it for an entry with a reference (EntryPlan::withParty()). ofDetail() must not
+     * read that one: its name is part of the import key of an entry without a reference.
      */
     public static function partyOf(\SimpleXMLElement $ntry): string
     {
