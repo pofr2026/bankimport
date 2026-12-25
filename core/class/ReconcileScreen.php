@@ -31,10 +31,14 @@ final class ReconcileScreen
     public const NATIVE_RIGHT = ['banque', 'consolidate'];
 
     /**
-     * Pairs accepted by one "accept all" request: every pair is its own decision checked against a
-     * fresh run (D2E-e), so the request stays bounded and the screen asks to repeat for the rest.
+     * Most pairs accepted by one "accept all" request: every pair is its own decision checked against a
+     * fresh run (D2E-e). With many files a run takes seconds, so the time limit (TimeBudget) usually ends
+     * the request earlier; the screen asks to repeat for the rest.
      */
     public const ACCEPT_ALL_LIMIT = 50;
+
+    /** Rows of one page of the file list and of each result list. */
+    public const ROWS_PER_PAGE = 100;
 
     /** Between the counterparty name and the payment text of a description. */
     public const DESCRIPTION_SEPARATOR = ' · ';
@@ -97,6 +101,28 @@ final class ReconcileScreen
         $key = self::KEY_EBICS_REASON . $code;
         $text = $langs->trans($key);
         return $text === $key ? self::label($langs, self::KEY_REFUSED, $code) : $text;
+    }
+
+    /**
+     * The loaded files by the year in which a statement of theirs ends, newest year first.
+     *
+     * @param list<array{evidence: int, statements: list<array{dateFrom: ?string, dateTo: ?string}>}> $loaded
+     *        EvidenceRegistry::loaded()
+     * @return array<int, list<int>> evidence ids in the order given; files without a period are in no year
+     */
+    public static function filesByYear(array $loaded): array
+    {
+        $years = [];
+        foreach ($loaded as $file) {
+            foreach ($file['statements'] as $statement) {
+                $date = $statement['dateTo'] ?? $statement['dateFrom'];
+                if ($date !== null) {
+                    $years[(int) substr($date, 0, 4)][$file['evidence']] = $file['evidence'];
+                }
+            }
+        }
+        krsort($years);
+        return array_map('array_values', $years);
     }
 
     public static function importFileName(string $sha256): string

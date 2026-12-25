@@ -123,6 +123,10 @@ Zugriffsrechte des Empfängers: Er startet nicht (Exit-Code 78, Grund `path_writ
 
 Grösse: Der Empfänger verarbeitet nur Pakete in einem Segment. EBICS-Segmente sind üblicherweise höchstens 1 MB gross (Base64, etwa 0,75 MB als ZIP-Datei); ein Paket in mehreren Segmenten wird abgelehnt (`multi_segment_unsupported`). Unabhängig davon ist bei 10 MB in der Übertragung Schluss (`package_too_large`). Die Grenze von 50 MB oben gilt für das Modul (entpackter Inhalt) und erweitert die des Empfängers nicht. Ein grösseres Paket wird mit Grund abgelehnt und nicht quittiert; die Bank behält die Daten.
 
+### Zu viele Buchungen für einen Abgleich
+
+Meldet der Abgleich, dass die ausgewählten Dateien zu viele Buchungen für den Speicher enthalten, wählen Sie weniger Dateien aus, zum Beispiel ein Jahr, oder erhöhen Sie `memory_limit` in der PHP-Konfiguration. Mit 256 MB lassen sich ungefähr 25 000 Buchungen auf einmal abgleichen. Bei einer Sammelbuchung zählt jede enthaltene Zahlung.
+
 ### Beschädigte Archivdatei
 
 Das Modul bewahrt jede geladene Datei für Konten im Modus **Abgleichen** unverändert unter ihrem SHA-256-Namen auf (`documents/bankimport/evidence/<sha256>`, bei weiteren Entitäten im Verzeichnis der Entität). Ist eine solche Datei leer oder verändert (z. B. nach einem Stromausfall), lehnt das Modul das Laden, Neuaufbauen und Abgleichen mit dieser Datei ab. Es überschreibt und löscht sie nie. So stellen Sie sie wieder her:

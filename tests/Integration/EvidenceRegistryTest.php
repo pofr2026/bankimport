@@ -232,6 +232,25 @@ final class EvidenceRegistryTest extends TestCase
         @unlink($path . '.tmp-interrupted');
     }
 
+    /** §39.3: bez pliku na dysku nie ma wiersza, który go wymienia. */
+    public function test_a_file_that_cannot_be_archived_is_not_registered(): void
+    {
+        $account = self::account();
+        $content = self::month(self::currency($account), ['id' => 'STMT-UNWRITABLE-' . $account]);
+        dol_mkdir(self::registry()->archiveDirectory(), DOL_DATA_ROOT);
+        $directory = self::registry()->archiveDirectory();
+        $mode = fileperms($directory) & 0777;
+        $before = self::registerState();
+        chmod($directory, 0555);
+        try {
+            $result = self::ingest($account, $content);
+        } finally {
+            chmod($directory, $mode);
+        }
+        $this->assertSame(EvidenceRegistry::REFUSED_ARCHIVE_UNWRITABLE, $result['refusal']);
+        $this->assertSame($before, self::registerState());
+    }
+
     /** UZG-60: plik w archiwum, który nie zgadza się ze swoją nazwą, nie jest nadpisywany; nic nie jest zapisane. */
     public function test_archived_file_that_does_not_match_its_name_is_never_overwritten(): void
     {

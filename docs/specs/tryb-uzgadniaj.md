@@ -2010,13 +2010,13 @@ Bramka 2 (jeden recenzent Opus, tylko odczyt, `git diff 78ab994` z drzewem roboc
 
 - **D2E-a** Uprawnienie `reconcile` domyślnie nienadane (fail-closed); administrator nadaje je w uprawnieniach użytkowników. Odrzucona alternatywa: nadane domyślnie jak `import`.
 - **D2E-b** Jedno uprawnienie na odczyt wyniku i decyzje (§4.3). Odrzucona alternatywa: osobne „czytaj” i „decyduj” (nikt jeszcze nie potrzebuje).
-- **D2E-c** Zakres przeliczenia na ekranie: domyślnie wszystkie dowody rachunku, zawężany polami wyboru. Odrzucona alternatywa: tylko ostatni plik (pozycje w drodze i nakładające się eksporty wymagają sąsiednich wyciągów).
+- **D2E-c** Zakres przeliczenia na ekranie: domyślnie wszystkie dowody rachunku, zawężany polami wyboru. Odrzucona alternatywa: tylko ostatni plik (pozycje w drodze i nakładające się eksporty wymagają sąsiednich wyciągów). Zmiana na ostatnie 12 miesięcy zatwierdzona 2026-12-25, jeszcze niewdrożona (§39.5).
 - **D2E-d** Akcje przez POST z przekierowaniem na widok (odświeżenie nie powtarza decyzji). Odrzucona alternatywa: wynik akcji w tej samej odpowiedzi.
 - **D2E-e** „Przyjmij wszystkie jednoznaczne” zapisuje każdą parę osobnym `record(accept)` (każda z własnym przeliczeniem i kontrolą R9); liczby przyjętych i odrzuconych w komunikacie. Odrzucona alternatywa: jedna zbiorcza decyzja (nowy typ, zmiana schematu).
 - **D2E-f** Opis pozycji tylko w pamięci, z pliku z archiwum przy każdym widoku; IBAN i BIC kontrahenta nie wchodzą do modelu (od H2-W1, §35, rachunek kontrahenta wchodzi tylko w pamięci, dla fasady odczytu; BIC nadal nie). Każdy poprawny IBAN w tekście jest maskowany na ekranie. Odrzucona alternatywa: tekst bez maskowania (IBAN w tytule płatności bywa wpisany przez płatnika).
 - **D2E-g** Rachunek poza zasięgiem (inny podmiot, inny tryb) daje komunikat odmowy na stronie, a nie `accessforbidden()`; brak uprawnienia daje `accessforbidden()`. Powód: komunikat mówi, co zrobić (tryb wybiera administrator).
 - **D2E-h** Reguły parowania nadal tylko jako stałe (D2B-f); ekran pokazuje reguły użyte w przeliczeniu. Pola na stronie ustawień poza 2E.
-- **D2E-i** (G2E-2) „Przyjmij wszystkie” przyjmuje najwyżej `ReconcileScreen::ACCEPT_ALL_LIMIT` (50) par na żądanie i prosi o powtórzenie dla reszty: każda para to osobne przeliczenie, więc żądanie ma ograniczony czas. Odrzucona alternatywa: wiele par w jednym przeliczeniu rejestru (zmiana `DecisionRegister`, do rozważenia, gdy limit będzie uciążliwy).
+- **D2E-i** (G2E-2) „Przyjmij wszystkie” przyjmuje najwyżej `ReconcileScreen::ACCEPT_ALL_LIMIT` (50) par na żądanie i prosi o powtórzenie dla reszty: każda para to osobne przeliczenie. **Sprostowanie 2026-12-25 (WY-2):** sam limit par nie ograniczał czasu żądania, bo czas pary rośnie z zakresem; ogranicza go dopiero budżet czasu z §39.3. Odrzucona alternatywa: wiele par w jednym przeliczeniu rejestru (zmiana `DecisionRegister`, do rozważenia, gdy limit będzie uciążliwy).
 - **D2E-j** (G2E-7) Wysyłka pliku na ekranie sprawdza sama błąd wysyłki, `is_uploaded_file()` i limit `BankImport::MAX_FILE_SIZE` (jedna wartość limitu); `BankImport::validateFile()` importu zostaje bez zmian (zwraca teksty bez pliku językowego i sprawdza typy CSV; jego przebudowa zmienia ścieżkę importu, P7/E21).
 - **D2E-k** Maskowanie IBAN w tekście tylko dla zapisu wielkimi literami w całości albo grupami oddzielonymi pojedynczą spacją; IBAN małymi literami albo sklejony z literami przed nim nie jest rozpoznawany (rzadkie; tekst płacącego).
 
@@ -2055,7 +2055,7 @@ Jeden recenzent Opus, tylko odczyt, `git diff 9f80c3f..HEAD` (po kroku 3): 0 wys
 | Nr | Waga | Zgłoszenie | Status |
 | --- | --- | --- | --- |
 | G2E-1 | średnia | `trim($opis, ' ·')` z wielobajtowym `·` obcinał bajty 0xC2/0xB7: tekst zaczynający się od `«`, `£`, `°` albo kończący `з`, `÷` stawał się niepoprawnym UTF-8 | poprawione z Red (`ReconcileScreenTest`: `Call to undefined method …describe()`; stary wzór daje `�Miete» Mai`): `ReconcileScreen::describe()` z `DESCRIPTION_SEPARATOR` |
-| G2E-2 | średnia | „przyjmij wszystkie” robi pełne przeliczenie na parę; setki propozycji mogą przekroczyć czas żądania | poprawione: limit `ACCEPT_ALL_LIMIT` z komunikatem o powtórzeniu (D2E-i) |
+| G2E-2 | średnia | „przyjmij wszystkie” robi pełne przeliczenie na parę; setki propozycji mogą przekroczyć czas żądania | poprawione: limit `ACCEPT_ALL_LIMIT` z komunikatem o powtórzeniu (D2E-i); niewystarczające przy latach plików, domknięte budżetem czasu w §39.3 |
 | G2E-3 | niska | „przyjmij wszystkie” gubił liczbę unieważnionych decyzji | poprawione: ten sam komunikat co przy decyzji |
 | G2E-4 | niska | lista kontroli kwotowych wpisana na ekranie z dala od nazw kontroli | poprawione: `StatementChecks::AMOUNT_CHECKS` obok `BLOCKING_CHECKS` |
 | G2E-5 | niska | `EntryText::CREDIT` i długość początku IBAN powielone | poprawione: `CanonicalEntry::CREDIT` = `EntryText::CREDIT`, `StatementRegister` używa `EntryText::IBAN_HEAD_LENGTH` |
@@ -2771,18 +2771,20 @@ Zgłoszenia przeglądu, do których odsyła kod i testy:
 
 Dane fikcyjne: 1825 dziennych plików camt.053 (5 lat) po 5 wpisów (A5, 8773 linie Dolibarra) i po 27 wpisów (A27, 47 258 linii); co piąta kwota z pięciu stałych cen. Harness: Dolibarr 24.0.4, MariaDB 11.4, PHP 8.5.14, `memory_limit` 256M, `max_execution_time` 30 s w Apache; pomiar wprost na klasach z limitem 4 GB. „Przed” to `e9e8600`. Szybkość maszyny wahała się między seriami (`e9e8600` dla A5: od 2,3 do 3,3 s), stąd zakresy po zmianie; stosunek starego i nowego kodu w jednej serii jest stały.
 
-| Pomiar | Przed | Po kroku 1 |
+| Pomiar | Przed | Po |
 | --- | --- | --- |
 | przeliczenie A27 | 33,8 s, szczyt pamięci 471 MB | 7,5–9,9 s, 471 MB |
 | decyzja (blokada wiersza rachunku, WY-7) A27 | 36,4 s | 8,2–10,2 s |
 | przeliczenie A5 | 2,26 s, szczyt 102 MB | 1,5–2,5 s, 106 MB |
 | decyzja A5 | 2,32 s | 1,6–2,3 s |
 | 625 równych wpłat jednego dnia bez identyfikatorów (silnik) | 1,29 s, +324 MB | 0,02 s, +2 MB (2500 wpłat: 0,05 s, +8 MB) |
-| strona, 390 plików A5 w adresie | 200, 67 MB | |
-| strona, 420 plików A5 w adresie | 414 | |
-| strona A5, wszystkie pliki | 3,6 s, 14 MB, 14 791 formularzy | |
-| strona A27, wszystkie pliki | urwana (koniec pamięci), kod 200 | |
-| „przyjmij wszystkie” A5 | 500 po 30,5 s, 8 zapisanych decyzji | |
+| strona, 390 plików A5 w adresie | 200, 67 MB | adres 76 znaków dla dowolnej liczby kolejnych plików (krok 3) |
+| strona, 420 plików A5 w adresie | 414 | jak wyżej |
+| strona A5, wszystkie pliki | 3,6 s, 14 MB, 14 791 formularzy | 2,0–2,4 s, 0,33 MB, 196 formularzy (krok 3) |
+| strona A27, jeden rok (365 plików) | 5,7 s, 303 MB, 15 209 formularzy | 1,5–2,1 s, 0,39 MB |
+| strona A27, 940 plików | 414 | 3,9 s, 0,38 MB |
+| strona A27, wszystkie pliki | urwana (koniec pamięci), kod 200 | odmowa `scope_too_large` po 0,3 s, lista plików widoczna (krok 2) |
+| „przyjmij wszystkie” A5 | 500 po 30,5 s, 8 zapisanych decyzji | przekierowanie po 22,5 s, 9 decyzji i komunikat o reszcie (krok 2) |
 
 ### 39.2 Krok 1: silnik (WY-1, WY-6, WY-7)
 
@@ -2815,3 +2817,80 @@ Bramka 1 (sesja): wynik, tabele i kontrakt odczytu bez zmian; decyzje nadal pod 
 | G39-9: linie z identyfikatorami nadal dają iloczyn | informacja | zapisane jako warunek E13 |
 | G39-10: ziarno globalnego generatora zostawało po teście | informacja | poprawione |
 | G39-11: dokumenty stanu | informacja | uzupełnione |
+
+### 39.3 Krok 2: czas, pamięć i trwałość archiwum (WY-2, WY-4)
+
+**Status: zrobiony 2026-12-25, obie bramki.**
+
+| Kryterium | Dowód |
+| --- | --- |
+| 39-3 (WY-2): „przyjmij wszystkie” kończy się przed limitem czasu PHP; każda zapisana decyzja jest kompletna, a ekran podaje liczbę pozostałych par | `TimeBudgetTest`; `DecisionRegisterTest::test_wy2_*` (zegar testu: 3 z 4 par, każda ze stroną banku i linią, powtórzenie kończy resztę); pomiar przez HTTP w §39.1 |
+| 39-4: zakres, który nie zmieści się w `memory_limit`, jest odmową przed obliczeniem | `RunMemoryTest` (szacunek od 0,9 do 1,6 zmierzonego szczytu dla czterech kształtów danych, także paczek między zwykłymi wpisami), `DecisionRegisterTest::test_wy4_a_scope_too_large_*`; pomiar przez HTTP w §39.1 |
+| 39-5: plik archiwum jest na dysku, zanim dostanie nazwę i zanim powstanie jego wiersz w bazie | `DurableFileTest` (kolejność i awaria `fsync()`), testy `EvidenceRegistryTest` bez zmian |
+
+- **Budżet czasu** (`TimeBudget`): `DecisionRegister::acceptProposed()` zaczyna następną parę tylko wtedy, gdy najdłuższy dotychczasowy krok zmieści się jeszcze w 80% `max_execution_time` liczonych od początku żądania (bez limitu PHP: 30 s; dłuższy limit niż 60 s nie jest wykorzystywany, bo serwer WWW i serwery pośrednie zwykle przerywają po minucie). Odmowa, która nie dotyczy pary (baza, archiwum, pamięć), kończy pętlę i jest pokazana. Pierwsze przeliczenie (lista propozycji) też jest krokiem. Gdy nie mieści się nawet jedna para, ekran mówi to wprost i nic nie zapisuje. Limit 50 par (D2E-i) i osobna decyzja na parę (D2E-e) zostają.
+- **Pamięć** (`RunMemory`): szczyt przeliczenia to 6,3–9,5 KB na pozycję (wpis, a wpis zbiorczy tyle razy, ile ma szczegółów), zmierzone na 5–49 tys. pozycji w ośmiu kształtach; na bajt pliku wychodzi od 7 do 22, więc rozmiar pliku nie jest miarą. `EvidenceRegistry::contents()` liczy pozycje w treści i odmawia kodem `scope_too_large`, gdy bieżące użycie i 9600 B na pozycję przekraczają `memory_limit`. Przy 256 MB to około 25 000 pozycji; granica sprawdzona przez HTTP na A27: 980 plików (26 460 pozycji) jeszcze się liczy, 1000 urwałoby stronę, odmowa zaczyna się około 940. Decyzje rachunku są czytane przed plikami, więc ich pamięć (około 1,7 KB na decyzję) mieści się w bieżącym użyciu; samo przeliczenie z decyzją na każdej pozycji nie potrzebuje więcej (zmierzone: 80,6 i 79,8 MB). Szacunek nie jest gwarancją: rachunek z wieloma liniami Dolibarra bez odpowiednika w plikach potrzebuje więcej. Nowy kod odmowy nie zmienia kontraktu odczytu 1 (lista kodów jest otwarta, §35).
+- **Archiwum** (`DurableFile`): treść pod nazwą tymczasową, `fsync()` pliku, nazwa, `fsync()` katalogu, według wzoru `DurableFile` odbiornika. Istniejący plik o zgodnym skrócie jest utrwalany przy ponownym wczytaniu. Osobna klasa, bo odbiornik instaluje się bez modułu, a moduł bez odbiornika. Błąd utrwalenia pliku to dotychczasowa odmowa `archive_unwritable`; katalogu, którego system plików nie umie utrwalić, moduł nie odmawia. PHP 8.0 nie ma `fsync()`: zapis jak dotąd.
+- Decyzje sesji [do potwierdzenia]: **D39-a** 80% limitu czasu, 30 s przy braku limitu i najwyżej 60 s; odrzucone: `set_time_limit()` na parę (obchodzi ustawienie serwera, a serwer WWW i tak przerywa). **D39-b** odmowa przed obliczeniem zamiast podnoszenia `memory_limit` z modułu.
+- Red: brak klas `TimeBudget`, `RunMemory`, `DurableFile` i metody `acceptProposed()`; `test_wy4_a_scope_too_large_*`: `Failed asserting that null is identical to 'scope_too_large'`; zachowanie strony przed zmianą w §39.1.
+
+Bramka 1 (sesja): każda para nadal przez `record()` pod blokadą i ze świeżym przeliczeniem; plik archiwum niezgodny ze skrótem nadal nigdy nie jest nadpisywany; nazwy list i zakres z żądania nie trafiają do HTML bez kontroli. Bramka 2 (jeden recenzent Opus, tylko odczyt): 0 wysokich, 2 średnie, 8 niskich, 4 informacyjne.
+
+| Zgłoszenie | Waga | Status |
+| --- | --- | --- |
+| G39-12: szacunek zaniżał pliki z paczkami między zwykłymi wpisami | średnia | poprawione, pozycje liczone na wpis; kształt w teście |
+| G39-13: szacunek pomijał pamięć decyzji | średnia | zmierzone; decyzje czytane przed plikami |
+| G39-14: „0 przyjętych” obok komunikatu o braku czasu | niska | poprawione |
+| G39-15: odmowa systemowa w pętli liczona jako „nieaktualna para” | niska | poprawione, `test_wy2_a_refusal_that_is_not_about_the_pair_*` |
+| G39-16: `TtlNetNtry` liczone jako wpis | niska | poprawione, w teście |
+| G39-17: plik w UTF-16 dawał szacunek 0 | niska | poprawione, w teście |
+| G39-18: długi `max_execution_time` bez górnej granicy | niska | poprawione, najwyżej 60 s |
+| G39-19: test odmowy zależny od wolnej pamięci procesu | niska | poprawione |
+| G39-20: istniejący plik archiwum rejestrowany bez utrwalenia | niska | poprawione, `syncExisting()` |
+| G39-21: dziennik zmian bez zastrzeżenia o PHP 8.0 | niska | poprawione |
+| G39-22…25: parametry testów, dowód 39-5, opis paczek w komunikacie, nieczytelny zapis limitu | informacja | poprawione |
+
+### 39.4 Krok 3: zakres i strona (WY-4, WY-5)
+
+**Status: zrobiony 2026-12-25, obie bramki.**
+
+| Kryterium | Dowód |
+| --- | --- |
+| 39-6 (WY-4): zakres jest jednym krótkim parametrem w adresie i w każdym formularzu; serwer przyjmuje tylko pliki rachunku; dawne odsyłacze `evidence[]` działają | `FileScopeTest`, `ReconcilePageTest::test_wy4_*`, wcześniejsze testy ekranu z `evidence[]` bez zmian |
+| 39-7 (WY-5): każda długa lista ma strony, więc rozmiar strony nie rośnie z liczbą plików; decyzja wraca na tę samą stronę | `ListPagesTest`, `ReconcilePageTest::test_wy5_*`; pomiary w §39.1 |
+| 39-8: rok plików wybiera się jednym odsyłaczem | `ReconcileScreenTest::test_wy5_files_by_year_*` |
+
+- **Parametr `files`** (`FileScope`): zakresy numerów dowodów rachunku, np. `12-40.42`, `0` = żaden plik, brak parametru = zakres domyślny (D2E-c bez zmian, także dla pliku wczytanego później). Końce zakresu muszą być plikami rachunku (`EvidenceRegistry::loaded()`: bieżący podmiot, tryb `reconcile`), inaczej odmowa `unknown_evidence` przed obliczeniem; numery innych rachunków pomiędzy końcami do zakresu nie należą. Uprawnienie strony bez zmian, a `contents()` sprawdza pliki drugi raz.
+- **Lista plików** ma strony po `ReconcileScreen::ROWS_PER_PAGE` (100). Formularz wysyła dotychczasowy zakres, pokazane pliki i zaznaczone: pliki z innych stron zachowują wybór. Drugi przycisk bierze tylko zaznaczone na tej stronie. Nad listą odsyłacze do lat wyciągów i do wszystkich plików. Po odmowie zakres to „żaden plik”, nie domyślny. Reguła domyślna ekranu jest w `FileScope::requested()`; `EvidenceRegistry::scope()` (G2H2-1) zostaje dla fasady, która nie zna wyboru „żaden plik”.
+- **Listy wyniku** (`ListPages`): każda ma własną stronę, więc pozycję banku z jednej listy i linię z innej można pokazać razem i zaznaczyć w jednym formularzu; zaznaczenia nie przechodzą między stronami, dlatego listy otwartych pozycji mają też odsyłacz „wszystkie wiersze” (`ListPages::ALL`): decyzja z pozycjami z różnych stron jednej listy, np. grupa ze 100 liniami, jest możliwa jak dotąd. Ekran mówi o tym, gdy taka lista jest podzielona. Etykiety linii są czytane tylko dla pokazanych wierszy, a linie z samego przeliczenia.
+- `NativeConfirmation::state()` zbiera linie przyjętych par po kluczu zamiast przeszukiwać listę (kwadrat liczby par); wynik bez zmian.
+- Decyzje sesji [do potwierdzenia]: **D39-c** zakresy numerów zamiast mapy bitowej albo zapisanego zakresu w bazie (czytelne, bez schematu; długie tylko przy wyborze co drugiego pliku). **D39-d** plik wczytany później dla rachunku, ale z numerem między końcami zakresu (ten sam plik wcześniej u innego rachunku), wchodzi do zakresu zapisanego w starej zakładce; decyzje i tak sprawdza świeże przeliczenie. **D39-e** 100 wierszy na stronę i odsyłacze do lat; zakres domyślny zostaje do decyzji właściciela.
+- Red: `ReconcilePageTest::test_wy4_*`, `test_wy5_*` przed zmianą: brak pola `files` na stronie, zakres z plikiem innego rachunku bez odmowy (3 testy, 1 błąd, 2 niepowodzenia); brak klas `FileScope` i `ListPages`.
+- Red poprawek bramki 2: `test_wy5_files_are_chosen_page_by_page` (przycisk „tylko ta strona” wysłany tak, jak wydrukowała go strona, brał też pliki innych stron), `test_wy5_a_whole_list_can_be_shown_for_a_decision`, `test_wy4_a_scope_with_files_of_another_account_is_refused` (po odmowie wszystkie pliki), `ListPagesTest::test_wy5_a_whole_list_on_request`.
+
+Bramka 1 (sesja): prawo i token każdej akcji bez zmian; zakres z żądania jest zawsze dekodowany względem plików rachunku i kodowany na nowo, więc surowy tekst nie trafia do HTML. Bramka 2 (jeden recenzent Opus, tylko odczyt): 1 wysokie, 1 średnie, 6 niskich, 4 informacyjne.
+
+| Zgłoszenie | Waga | Status |
+| --- | --- | --- |
+| G39-26: przycisk „tylko zaznaczone na tej stronie” nigdy nie działał (`GETPOST` odrzucał jego tekst) | wysoka | poprawione; test wysyła pole z wydrukowanej strony |
+| G39-27: decyzja z pozycjami z różnych stron jednej listy niemożliwa | średnia | poprawione, „wszystkie wiersze” |
+| G39-28: po odmowie następny formularz brał wszystkie pliki | niska | poprawione, w teście |
+| G39-29: akcje EBICS gubiły zakres; pola ukryte budowane w dwóch miejscach | niska | poprawione |
+| G39-30: nieaktualny opis `EvidenceRegistry::scope()` | niska | poprawione |
+| G39-31: niezatwierdzony wybór plików ginie przy zmianie strony | niska | ekran to mówi |
+| G39-32: luki w testach stron | niska | poprawione poza stronami konfliktów, `pending` i `othernumber` (ten sam `slice()`, bez własnego testu ekranu) |
+| G39-33: dziennik zmian obiecywał dowolną liczbę plików | niska | poprawione |
+| G39-34…37: strony po wyborze roku, formatowanie wszystkich kontroli, powtórzona kolumna, znacznik w dokumencie stanu | informacja | poprawione |
+
+### 39.5 Krok 4: domyślnie ostatnie 12 miesięcy (zmiana D2E-c)
+
+**Status: zatwierdzony 2026-12-25 (`AGENTS.md`), niezaczęty.** Do wdrożenia ekran domyślnie bierze wszystkie pliki.
+
+Warunki zlecenia:
+
+1. 12 miesięcy od końca najnowszego wczytanego wyciągu rachunku, nie od dziś; jedna nazwana stała.
+2. Nic nie znika po cichu: ekran podaje pokazany okres i liczbę pominiętych starszych wyciągów. Liczbę starszych niewyjaśnionych pozycji podaje tylko wtedy, gdy da się ją ustalić tanio i prawdziwie; inaczej mówi, że starsze nie były sprawdzone. Przycisk pokazuje całość.
+3. Granica zakresu nie tworzy fałszywych par, braków ani przerw sald: pozycje i linie przy granicy są oznaczone albo zakres obejmuje sąsiedni wyciąg.
+4. `EvidenceRegistry::scope()` i `ReconcileReadApi` bez zmian (domyślnie wszystkie pliki). Dla EntryReview tylko propozycja jawnej listy plików; zmianę po jego stronie zleca sesja główna.
+
+Dalej: kryteria i Red dla `FileScope` oraz ekranu, w tym para i saldo na granicy zakresu; „wszystkie pliki” musi być wtedy jawnym wyborem, bo brak parametru znaczy nowy zakres domyślny.

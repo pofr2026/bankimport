@@ -4,6 +4,8 @@ namespace BankImport\Tests\Integration;
 
 use BankImport\DecisionRegister;
 use BankImport\EvidenceRegistry;
+use BankImport\FileScope;
+use BankImport\ListPages;
 use BankImport\ReconcileScreen;
 use BankImport\Reconcile\AccountModePolicy;
 use BankImport\Reconcile\PriorAssignment;
@@ -23,6 +25,8 @@ use BankImport\Tests\Support\Integration\SetupPage;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../../core/class/ReconcileScreen.php';
+require_once __DIR__ . '/../../core/class/FileScope.php';
+require_once __DIR__ . '/../../core/class/ListPages.php';
 require_once __DIR__ . '/../../core/modules/modBankImport.class.php';
 
 /**
@@ -397,5 +401,185 @@ final class ReconcilePageTest extends TestCase
         $resql = $db->query('SELECT DISTINCT fingerprint_recipe FROM ' . $table . ' WHERE fk_account = ' . $m['account']);
         $this->assertSame(StatementFingerprint::RECIPE, $db->fetch_object($resql)->fingerprint_recipe);
         $this->assertStringNotContainsString('value="rebuild"', ReconcilePage::view($http, $m['account']));
+    }
+
+    /**
+     * Rachunek z $files dziennymi plikami po $perFile wpisów; każdy wpis ma linię o tej samej, niepowtarzalnej kwocie.
+     *
+     * @return array{account: int, evidence: list<int>} dowody od najstarszego
+     */
+    private static function dailyFiles(int $files, int $perFile, bool $equalAmounts = false): array
+    {
+        global $db, $user;
+        $account = LedgerFixture::reconcileAccount($db, $user);
+        $evidence = [];
+        for ($file = 0; $file < $files; $file++) {
+            $date = date('Y-m-d', gmmktime(12, 0, 0, 1, 1 + $file, 2026));
+            $entries = [];
+            for ($i = 0; $i < $perFile; $i++) {
+                $amount = CamtFixtureBuilder::decimal(1000 + ($equalAmounts ? 0 : $file * $perFile + $i));
+                $entries[] = ['cd' => 'CRDT', 'amount' => $amount, 'bookingDate' => $date, 'ref' => 'WY-' . $account . '-' . $file . '-' . $i];
+                LedgerFixture::line($db, $user, $account, $date, $amount);
+            }
+            $content = (new CamtFixtureBuilder())->messageId('MSG-WY-' . $account . '-' . $file)->statement([
+                'id' => 'STMT-WY-' . $file, 'seq' => (string) ($file + 1), 'from' => $date, 'to' => $date,
+                'currency' => LedgerFixture::currency($db, $account), 'entries' => $entries,
+            ])->toXml();
+            $result = (new EvidenceRegistry($db))->ingest($account, $content, EvidenceRegistry::CHANNEL_UPLOAD, $user);
+            self::assertNull($result['refusal']);
+            $evidence[] = (int) $result['evidence'];
+        }
+        return ['account' => $account, 'evidence' => $evidence];
+    }
+
+    private static function page(HttpSession $http, array $query): string
+    {
+        return $http->get(ReconcilePage::PATH . '?' . http_build_query($query));
+    }
+
+    /** @return list<int> pliki zaznaczone na pokazanej stronie listy */
+    private static function ticked(string $page): array
+    {
+        preg_match_all('/name="evidence\[\]" value="(\d+)" checked>/', $page, $found);
+        return array_map('intval', $found[1]);
+    }
+
+    /** Liczba proponowanych par według przycisku „przyjmij wszystkie”. */
+    private static function assertProposed(int $count, string $page, string $message = ''): void
+    {
+        self::assertStringContainsString(dol_escape_htmltag(ReconcilePage::text('BANKIMPORT_Reconcile_AcceptAll', $count)), $page, $message);
+    }
+
+    /** WY-4, WY-5 (§39.4): jeden zwarty parametr zakresu w odsyłaczach i formularzach; dawne odsyłacze działają. */
+    public function test_wy4_the_scope_travels_as_one_compact_parameter(): void
+    {
+        $s = self::dailyFiles(4, 1);
+        [$a, $b, $c, $d] = $s['evidence'];
+        $http = HttpSession::loginAsHarnessAdmin();
+
+        self::assertProposed(4, ReconcilePage::view($http, $s['account']), 'zakres domyślny: wszystkie pliki (D2E-c)');
+        $old = ReconcilePage::view($http, $s['account'], [$a, $b, $d]);
+        self::assertProposed(3, $old);
+        $this->assertSame([$d, $b, $a], self::ticked($old));
+        $compact = $a . '-' . $b . '.' . $d;
+        $this->assertStringContainsString('<input type="hidden" name="files" value="' . $compact . '">', $old);
+        $this->assertStringNotContainsString('<input type="hidden" name="evidence[]"', $old);
+        $new = self::page($http, ['accountid' => $s['account'], 'files' => $compact]);
+        self::assertProposed(3, $new);
+        $this->assertSame([$d, $b, $a], self::ticked($new));
+
+        // Wybór na jednej stronie listy: pliki spoza niej zostają w zakresie.
+        $merged = self::page($http, ['accountid' => $s['account'], 'scope' => 1, 'files' => $compact, 'shown' => $c . '-' . $d, 'evidence' => [$c]]);
+        $this->assertSame([$c, $b, $a], self::ticked($merged));
+        $only = self::page($http, ['accountid' => $s['account'], 'scope' => 1, 'files' => $compact, 'shown' => $c . '-' . $d, 'evidence' => [$c], 'only' => 1]);
+        $this->assertSame([$c], self::ticked($only));
+
+        // Decyzja w zwartym zakresie wraca do tego samego zakresu.
+        $outcome = (new DecisionRegister($GLOBALS['db']))->result($s['account'], [$d]);
+        $pair = $outcome->match->pairs[0];
+        $page = ReconcilePage::act($http, 'decide', $s['account'], ['type' => PriorAssignment::TYPE_ACCEPT, 'bank' => [$pair['bankIdentity']], 'line' => [$pair['ledgerLineId']], 'files' => (string) $d]);
+        $this->assertTrue(ImportPage::showsMessage($page, ReconcilePage::text('BANKIMPORT_Reconcile_DecisionSaved')));
+        $this->assertSame([$d], self::ticked($page));
+    }
+
+    /** Zakres sprawdza serwer: plik innego rachunku albo nieczytelny zakres to odmowa bez obliczenia i zapisu. */
+    public function test_wy4_a_scope_with_files_of_another_account_is_refused(): void
+    {
+        $s = self::dailyFiles(2, 1);
+        $other = self::dailyFiles(1, 1);
+        $http = HttpSession::loginAsHarnessAdmin();
+        $before = self::registerChecksums();
+        $refusal = ReconcilePage::text(ReconcileScreen::KEY_REFUSED . EvidenceRegistry::REFUSED_UNKNOWN_EVIDENCE);
+
+        foreach ([(string) $other['evidence'][0], $s['evidence'][0] . '-' . $other['evidence'][0], 'x'] as $files) {
+            $page = self::page($http, ['accountid' => $s['account'], 'files' => $files]);
+            $this->assertTrue(ImportPage::showsMessage($page, $refusal), $files);
+            $this->assertStringNotContainsString(ReconcilePage::text('BANKIMPORT_Reconcile_Pairs'), $page, $files);
+            $this->assertTrue(ImportPage::showsMessage(ReconcilePage::act($http, 'acceptall', $s['account'], ['files' => $files]), $refusal), $files);
+        }
+        $this->assertTrue(ImportPage::showsMessage(ReconcilePage::view($http, $s['account'], $other['evidence']), $refusal), 'dawny odsyłacz');
+        $this->assertSame($before, self::registerChecksums());
+
+        // Po odmowie nic nie jest wybrane: ani strona po akcji, ani następny formularz nie bierze wszystkich plików.
+        $foreign = ['files' => (string) $other['evidence'][0]];
+        $after = ReconcilePage::act($http, 'acceptall', $s['account'], $foreign);
+        $this->assertSame([], self::ticked($after));
+        $this->assertStringNotContainsString(ReconcilePage::text('BANKIMPORT_Reconcile_Pairs'), $after);
+        $this->assertStringContainsString('<input type="hidden" name="files" value="' . FileScope::NONE . '">', self::page($http, ['accountid' => $s['account']] + $foreign));
+    }
+
+    /** WY-5: wybór na stronie listy plików, wysłany tak, jak wysyła go przeglądarka. */
+    public function test_wy5_files_are_chosen_page_by_page(): void
+    {
+        $perPage = ReconcileScreen::ROWS_PER_PAGE;
+        $s = self::dailyFiles($perPage + 2, 1);
+        $newestFirst = array_reverse($s['evidence']);
+        $http = HttpSession::loginAsHarnessAdmin();
+        $recalculate = ReconcilePage::text('BANKIMPORT_Reconcile_Recalculate');
+
+        $first = ReconcilePage::view($http, $s['account']);
+        $this->assertSame(array_slice($newestFirst, 0, $perPage), self::ticked($first));
+        $this->assertStringContainsString(dol_escape_htmltag(http_build_query(['listpage[files]' => 2])), $first, 'odsyłacz do drugiej strony');
+
+        $only = ReconcilePage::chooseFiles($http, $first, array_slice($newestFirst, 0, 3), ReconcilePage::text('BANKIMPORT_Reconcile_OnlyThisPage'));
+        self::assertProposed(3, $only, 'tylko zaznaczone na tej stronie');
+
+        $second = self::page($http, ['accountid' => $s['account'], 'listpage' => ['files' => 2]]);
+        $this->assertSame(array_slice($newestFirst, $perPage), self::ticked($second));
+        $merged = ReconcilePage::chooseFiles($http, $second, [$newestFirst[$perPage]], $recalculate);
+        self::assertProposed($perPage + 1, $merged, 'pliki z pierwszej strony zostają');
+        $this->assertSame([$newestFirst[$perPage]], self::ticked($merged), 'ta sama strona listy plików');
+    }
+
+    /** WY-5: grupa przecięta stroną; pełna lista pozwala zaznaczyć razem pozycje z różnych stron. */
+    public function test_wy5_a_whole_list_can_be_shown_for_a_decision(): void
+    {
+        $perPage = ReconcileScreen::ROWS_PER_PAGE;
+        $s = self::dailyFiles(1, $perPage + 20, true);
+        $http = HttpSession::loginAsHarnessAdmin();
+        $counts = static fn(string $page): array => array_map('count', ReconcilePage::openItems($page));
+
+        $first = ReconcilePage::view($http, $s['account']);
+        $this->assertSame(['bank' => $perPage, 'line' => $perPage], $counts($first));
+        $this->assertStringContainsString(ReconcilePage::text('BANKIMPORT_Reconcile_TicksOfThisPage'), $first);
+        $this->assertSame(['bank' => 20, 'line' => 20], $counts(self::page($http, ['accountid' => $s['account'], 'listpage' => ['ambiguous' => 2]])));
+
+        $this->assertStringContainsString(dol_escape_htmltag(http_build_query(['listpage[ambiguous]' => ListPages::ALL])), $first);
+        $all = self::page($http, ['accountid' => $s['account'], 'listpage' => ['ambiguous' => ListPages::ALL]]);
+        $this->assertSame(['bank' => $perPage + 20, 'line' => $perPage + 20], $counts($all));
+        $this->assertStringNotContainsString(ReconcilePage::text('BANKIMPORT_Reconcile_TicksOfThisPage'), $all);
+        $items = ReconcilePage::openItems($all);
+        $page = ReconcilePage::act($http, 'decide', $s['account'], [
+            'type' => PriorAssignment::TYPE_MANUAL_PAIR, 'bank' => [$items['bank'][5]], 'line' => [$items['line'][$perPage + 5]],
+            'listpage[ambiguous]' => (string) ListPages::ALL,
+        ]);
+        $this->assertTrue(ImportPage::showsMessage($page, ReconcilePage::text('BANKIMPORT_Reconcile_DecisionSaved')));
+        $this->assertSame(['bank' => $perPage + 19, 'line' => $perPage + 19], $counts($page), 'nadal cała lista');
+        self::assertNoRawKey($page);
+    }
+
+    /** WY-5: długie listy są podzielone na strony, każda lista osobno, a decyzja wraca na tę samą stronę. */
+    public function test_wy5_long_lists_are_split_into_pages(): void
+    {
+        $perPage = ReconcileScreen::ROWS_PER_PAGE;
+        $s = self::dailyFiles(1, $perPage + 20);
+        $http = HttpSession::loginAsHarnessAdmin();
+        $accepts = static fn(string $page): int => substr_count($page, 'name="type" value="' . PriorAssignment::TYPE_ACCEPT . '"');
+
+        $first = ReconcilePage::view($http, $s['account']);
+        self::assertProposed($perPage + 20, $first, 'liczba wszystkich par, nie tylko pokazanych');
+        $this->assertSame($perPage, $accepts($first));
+        $second = self::page($http, ['accountid' => $s['account'], 'listpage' => ['pairs' => 2]]);
+        $this->assertSame(20, $accepts($second));
+        $this->assertStringContainsString('<input type="hidden" name="listpage[pairs]" value="2">', $second);
+
+        $outcome = (new DecisionRegister($GLOBALS['db']))->result($s['account'], $s['evidence']);
+        $pair = $outcome->match->pairs[$perPage + 1];
+        $page = ReconcilePage::act($http, 'decide', $s['account'], [
+            'type' => PriorAssignment::TYPE_ACCEPT, 'bank' => [$pair['bankIdentity']], 'line' => [$pair['ledgerLineId']], 'listpage[pairs]' => '2',
+        ]);
+        $this->assertTrue(ImportPage::showsMessage($page, ReconcilePage::text('BANKIMPORT_Reconcile_DecisionSaved')));
+        $this->assertSame(19, $accepts($page), 'ta sama strona listy');
+        self::assertNoRawKey($page);
     }
 }

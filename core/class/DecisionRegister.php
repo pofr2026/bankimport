@@ -195,6 +195,43 @@ final class DecisionRegister
     }
 
     /**
+     * Accepts the proposed pairs of the scope, each one through its own record(): checked against a fresh run
+     * (D2E-e) and committed on its own, so stopping between two pairs leaves only complete decisions. Ends
+     * when $limit pairs were tried, the budget has no time for another one (§39.3, WY-2), or a refusal has
+     * nothing to do with the pair (e.g. the database does not answer): the next pair would meet it too.
+     *
+     * @param list<int> $evidenceIds
+     * @return array{refusal: ?string, proposed: int, accepted: int, refused: int, invalidated: int}
+     *         `proposed`: pairs proposed at the start; those neither accepted nor refused are left for the next
+     *         call. `refusal` may come with accepted pairs: what ended the loop
+     */
+    public function acceptProposed(int $accountId, array $evidenceIds, TimeBudget $budget, int $limit, \User $user): array
+    {
+        $outcome = $this->result($accountId, $evidenceIds);
+        $proposed = array_values(array_filter(
+            $outcome->match === null ? array() : $outcome->match->pairs,
+            static fn(array $pair): bool => $pair['state'] === ReconcileEngine::STATE_PROPOSED
+        ));
+        $done = array('refusal' => $outcome->refusal, 'proposed' => count($proposed), 'accepted' => 0, 'refused' => 0, 'invalidated' => 0);
+        $proposed = array_slice($proposed, 0, $limit);
+        // The runs of the loop need the memory of this one.
+        unset($outcome);
+        foreach ($proposed as $pair) {
+            if (!$budget->allowsAnother()) {
+                break;
+            }
+            $result = $this->record($accountId, $evidenceIds, PriorAssignment::TYPE_ACCEPT, array($pair['bankIdentity']), array($pair['ledgerLineId']), '', $user);
+            if ($result['refusal'] !== null && $result['refusal'] !== self::REFUSED_INVALID) {
+                $done['refusal'] = $result['refusal'];
+                break;
+            }
+            $done[$result['refusal'] === null ? 'accepted' : 'refused']++;
+            $done['invalidated'] += count($result['invalidated']);
+        }
+        return $done;
+    }
+
+    /**
      * Revokes an effective primary decision of the account (UZG-61): a new row, the history stays.
      *
      * @return array{refusal: ?string, errors: list<string>, decision: ?int, invalidated: list<int>}
@@ -437,14 +474,15 @@ final class DecisionRegister
      */
     private function runScope(DolibarrLedger $ledger, int $accountId, array $evidenceIds)
     {
-        $contents = (new EvidenceRegistry($this->db))->contents($accountId, $evidenceIds);
-        if (is_string($contents)) {
-            return $contents;
-        }
+        // Before the files: contents() refuses what does not fit beside everything read so far.
         $history = $this->historyRows($accountId);
         $decisions = $history === null ? null : $this->effectiveDecisions($accountId, null, $history);
         if ($decisions === null) {
             return AccountModeStore::UNREADABLE;
+        }
+        $contents = (new EvidenceRegistry($this->db))->contents($accountId, $evidenceIds);
+        if (is_string($contents)) {
+            return $contents;
         }
         return array($ledger->run($contents, $decisions), $decisions, $history);
     }
