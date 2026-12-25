@@ -14,6 +14,8 @@ use PHPUnit\Framework\TestCase;
 final class FileScopeTest extends TestCase
 {
     private const FILES = [90, 41, 40, 30, 12, 7];
+    /** Zakres domyślny ekranu: najnowsze pliki. */
+    private const RECENT = [90, 41, 40];
 
     /** @return array<string, array{list<int>, string}> */
     public static function scopes(): array
@@ -62,12 +64,14 @@ final class FileScopeTest extends TestCase
     public static function requests(): array
     {
         return [
-            'bez wyboru: wszystkie (D2E-c)'                 => [self::FILES, []],
+            'bez wyboru: zakres domyślny (D2E-c)'           => [self::RECENT, []],
+            'jawnie wszystkie'                              => [self::FILES, ['files' => FileScope::ALL]],
+            'strona listy przy jawnie wszystkich'           => [[90, 41, 40, 7], ['files' => FileScope::ALL, 'shown' => '7-30', 'ticked' => [7], 'submitted' => true]],
             'zwarty zakres'                                 => [[40, 30], ['files' => '30-40']],
             'dawny odsyłacz evidence[]'                     => [[41, 7], ['ticked' => [7, 41]]],
             'dawny formularz bez zaznaczenia: żaden'        => [[], ['submitted' => true]],
             'strona listy: reszta zakresu zostaje'          => [[90, 41, 12], ['files' => '7-12.41', 'shown' => '7.90', 'ticked' => [90], 'submitted' => true]],
-            'strona listy przy zakresie domyślnym'          => [[90, 41, 30, 12, 7], ['shown' => '40-90', 'ticked' => [90, 41], 'submitted' => true]],
+            'strona listy przy zakresie domyślnym'          => [[90, 41, 7], ['shown' => '7-40', 'ticked' => [7], 'submitted' => true]],
             'strona listy bez zaznaczenia, nic poza nią'    => [[], ['files' => '40-90', 'shown' => '40-90', 'submitted' => true]],
             'plik innego rachunku w evidence[]'             => [null, ['ticked' => [7, 8]]],
             'plik innego rachunku w zakresie'               => [null, ['files' => '8']],
@@ -80,6 +84,6 @@ final class FileScopeTest extends TestCase
     public function test_wy4_the_scope_of_a_request(?array $expected, array $request): void
     {
         $request += ['files' => '', 'shown' => '', 'ticked' => [], 'submitted' => false];
-        $this->assertSame($expected, FileScope::requested(self::FILES, $request['files'], $request['shown'], $request['ticked'], $request['submitted']));
+        $this->assertSame($expected, FileScope::requested(self::FILES, self::RECENT, $request['files'], $request['shown'], $request['ticked'], $request['submitted']));
     }
 }

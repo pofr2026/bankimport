@@ -66,13 +66,16 @@ use BankImport\DecisionRegister;
 use BankImport\DolibarrLedger;
 use BankImport\EbicsInbox;
 use BankImport\EvidenceRegistry;
+use BankImport\FilePeriods;
 use BankImport\FileScope;
 use BankImport\ListPages;
 use BankImport\PageAccess;
 use BankImport\ReconcileScreen;
 use BankImport\TimeBudget;
 use BankImport\Reconcile\AccountModePolicy;
+use BankImport\Reconcile\CamtDetailLinker;
 use BankImport\Reconcile\LedgerLine;
+use BankImport\Reconcile\MatchRules;
 use BankImport\Reconcile\Money;
 use BankImport\Reconcile\NativeConfirmation;
 use BankImport\Reconcile\PackageCheck;
@@ -94,6 +97,7 @@ require_once __DIR__ . '/core/class/DecisionRegister.php';
 require_once __DIR__ . '/core/class/EvidenceRegistry.php';
 require_once __DIR__ . '/core/class/DolibarrLedger.php';
 require_once __DIR__ . '/core/class/EbicsInbox.php';
+require_once __DIR__ . '/core/class/FilePeriods.php';
 require_once __DIR__ . '/core/class/FileScope.php';
 require_once __DIR__ . '/core/class/ListPages.php';
 require_once __DIR__ . '/core/class/TimeBudget.php';
@@ -113,23 +117,32 @@ $refusal = static function (string $code) use ($langs): string {
 $loaded = $accountId > 0 ? $registry->loaded($accountId) : array();
 $scope = $loaded;
 $scopeText = '';
+// Without a choice the screen compares the last months, not every file (D2E-c, §39.5).
+$periods = new FilePeriods(is_array($loaded) ? $loaded : array(), MatchRules::edgeDays(DolibarrLedger::settings(MatchRules::SETTINGS)));
+$defaultScope = false;
 if (is_array($loaded)) {
 	$fileIds = array_column($loaded, 'evidence');
+	$recentFiles = $periods->recent();
 	$ticked = array_values(array_filter(array_map('intval', (array) GETPOST('evidence', 'array:int'))));
 	$submitted = GETPOSTINT('scope') === 1;
 	// "Only the files ticked on this page" leaves out the files on the other pages of the list.
 	$onlyTicked = GETPOSTINT('only') === 1;
 	$sent = $onlyTicked ? '' : GETPOST('files', 'alphanohtml');
-	$scope = FileScope::requested($fileIds, $sent, $onlyTicked ? '' : GETPOST('shown', 'alphanohtml'), $ticked, $submitted);
+	$scope = FileScope::requested($fileIds, $recentFiles, $sent, $onlyTicked ? '' : GETPOST('shown', 'alphanohtml'), $ticked, $submitted);
 	if ($scope === null) {
 		$scope = EvidenceRegistry::REFUSED_UNKNOWN_EVIDENCE;
-		// Not the default scope: the next form or redirect would take every file.
+		// Not the default scope: the next form or redirect would take files nobody chose.
 		$scopeText = FileScope::NONE;
-	} elseif ($sent !== '' || $ticked !== array() || $submitted) {
-		// Without a choice the default scope stays open: a file loaded later belongs to it (D2E-c).
+	} elseif ($sent === FileScope::ALL && !$submitted) {
+		$scopeText = FileScope::ALL;
+	} elseif ($sent !== '' || ($scope !== $recentFiles && ($ticked !== array() || $submitted))) {
 		$scopeText = FileScope::encode($scope, $fileIds);
+	} else {
+		// The default scope, also confirmed unchanged, and FileScope::ALL stay open: a file loaded later belongs to them.
+		$defaultScope = true;
 	}
 }
+$edge = $periods->edge(is_array($scope) ? $scope : array());
 $listPages = new ListPages((array) GETPOST('listpage', 'array:int'), ReconcileScreen::ROWS_PER_PAGE);
 // What every link and form of the view carries: account, chosen files, page of each list.
 $viewState = array('accountid' => (string) $accountId) + ($scopeText === '' ? array() : array('files' => $scopeText));
@@ -229,7 +242,7 @@ if ($action !== '' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 				setEventMessages($langs->trans('BANKIMPORT_Reconcile_Invalidated', count($result['invalidated'])), null, 'warnings');
 			}
 		} else {
-			$result = $register->acceptProposed($accountId, $scope, TimeBudget::ofRequest(), ReconcileScreen::ACCEPT_ALL_LIMIT, $user);
+			$result = $register->acceptProposed($accountId, $scope, TimeBudget::ofRequest(), ReconcileScreen::ACCEPT_ALL_LIMIT, $user, $defaultScope ? $edge : null);
 			$tried = $result['accepted'] + $result['refused'];
 			if ($result['refusal'] !== null) {
 				setEventMessages($refusal($result['refusal']), null, 'errors');
@@ -455,15 +468,32 @@ if ($ledger !== null) {
 	}
 	$chosen = is_array($scope) ? $scope : array();
 	// Years of the loaded statements as ready choices, so nobody ticks hundreds of daily files.
-	$years = ReconcileScreen::filesByYear($loaded);
+	$years = $periods->byYear();
+	// Another scope has other lists, so their pages start again.
+	$filesUrl = static function (string $files) use ($accountId): string {
+		return dol_escape_htmltag(dol_buildpath(ReconcileScreen::PAGE_PATH, 1).'?'.http_build_query(array('accountid' => $accountId) + ($files === '' ? array() : array('files' => $files))));
+	};
 	if (count($years) > 1) {
-		// Another scope has other lists, so their pages start again.
-		$filesUrl = dol_buildpath(ReconcileScreen::PAGE_PATH, 1).'?accountid='.$accountId;
-		print '<div>'.$langs->trans('BANKIMPORT_Reconcile_FilesOf').' <a href="'.dol_escape_htmltag($filesUrl).'">'.$langs->trans('BANKIMPORT_Reconcile_AllFiles').'</a>';
+		print '<div>'.$langs->trans('BANKIMPORT_Reconcile_FilesOf').' <a href="'.$filesUrl('').'">'.$langs->trans('BANKIMPORT_Reconcile_RecentFiles', FilePeriods::DEFAULT_MONTHS).'</a>';
 		foreach ($years as $year => $ids) {
-			print ' · <a href="'.dol_escape_htmltag($filesUrl.'&files='.FileScope::encode($ids, $fileIds)).'">'.((int) $year).'</a>';
+			print ' · <a href="'.$filesUrl(FileScope::encode($ids, $fileIds)).'">'.((int) $year).'</a>';
 		}
-		print '</div>';
+		print ' · <a href="'.$filesUrl(FileScope::ALL).'">'.$langs->trans('BANKIMPORT_Reconcile_AllFiles').'</a></div>';
+	}
+	// Nothing is left out silently: which period this is, how many statements are not part of it (§39.5).
+	$omittedTexts = array();
+	if ($edge->omittedStatements() > 0) {
+		$period = $periods->recentPeriod();
+		$omittedTexts[] = $defaultScope && $period !== null
+			? $langs->trans('BANKIMPORT_Reconcile_RecentOnly', FilePeriods::DEFAULT_MONTHS, $day($period[0]), $day($period[1]), $edge->omittedStatements())
+			: $langs->trans('BANKIMPORT_Reconcile_ChosenOnly', $edge->omittedStatements());
+	}
+	if ($edge->omittedNotifications() > 0) {
+		$omittedTexts[] = $langs->trans('BANKIMPORT_Reconcile_NotificationsOmitted', $edge->omittedNotifications());
+	}
+	if ($chosen !== array() && $omittedTexts !== array()) {
+		print '<div class="info">'.implode('<br>', $omittedTexts);
+		print ' <a class="button smallpaddingimp" href="'.$filesUrl(FileScope::ALL).'">'.$langs->trans('BANKIMPORT_Reconcile_CompareAll').'</a></div>';
 	}
 	$shownFiles = $listPages->slice('files', $loaded);
 	print '<form method="get" action="'.dol_buildpath(ReconcileScreen::PAGE_PATH, 1).'">';
@@ -519,6 +549,11 @@ if ($ledger !== null) {
 				};
 			}
 		}
+		// A gap of the balances between two chosen statements says nothing when a statement between them is left out.
+		$gapOmitted = static function (array $check) use ($edge, $periods, $chosen): bool {
+			return $edge->omittedStatements() > 0 && $check['check'] === 'continuity' && $check['status'] === StatementChecks::STATUS_MISMATCH
+				&& $periods->omittedBetween($chosen, substr((string) $check['detail'], strlen(StatementChecks::GAP_FROM_STATEMENT)), (string) $check['stmt']);
+		};
 		$checkCount = 0;
 		foreach (array_merge($outcome->statements, array(array('statementId' => '', 'checks' => $outcome->continuity))) as $statement) {
 			foreach ($statement['checks'] as $check) {
@@ -526,22 +561,25 @@ if ($ledger !== null) {
 					$checkCount++;
 					continue;
 				}
-				$rows[] = static function () use ($check, $amount, $label, $text, $langs): string {
+				$rows[] = static function () use ($check, $gapOmitted, $amount, $label, $text, $langs): string {
+					$unknown = $gapOmitted($check);
 					$shown = static function ($value) use ($check, $amount): string {
 						return is_int($value) && in_array($check['check'], StatementChecks::AMOUNT_CHECKS, true) ? $amount($value) : (string) $value;
 					};
 					$compared = is_int($check['expected']) || is_int($check['actual'])
 						? $langs->trans('BANKIMPORT_Reconcile_ExpectedActual', $shown($check['expected']), $shown($check['actual'])) : '';
 					return '<tr class="oddeven"><td>'.$text((string) $check['stmt']).'</td><td>'.$label(ReconcileScreen::KEY_CHECK, $check['check']).'</td>'
-						.'<td>'.$label(ReconcileScreen::KEY_STATUS, $check['status']).'</td>'
-						.'<td>'.$label(ReconcileScreen::KEY_CHECK_DETAIL, (string) $check['detail']).' '.$text((string) $check['ref']).' '.dol_escape_htmltag($compared).'</td></tr>';
+						.'<td>'.$label(ReconcileScreen::KEY_STATUS, $unknown ? StatementChecks::STATUS_SKIPPED : $check['status']).'</td>'
+						.'<td>'.$label(ReconcileScreen::KEY_CHECK_DETAIL, (string) $check['detail']).' '.$text((string) $check['ref']).' '.dol_escape_htmltag($compared)
+						.($unknown ? ' '.$langs->trans('BANKIMPORT_Reconcile_MaybeOmitted') : '').'</td></tr>';
 				};
 			}
 		}
 		foreach ((array) ($outcome->link['unlinked'] ?? array()) as $unlinked) {
-			$rows[] = static function () use ($unlinked, $label, $text, $langs): string {
+			$rows[] = static function () use ($unlinked, $edge, $label, $text, $langs): string {
 				return '<tr class="oddeven"><td>'.$text((string) $unlinked['notificationId']).'</td><td>'.$langs->trans('BANKIMPORT_Reconcile_NotificationUnlinked').'</td>'
-					.'<td></td><td>'.$label(ReconcileScreen::KEY_UNLINKED, (string) ($unlinked['reason'] ?? '')).'</td></tr>';
+					.'<td></td><td>'.$label(ReconcileScreen::KEY_UNLINKED, (string) ($unlinked['reason'] ?? ''))
+					.($edge->omittedStatements() > 0 && ($unlinked['reason'] ?? '') === CamtDetailLinker::REASON_NO_MATCH ? ' '.$langs->trans('BANKIMPORT_Reconcile_MaybeOmitted') : '').'</td></tr>';
 			};
 		}
 		foreach ((array) ($outcome->link['conflicts'] ?? array()) as $linkConflict) {
@@ -615,24 +653,29 @@ if ($ledger !== null) {
 			return preg_match('/^\((.*)\)$/', $value, $key) === 1 ? $langs->trans($key[1]) : $value;
 		};
 
+		// Date of an item; an open one near statements outside the scope may belong to an entry this run does not see.
+		$itemDay = static function (string $date, bool $open) use ($edge, $day, $langs): string {
+			return $day($date).($open && $edge->isNear($date) ? ' <span class="opacitymedium" title="'.dol_escape_htmltag($langs->trans('BANKIMPORT_Reconcile_NearOmittedHelp')).'">'.$langs->trans('BANKIMPORT_Reconcile_NearOmitted').'</span>' : '');
+		};
+
 		// Cells of a bank position (date, amount, description) and of a line (link, date, amount, label).
-		$bankCells = static function (string $identity) use ($positions, $day, $amount, $text, $label): string {
+		$bankCells = static function (string $identity, bool $open = true) use ($positions, $itemDay, $amount, $text, $label): string {
 			$position = $positions->find($identity);
 			if ($position === null) {
 				return '<td colspan="3"><span class="opacitymedium">'.$label(ReconcileScreen::KEY_REFUSED, DecisionRegister::ERROR_UNKNOWN_BANK_ITEM).'</span></td>';
 			}
 			$description = $positions->description($identity);
 			$level = $position['level'] === ReconcileEngine::LEVEL_DETAIL ? $label(ReconcileScreen::KEY_LEVEL, $position['level']).' · ' : '';
-			return '<td>'.$day($position['bookingDate']).'</td><td class="right nowraponall">'.$amount($position['amountMinor']).'</td>'
+			return '<td>'.$itemDay($position['bookingDate'], $open).'</td><td class="right nowraponall">'.$amount($position['amountMinor']).'</td>'
 				.'<td>'.$level.$text(ReconcileScreen::describe($description['name'], $description['text'])).'</td>';
 		};
-		$lineCells = static function (int $lineId) use ($lines, $labels, $day, $amount, $text, $lineLink, $lineLabel): string {
+		$lineCells = static function (int $lineId, bool $open = true) use ($lines, $labels, $itemDay, $amount, $text, $lineLink, $lineLabel): string {
 			$line = $lines[$lineId] ?? null;
 			$link = $lineLink($lineId);
 			if (!$line instanceof LedgerLine) {
 				return '<td>'.$link.'</td><td colspan="3"></td>';
 			}
-			return '<td>'.$link.'</td><td>'.$day($line->operationDate).'</td><td class="right nowraponall">'.$amount($line->amountMinor).'</td>'
+			return '<td>'.$link.'</td><td>'.$itemDay($line->operationDate, $open).'</td><td class="right nowraponall">'.$amount($line->amountMinor).'</td>'
 				.'<td>'.$text($lineLabel($labels[$lineId] ?? '')).'</td>';
 		};
 		$flags = static function (array $codes) use ($label): string {
@@ -659,18 +702,25 @@ if ($ledger !== null) {
 
 		// Pairs: proposals of the engine and confirmed decisions.
 		$section('BANKIMPORT_Reconcile_Pairs');
-		$proposed = count(array_filter($match->pairs, static function (array $p): bool {
+		$proposals = array_values(array_filter($match->pairs, static function (array $p): bool {
 			return $p['state'] === ReconcileEngine::STATE_PROPOSED;
 		}));
+		$nearOmitted = count($proposals) - count($edge->pairsInside($proposals, $positions, $outcome->ledgerLines));
+		// Who chooses files decides about all their pairs; the default scope leaves the pairs at its edge to a look.
+		$proposed = count($proposals) - ($defaultScope ? $nearOmitted : 0);
 		if ($proposed > 0) {
 			print '<form method="post" action="'.dol_buildpath(ReconcileScreen::PAGE_PATH, 1).'">'.$hidden;
 			print '<input type="hidden" name="action" value="acceptall"><input type="submit" class="button" value="'.$langs->trans('BANKIMPORT_Reconcile_AcceptAll', $proposed).'"></form>';
 		}
+		if ($nearOmitted > 0) {
+			print '<div class="info">'.$langs->trans($defaultScope ? 'BANKIMPORT_Reconcile_AcceptAllNotNearOmitted' : 'BANKIMPORT_Reconcile_AcceptAllNearOmitted', $nearOmitted).'</div>';
+		}
 		print '<table class="noborder centpercent"><tr class="liste_titre">'.$bankHead.$lineHead.'<td>'.$langs->trans('BANKIMPORT_Reconcile_Basis').'</td><td>'.$langs->trans('BANKIMPORT_Preview_Col_Status').'</td><td></td></tr>';
 		foreach ($shown['pairs'] as $pair) {
-			print '<tr class="oddeven">'.$bankCells($pair['bankIdentity']).$lineCells($pair['ledgerLineId']);
+			$open = $pair['state'] === ReconcileEngine::STATE_PROPOSED;
+			print '<tr class="oddeven">'.$bankCells($pair['bankIdentity'], $open).$lineCells($pair['ledgerLineId'], $open);
 			print '<td>'.$label(ReconcileScreen::KEY_BASIS, $pair['basis']).'</td><td>'.$label(ReconcileScreen::KEY_STATE, $pair['state']).'</td><td class="nowraponall">';
-			if ($pair['state'] === ReconcileEngine::STATE_PROPOSED) {
+			if ($open) {
 				print $pairForm(PriorAssignment::TYPE_ACCEPT, $pair['bankIdentity'], $pair['ledgerLineId'], 'BANKIMPORT_Reconcile_Accept').' ';
 				print $pairForm(PriorAssignment::TYPE_REJECT, $pair['bankIdentity'], $pair['ledgerLineId'], 'BANKIMPORT_Reconcile_Reject');
 			} elseif ($pair['decisionId'] !== null) {
@@ -812,7 +862,7 @@ if ($ledger !== null) {
 		$section('BANKIMPORT_Reconcile_ReconciledElsewhere');
 		print '<table class="noborder centpercent"><tr class="liste_titre">'.$lineHead.'</tr>';
 		foreach ($shown['elsewhere'] as $item) {
-			print '<tr class="oddeven">'.$lineCells($item['ledgerLineId']).'</tr>';
+			print '<tr class="oddeven">'.$lineCells($item['ledgerLineId'], false).'</tr>';
 		}
 		if ($match->reconciledElsewhere === array()) {
 			$none(4);
@@ -850,6 +900,9 @@ if ($ledger !== null) {
 		if ($match->bridge === null) {
 			print '<tr class="oddeven"><td>'.$label(ReconcileScreen::KEY_BRIDGE_UNAVAILABLE, (string) $match->bridgeUnavailableReason).'</td></tr>';
 		} else {
+			if ($edge->omittedStatements() > 0 && $match->bridge[ReconciliationBridge::DIFFERENCE] !== 0) {
+				print '<tr class="oddeven"><td colspan="2">'.$langs->trans('BANKIMPORT_Reconcile_BridgeOmitted').'</td></tr>';
+			}
 			foreach ($match->bridge as $key => $minor) {
 				$strong = $key === ReconciliationBridge::DIFFERENCE && $minor !== 0;
 				print '<tr class="oddeven"><td>'.$label(ReconcileScreen::KEY_BRIDGE, $key).'</td><td class="right'.($strong ? ' error' : '').'">'.$amount($minor).'</td></tr>';
@@ -873,7 +926,7 @@ if ($ledger !== null) {
 				if ($item === null) {
 					print '<td colspan="3"></td>';
 				} elseif ($positions->find($item['identity']) !== null) {
-					print $bankCells($item['identity']);
+					print $bankCells($item['identity'], false);
 				} else {
 					print '<td>'.$day($item['bookingDate']).'</td><td class="right nowraponall">'.$amount($item['amountMinor']).'</td><td><span class="opacitymedium">'.$langs->trans('BANKIMPORT_Reconcile_OutsideScope').'</span></td>';
 				}

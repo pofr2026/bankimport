@@ -421,15 +421,137 @@ final class ReconcilePageTest extends TestCase
                 $entries[] = ['cd' => 'CRDT', 'amount' => $amount, 'bookingDate' => $date, 'ref' => 'WY-' . $account . '-' . $file . '-' . $i];
                 LedgerFixture::line($db, $user, $account, $date, $amount);
             }
-            $content = (new CamtFixtureBuilder())->messageId('MSG-WY-' . $account . '-' . $file)->statement([
-                'id' => 'STMT-WY-' . $file, 'seq' => (string) ($file + 1), 'from' => $date, 'to' => $date,
-                'currency' => LedgerFixture::currency($db, $account), 'entries' => $entries,
-            ])->toXml();
-            $result = (new EvidenceRegistry($db))->ingest($account, $content, EvidenceRegistry::CHANNEL_UPLOAD, $user);
-            self::assertNull($result['refusal']);
-            $evidence[] = (int) $result['evidence'];
+            $evidence[] = self::load($account, $file + 1, $date, $entries);
         }
         return ['account' => $account, 'evidence' => $evidence];
+    }
+
+    /** Wczytuje wyciąg dnia $date z numerem $number; zwraca numer dowodu. */
+    private static function load(int $account, int $number, string $date, array $entries, string $opening = '0.00'): int
+    {
+        global $db, $user;
+        $content = (new CamtFixtureBuilder())->messageId('MSG-WY-' . $account . '-' . $number)->statement([
+            'id' => 'STMT-WY-' . $number, 'seq' => (string) $number, 'from' => $date, 'to' => $date, 'opening' => $opening,
+            'currency' => LedgerFixture::currency($db, $account), 'entries' => $entries,
+        ])->toXml();
+        $result = (new EvidenceRegistry($db))->ingest($account, $content, EvidenceRegistry::CHANNEL_UPLOAD, $user);
+        self::assertNull($result['refusal']);
+        return (int) $result['evidence'];
+    }
+
+    /**
+     * Rachunek z wyciągiem na każdy dzień z $dates: jeden wpis 10.00 (potem 11.00…) z linią z tego dnia i salda
+     * ciągłe od pierwszego do ostatniego.
+     *
+     * @param list<string> $dates od najstarszego
+     * @return array{account: int, evidence: list<int>, lines: list<int>}
+     */
+    private static function statementsOn(array $dates): array
+    {
+        global $db, $user;
+        $s = ['account' => LedgerFixture::reconcileAccount($db, $user), 'evidence' => [], 'lines' => []];
+        $balance = 0;
+        foreach ($dates as $i => $date) {
+            $amount = 1000 + 100 * $i;
+            $s['lines'][] = LedgerFixture::line($db, $user, $s['account'], $date, CamtFixtureBuilder::decimal($amount));
+            $s['evidence'][] = self::load($s['account'], $i + 1, $date, [
+                ['cd' => 'CRDT', 'amount' => CamtFixtureBuilder::decimal($amount), 'bookingDate' => $date, 'ref' => 'D2EC-' . $s['account'] . '-' . $i],
+            ], CamtFixtureBuilder::decimal($balance));
+            $balance += $amount;
+        }
+        return $s;
+    }
+
+    /** §39.5: bez wyboru ostatnie 12 miesięcy od końca najnowszego wyciągu; ekran nazywa okres i liczbę pominiętych. */
+    public function test_d2ec_the_screen_shows_the_last_twelve_months(): void
+    {
+        $s = self::statementsOn(['2023-05-05', '2024-01-15', '2024-02-10', '2024-03-01', '2025-02-28']);
+        $http = HttpSession::loginAsHarnessAdmin();
+        require_once DOL_DOCUMENT_ROOT . '/core/lib/date.lib.php';
+        $day = static fn(string $date): string => dol_print_date(dol_stringtotime($date, 1), 'day', 'gmt');
+
+        $page = ReconcilePage::view($http, $s['account']);
+        $this->assertSame([$s['evidence'][4], $s['evidence'][3], $s['evidence'][2]], self::ticked($page), 'z sąsiednim wyciągiem z 10 lutego');
+        self::assertProposed(3, $page);
+        $this->assertStringContainsString(ReconcilePage::text('BANKIMPORT_Reconcile_RecentOnly', 12, $day('2024-03-01'), $day('2025-02-28'), 2), $page);
+        $this->assertStringNotContainsString(ReconcilePage::text('BANKIMPORT_Reconcile_NearOmittedHelp'), $page, 'w okresie nic nie jest przy granicy');
+        self::assertNoRawKey($page);
+
+        $all = self::page($http, ['accountid' => $s['account'], 'files' => FileScope::ALL]);
+        self::assertProposed(5, $all);
+        $this->assertStringContainsString('<input type="hidden" name="files" value="' . FileScope::ALL . '">', $all, 'wybór całości zostaje przy akcji');
+        foreach (['RecentOnly', 'ChosenOnly', 'BridgeOmitted'] as $key) {
+            $this->assertStringNotContainsString(substr(ReconcilePage::text('BANKIMPORT_Reconcile_' . $key, '', '', '', ''), -60), $all, $key);
+        }
+
+        // Główny przycisk bez zmiany zaznaczeń zostawia zakres domyślny.
+        $same = ReconcilePage::chooseFiles($http, $page, self::ticked($page), ReconcilePage::text('BANKIMPORT_Reconcile_Recalculate'));
+        $this->assertStringContainsString(ReconcilePage::text('BANKIMPORT_Reconcile_RecentOnly', 12, $day('2024-03-01'), $day('2025-02-28'), 2), $same);
+        $this->assertStringNotContainsString('<input type="hidden" name="files"', $same);
+
+        // Nowszy wyciąg wczytany później przesuwa okres bez zmiany adresu.
+        $newest = self::load($s['account'], 6, '2025-04-30', []);
+        $this->assertSame([$newest, $s['evidence'][4]], self::ticked(ReconcilePage::view($http, $s['account'])));
+    }
+
+    /** §39.5: przy pominiętych wyciągach pozycje są oznaczone, a „przyjmij wszystkie” ich nie bierze. */
+    public function test_d2ec_items_near_omitted_statements_are_marked_and_not_accepted_together(): void
+    {
+        $s = self::statementsOn(['2024-02-08', '2024-02-10', '2024-03-20', '2025-02-28']);
+        [$old, $near, $inside, $last] = $s['evidence'];
+        $http = HttpSession::loginAsHarnessAdmin();
+        $mark = 'title="' . dol_escape_htmltag(ReconcilePage::text('BANKIMPORT_Reconcile_NearOmittedHelp')) . '"';
+
+        $page = ReconcilePage::view($http, $s['account']);
+        $this->assertSame([$last, $inside, $near], self::ticked($page));
+        self::assertProposed(2, $page);
+        $this->assertSame(3, substr_count($page, $mark), 'para z 10 lutego i linia z 8 lutego, której wyciąg jest pominięty');
+        $this->assertStringContainsString(ReconcilePage::text('BANKIMPORT_Reconcile_AcceptAllNotNearOmitted', 1), $page);
+
+        $done = ReconcilePage::act($http, 'acceptall', $s['account']);
+        $this->assertTrue(ImportPage::showsMessage($done, ReconcilePage::text('BANKIMPORT_Reconcile_AcceptedAll', 2, 0)));
+        $accepted = array_merge(...array_map(static fn($decision): array => $decision->ledgerLineIds(), (new DecisionRegister($GLOBALS['db']))->effective($s['account'])));
+        sort($accepted);
+        $this->assertSame([$s['lines'][2], $s['lines'][3]], $accepted);
+        $this->assertSame(3, substr_count($done, $mark), 'przyjęte pary nie są oznaczone');
+
+        // Własny wybór plików: para przy granicy jest oznaczona, ale o jej przyjęciu decyduje użytkownik.
+        $own = ReconcilePage::view($http, $s['account'], [$near]);
+        self::assertProposed(1, $own);
+        $this->assertStringContainsString(ReconcilePage::text('BANKIMPORT_Reconcile_AcceptAllNearOmitted', 1), $own);
+        $this->assertTrue(ImportPage::showsMessage(ReconcilePage::act($http, 'acceptall', $s['account'], ['files' => (string) $near]), ReconcilePage::text('BANKIMPORT_Reconcile_AcceptedAll', 1, 0)));
+    }
+
+    /** §39.5: pominięty wyciąg w środku wyboru nie wygląda jak przerwa sald, a prawdziwa przerwa jest widoczna. */
+    public function test_d2ec_omitted_statements_are_no_gap_of_the_balances(): void
+    {
+        $s = self::statementsOn(['2025-01-10', '2025-01-20', '2025-02-28']);
+        $http = HttpSession::loginAsHarnessAdmin();
+        $continuity = static fn(string $status): string => '<td>' . ReconcilePage::text(ReconcileScreen::KEY_CHECK . 'continuity') . '</td><td>'
+            . ReconcilePage::text(ReconcileScreen::KEY_STATUS . $status) . '</td>';
+
+        $this->assertStringNotContainsString($continuity('mismatch'), ReconcilePage::view($http, $s['account']));
+        $part = ReconcilePage::view($http, $s['account'], [$s['evidence'][0], $s['evidence'][2]]);
+        $this->assertStringContainsString(ReconcilePage::text('BANKIMPORT_Reconcile_ChosenOnly', 1), $part);
+        $this->assertStringNotContainsString($continuity('mismatch'), $part);
+        $this->assertStringContainsString($continuity('skipped'), $part);
+        $this->assertStringContainsString(ReconcilePage::text('BANKIMPORT_Reconcile_MaybeOmitted'), $part);
+
+        $gap = self::load($s['account'], 4, '2025-03-01', [], '999.00');
+        $this->assertStringContainsString($continuity('mismatch'), ReconcilePage::view($http, $s['account'], [$s['evidence'][2], $gap]));
+    }
+
+    /** §39.5: dwa wyciągi jednego dnia; ciągłość zakresu domyślnego jest taka jak przy wszystkich plikach. */
+    public function test_d2ec_two_statements_of_one_day_are_no_gap(): void
+    {
+        $s = self::statementsOn(['2023-01-10', '2025-01-10', '2025-01-10', '2025-02-28']);
+        $http = HttpSession::loginAsHarnessAdmin();
+        $gap = ReconcilePage::text(ReconcileScreen::KEY_CHECK . 'continuity');
+
+        $this->assertStringNotContainsString($gap, self::page($http, ['accountid' => $s['account'], 'files' => FileScope::ALL]));
+        $page = ReconcilePage::view($http, $s['account']);
+        $this->assertCount(3, self::ticked($page));
+        $this->assertStringNotContainsString($gap, $page);
     }
 
     private static function page(HttpSession $http, array $query): string
@@ -457,7 +579,7 @@ final class ReconcilePageTest extends TestCase
         [$a, $b, $c, $d] = $s['evidence'];
         $http = HttpSession::loginAsHarnessAdmin();
 
-        self::assertProposed(4, ReconcilePage::view($http, $s['account']), 'zakres domyślny: wszystkie pliki (D2E-c)');
+        self::assertProposed(4, ReconcilePage::view($http, $s['account']), 'zakres domyślny: pliki z jednego roku mieszczą się w całości (D2E-c)');
         $old = ReconcilePage::view($http, $s['account'], [$a, $b, $d]);
         self::assertProposed(3, $old);
         $this->assertSame([$d, $b, $a], self::ticked($old));

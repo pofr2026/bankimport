@@ -366,7 +366,8 @@ final class EvidenceRegistry
      * of the result screen, §31): statement ids masked as in the headers, period, sequence number.
      *
      * @return list<array{evidence: int, date: string, messageType: string, channel: string,
-     *               statements: list<array{statementId: ?string, dateFrom: ?string, dateTo: ?string, seq: ?string}>}>|string
+     *               statements: list<array{statementId: ?string, dateFrom: ?string, dateTo: ?string, seq: ?string,
+     *               fingerprint: string}>}>|string
      *         or a refusal
      */
     public function loaded(int $accountId)
@@ -376,7 +377,7 @@ final class EvidenceRegistry
             return $account;
         }
         $rows = $this->select(
-            'SELECT e.rowid, e.date_creation, e.message_type, e.channel, h.statement_id, h.date_from, h.date_to, h.electronic_seq_nb FROM '
+            'SELECT e.rowid, e.date_creation, e.message_type, e.channel, s.fingerprint, h.statement_id, h.date_from, h.date_to, h.electronic_seq_nb FROM '
             . MAIN_DB_PREFIX . self::EVIDENCE_TABLE . ' AS e JOIN ' . MAIN_DB_PREFIX . self::SOURCE_TABLE . ' AS s ON s.fk_evidence = e.rowid'
             . ' LEFT JOIN ' . MAIN_DB_PREFIX . self::HEADER_TABLE . ' AS h ON h.fk_account = s.fk_account AND h.fingerprint = s.fingerprint'
             . ' WHERE s.fk_account = ' . $accountId . ' ORDER BY e.rowid DESC, s.statement_index'
@@ -396,6 +397,7 @@ final class EvidenceRegistry
                 'dateFrom'    => $row->date_from === null ? null : substr((string) $row->date_from, 0, 10),
                 'dateTo'      => $row->date_to === null ? null : substr((string) $row->date_to, 0, 10),
                 'seq'         => $row->electronic_seq_nb === null ? null : (string) $row->electronic_seq_nb,
+                'fingerprint' => (string) $row->fingerprint,
             );
         }
         return array_values($files);
@@ -404,7 +406,7 @@ final class EvidenceRegistry
     /**
      * Scope of a reconcile run (D2E-c, DH2-e): the given evidence ids, or, when none are given, every
      * file loaded for the account (an empty list when nothing is loaded). For the
-     * read facade; the screen has the same default and also "no file chosen" (FileScope::requested()).
+     * read facade; the screen has its own default, the last months (FilePeriods, §39.5).
      *
      * @param list<int>|null $evidenceIds
      * @return list<int>|string evidence ids, or a loaded() refusal

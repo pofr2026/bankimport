@@ -103,28 +103,6 @@ final class ReconcileScreen
         return $text === $key ? self::label($langs, self::KEY_REFUSED, $code) : $text;
     }
 
-    /**
-     * The loaded files by the year in which a statement of theirs ends, newest year first.
-     *
-     * @param list<array{evidence: int, statements: list<array{dateFrom: ?string, dateTo: ?string}>}> $loaded
-     *        EvidenceRegistry::loaded()
-     * @return array<int, list<int>> evidence ids in the order given; files without a period are in no year
-     */
-    public static function filesByYear(array $loaded): array
-    {
-        $years = [];
-        foreach ($loaded as $file) {
-            foreach ($file['statements'] as $statement) {
-                $date = $statement['dateTo'] ?? $statement['dateFrom'];
-                if ($date !== null) {
-                    $years[(int) substr($date, 0, 4)][$file['evidence']] = $file['evidence'];
-                }
-            }
-        }
-        krsort($years);
-        return array_map('array_values', $years);
-    }
-
     public static function importFileName(string $sha256): string
     {
         return self::IMPORT_FILE_PREFIX . substr($sha256, 0, self::IMPORT_FILE_HASH_LENGTH) . self::IMPORT_FILE_EXTENSION;

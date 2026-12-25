@@ -13,7 +13,9 @@ namespace BankImport;
  */
 final class FileScope
 {
-    /** No file chosen; without any text the default scope applies (D2E-c). */
+    /** Every file of the account, also one loaded later; without any text the default scope applies (D2E-c). */
+    public const ALL = 'all';
+    /** No file chosen. */
     public const NONE = '0';
 
     private const RANGE = '-';
@@ -55,6 +57,9 @@ final class FileScope
         if ($text === self::NONE) {
             return array();
         }
+        if ($text === self::ALL) {
+            return $files;
+        }
         $places = array_flip($files);
         $chosen = array();
         foreach (explode(self::SEPARATOR, $text) as $range) {
@@ -77,19 +82,20 @@ final class FileScope
      * of earlier versions send only the ticked ids.
      *
      * @param list<int> $files
+     * @param list<int> $default   files of the default scope
      * @param string    $scope     encoded scope, '' = none sent
      * @param string    $shown     encoded files the form showed, '' = not sent
      * @param list<int> $ticked    ids of the ticked files
-     * @param bool      $submitted the choice was submitted: no file ticked then means none, not every file
+     * @param bool      $submitted the choice was submitted: no file ticked then means none, not the default scope
      * @return list<int>|null null = refused, see decode()
      */
-    public static function requested(array $files, string $scope, string $shown, array $ticked, bool $submitted): ?array
+    public static function requested(array $files, array $default, string $scope, string $shown, array $ticked, bool $submitted): ?array
     {
         if (array_diff($ticked, $files) !== array()) {
             return null;
         }
         if ($scope === '') {
-            $before = $shown === '' && ($submitted || $ticked !== array()) ? array() : $files;
+            $before = $shown === '' && ($submitted || $ticked !== array()) ? array() : $default;
         } else {
             $before = self::decode($scope, $files);
         }

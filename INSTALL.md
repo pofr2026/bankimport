@@ -125,6 +125,8 @@ Grösse: Der Empfänger verarbeitet nur Pakete in einem Segment. EBICS-Segmente 
 
 ### Zu viele Buchungen für einen Abgleich
 
+Ohne Auswahl gleicht das Modul die letzten 12 Monate bis zum Ende des neusten geladenen Auszugs ab, samt den Auszügen direkt davor. Ältere Auszüge nennt die Seite mit ihrer Anzahl; **Alle Dateien abgleichen** oder ein Jahr bezieht sie ein.
+
 Meldet der Abgleich, dass die ausgewählten Dateien zu viele Buchungen für den Speicher enthalten, wählen Sie weniger Dateien aus, zum Beispiel ein Jahr, oder erhöhen Sie `memory_limit` in der PHP-Konfiguration. Mit 256 MB lassen sich ungefähr 25 000 Buchungen auf einmal abgleichen. Bei einer Sammelbuchung zählt jede enthaltene Zahlung.
 
 ### Beschädigte Archivdatei

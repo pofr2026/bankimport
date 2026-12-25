@@ -115,7 +115,7 @@ final class ReconcileReadApiTest extends TestCase
         $this->assertSame([['iban' => null, 'otherId' => self::OTHER_ID], [], null], [$open['counterpartyAccount'], $open['ledgerLineIds'], $open['pairState']]);
         $this->assertSame('PMNT', $open['bankTransactionCode']['domain'], 'the builder default code');
         $this->assertSame($result, self::api()->positions($s['account'], [$s['evidence']]), 'the scope given explicitly');
-        $this->assertSame($result, self::api()->positions($s['account'], []), 'an empty scope means every file, as on the screen');
+        $this->assertSame($result, self::api()->positions($s['account'], []), 'an empty scope means every file');
         $this->assertSame([], $instance->changesInsideTheModule(InstanceSnapshot::capture($db)), 'the facade writes nothing in the module');
         $this->assertSame([], $instance->changesOutsideTheModule(InstanceSnapshot::capture($db)), 'nor outside it');
 

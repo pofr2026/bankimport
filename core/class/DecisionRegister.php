@@ -201,17 +201,21 @@ final class DecisionRegister
      * nothing to do with the pair (e.g. the database does not answer): the next pair would meet it too.
      *
      * @param list<int> $evidenceIds
+     * @param ScopeEdge|null $edge leaves out the pairs near its omitted statements (§39.5); null takes every pair
      * @return array{refusal: ?string, proposed: int, accepted: int, refused: int, invalidated: int}
      *         `proposed`: pairs proposed at the start; those neither accepted nor refused are left for the next
      *         call. `refusal` may come with accepted pairs: what ended the loop
      */
-    public function acceptProposed(int $accountId, array $evidenceIds, TimeBudget $budget, int $limit, \User $user): array
+    public function acceptProposed(int $accountId, array $evidenceIds, TimeBudget $budget, int $limit, \User $user, ?ScopeEdge $edge = null): array
     {
         $outcome = $this->result($accountId, $evidenceIds);
         $proposed = array_values(array_filter(
             $outcome->match === null ? array() : $outcome->match->pairs,
             static fn(array $pair): bool => $pair['state'] === ReconcileEngine::STATE_PROPOSED
         ));
+        if ($edge !== null && $proposed !== array()) {
+            $proposed = $edge->pairsInside($proposed, $outcome->positions, $outcome->ledgerLines);
+        }
         $done = array('refusal' => $outcome->refusal, 'proposed' => count($proposed), 'accepted' => 0, 'refused' => 0, 'invalidated' => 0);
         $proposed = array_slice($proposed, 0, $limit);
         // The runs of the loop need the memory of this one.
