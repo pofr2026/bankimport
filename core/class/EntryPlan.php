@@ -26,7 +26,8 @@ require_once __DIR__ . '/StatementValue.php';
  *     rows. The glue reads the dates and the CSV amount (StatementValue) and passes them in.
  *   - The fee line's human label: only the BASE text ("Bank fee") is passed in, composed by
  *     the caller from the lang file. This class stays i18n-agnostic, exactly like FeeSplitter.
- *   - Duplicate detection (ImportedEntries) and the write (Account::addline) — both DB.
+ *   - Duplicate detection (ImportedEntries reads the lines, EntryRecognition decides) and the write
+ *     (Account::addline).
  *
  * Plan shape (returned by both planners):
  *   [
@@ -105,8 +106,8 @@ class EntryPlan
             $isSplit = false;
         } else {
             // The two lines MUST carry different import keys (ImportKey hashes only the ref when
-            // present and ignores the amount), so the fee line's ref is salted with ':fee'.
-            $feeRef = ($transactionId !== '') ? $transactionId . ':fee' : '';
+            // present and ignores the amount), so the fee line's ref is salted.
+            $feeRef = ($transactionId !== '') ? self::feeReference($transactionId) : '';
             $feeLabel = self::buildFeeLabel($feeLabelBase, $label);
             $lines = array(
                 array(
@@ -144,6 +145,12 @@ class EntryPlan
             'lines'       => $lines,
             'line_ref'    => $lineRef,
         );
+    }
+
+    /** What the import key of an entry's fee line is made of instead of the entry's own reference. */
+    public static function feeReference(string $transactionId): string
+    {
+        return $transactionId . ':fee';
     }
 
     /**
