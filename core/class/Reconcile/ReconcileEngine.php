@@ -112,7 +112,7 @@ final class ReconcileEngine
     /**
      * Pozycje banku według tożsamości: wpisy oraz szczegóły wpisów rozwiniętych.
      *
-     * @var array<string, array{identity: string, level: string, order: array{0: int, 1: int, 2: int},
+     * @var array<string, array{identity: string, level: string, order: array{0: int, 1: int, 2: int, 3: string},
      *            amountMinor: int, currency: string, bookingDate: string, strongIds: StrongIds,
      *            entryIdentity: ?string, entry: ?CanonicalEntry}>
      */
@@ -129,7 +129,7 @@ final class ReconcileEngine
     private array $bankFlags = [];
     /** @var array<int, array<string, true>> */
     private array $lineFlags = [];
-    /** @var array<string, true> pary odrzucone decyzją `reject`: "tożsamość|linia" */
+    /** @var array<string, array<int, true>> pary odrzucone decyzją `reject`: tożsamość → linie */
     private array $rejected = [];
     /** @var array<string, array{0: string, 1: int}> tożsamość szczegółu → [tożsamość wpisu, miejsce szczegółu na liście] */
     private array $detailOwners = [];
@@ -174,10 +174,12 @@ final class ReconcileEngine
 
     private function collectPositions(): void
     {
-        $statements = $this->input->statements;
-        usort($statements, static fn(CanonicalStatement $a, CanonicalStatement $b): int => self::statementKey($a) <=> self::statementKey($b));
+        // Klucz (ze skrótem całej treści) liczony raz na wyciąg, nie przy każdym porównaniu sortowania.
+        $keys = array_map([self::class, 'statementKey'], $this->input->statements);
+        asort($keys);
 
-        foreach ($statements as $statementOrder => $statement) {
+        foreach (array_keys($keys) as $statementOrder => $index) {
+            $statement = $this->input->statements[$index];
             if ($statement->accountCurrency === $this->input->accountCurrency) {
                 $this->lastStatement = $statement;
             }
@@ -191,7 +193,7 @@ final class ReconcileEngine
                 $this->positions[$identity] = [
                     'identity'      => $identity,
                     'level'         => self::LEVEL_ENTRY,
-                    'order'         => [$statementOrder, $entry->entryIndex, -1],
+                    'order'         => [$statementOrder, $entry->entryIndex, -1, $identity],
                     'amountMinor'   => $entry->amountMinor,
                     'currency'      => $entry->currency,
                     'bookingDate'   => $entry->bookingDate,
@@ -338,7 +340,7 @@ final class ReconcileEngine
             } elseif ($type === PriorAssignment::TYPE_REJECT) {
                 foreach ($identities as $identity) {
                     foreach (array_keys($snapshots) as $lineId) {
-                        $this->rejected[$identity . '|' . $lineId] = true;
+                        $this->rejected[$identity][$lineId] = true;
                     }
                 }
             } elseif ($type === PriorAssignment::TYPE_EXPLAINED) {
@@ -478,9 +480,9 @@ final class ReconcileEngine
         $this->barDuplicateBankIds($identities);
         $this->barDuplicateLedgerIds();
         $repeated = $this->repeatedIds($identities);
-        $candidates = $this->candidates($identities, $repeated);
+        [$candidates, $plainLinks] = $this->candidates($identities, $repeated);
         $candidates = $this->pairByStrongId($candidates);
-        $this->pairOrGroup($candidates);
+        $this->pairOrGroup($candidates, $plainLinks);
         $this->flagRepeatedLeftOpen($identities, $repeated);
     }
 
@@ -676,23 +678,41 @@ final class ReconcileEngine
      * Wyjątkiem jest identyfikator powtórzony (`repeatedIds()`): tam niezgodny atrybut
      * oznacza po prostu inną ratę albo inny miesiąc, więc linia nie jest kandydatem.
      *
+     * Linia bez identyfikatorów o tej samej kwocie i z dniem w oknie jest kandydatem zawsze, poza parą
+     * odrzuconą. Takie linie nie są rozwijane w pary: pozycja dostaje połączenia z całymi dniami, więc
+     * wiele równych wpłat jednego dnia zajmuje pamięć liniowo, nie z kwadratem ich liczby (WY-6). Tylko
+     * pozycja z odrzuconą linią danego dnia ma z pozostałymi liniami tego dnia zwykłe pary.
+     *
      * @param list<string>        $identities
      * @param array<string, true> $repeated   wynik `repeatedIds()`
-     * @return list<array{bank: string, line: int, strong: ?string}>
+     * @return array{0: list<array{bank: string, line: int, strong: ?string}>, 1: array<string, array<string, list<int>>>}
+     *         [pary, tożsamość → klucz dnia "kwota|dzień" → wszystkie linie bez identyfikatorów tego dnia]
      */
     private function candidates(array $identities, array $repeated): array
     {
         $candidates = [];
+        $plainLinks = [];
         $found = [];
-        [$byAmount, $byStrongId] = $this->lineIndex();
+        [$plain, $identified, $byStrongId] = $this->lineIndex();
         foreach ($identities as $identity) {
             if (isset($this->bankSettled[$identity])) {
                 continue;
             }
             $position = $this->positions[$identity];
-            foreach ($this->linesWorthComparing($position, $byAmount, $byStrongId, $repeated) as $lineId) {
+            $rejected = $this->rejected[$identity] ?? [];
+            foreach ($this->daysInWindow($plain[$position['amountMinor']] ?? [], $position['bookingDate']) as $day => $lineIds) {
+                $allowed = array_diff($lineIds, array_keys($rejected));
+                if (count($allowed) === count($lineIds)) {
+                    $plainLinks[$identity][$position['amountMinor'] . '|' . $day] = $lineIds;
+                    continue;
+                }
+                foreach ($allowed as $lineId) {
+                    $candidates[] = ['bank' => $identity, 'line' => $lineId, 'strong' => null];
+                }
+            }
+            foreach ($this->linesWorthComparing($position, $identified, $byStrongId, $repeated) as $lineId) {
                 $line = $this->lines[$lineId];
-                if (isset($this->rejected[$identity . '|' . $lineId])) {
+                if (isset($rejected[$lineId])) {
                     continue;
                 }
                 [$relation, $kind] = StrongIds::relation($position['strongIds'], $line->strongIds);
@@ -740,27 +760,36 @@ final class ReconcileEngine
             $this->bankSettled[$conflict['bankIdentities'][0]] = self::SETTLED_CONFLICT;
             $this->lineSettled[$conflict['ledgerLineIds'][0]] = self::SETTLED_CONFLICT;
         }
-        return $this->stillOpen($candidates);
+        return [$this->stillOpen($candidates), $plainLinks];
     }
 
     /**
-     * Indeks otwartych linii według kwoty i według silnego identyfikatora. Pozycję banku
-     * trzeba porównać tylko z liniami o tej samej kwocie (kandydaci) i z liniami niosącymi
+     * Indeks otwartych linii według kwoty i dnia oraz według silnego identyfikatora. Pozycję banku
+     * trzeba porównać tylko z liniami o tej samej kwocie w oknie dat (kandydaci) i z liniami niosącymi
      * jej identyfikator (pary albo konflikty); reszta nie może dać ani jednego, ani drugiego.
-     * Bez indeksu przebieg jest iloczynem liczby pozycji i linii.
+     * Bez indeksu przebieg jest iloczynem liczby pozycji i linii; sama kwota nie wystarcza, bo stałe
+     * ceny powtarzają się przez całe lata (WY-1). Linie bez identyfikatorów są osobno: candidates()
+     * nie musi ich porównywać pojedynczo.
      *
-     * @return array{0: array<int, list<int>>, 1: array<string, list<int>>}
+     * @return array{0: array<int, array<int, list<int>>>, 1: array<int, array<int, list<int>>>, 2: array<string, list<int>>}
+     *         [bez identyfikatorów, z identyfikatorami: kwota → numer dnia → linie rosnąco; identyfikator → linie]
      */
     private function lineIndex(): array
     {
-        $byAmount = [];
+        $plain = [];
+        $identified = [];
         $byStrongId = [];
         foreach ($this->lines as $lineId => $line) {
             if (isset($this->lineSettled[$lineId])) {
                 continue;
             }
             if (!isset($this->foreignLines[$lineId])) {
-                $byAmount[$line->amountMinor][] = $lineId;
+                $day = $this->dayNumber($line->operationDate);
+                if ($line->strongIds->isEmpty()) {
+                    $plain[$line->amountMinor][$day][] = $lineId;
+                } else {
+                    $identified[$line->amountMinor][$day][] = $lineId;
+                }
             }
             foreach (StrongIds::KINDS_BY_PRIORITY as $kind) {
                 foreach ($line->strongIds->values($kind) as $value) {
@@ -768,19 +797,46 @@ final class ReconcileEngine
                 }
             }
         }
-        return [$byAmount, $byStrongId];
+        return [$plain, $identified, $byStrongId];
     }
 
     /**
-     * @param array<string, mixed>       $position
-     * @param array<int, list<int>>      $byAmount
-     * @param array<string, list<int>>   $byStrongId
-     * @param array<string, true>        $repeated   wynik `repeatedIds()`
+     * Dni z indeksu, które mieszczą się w oknie R6 księgowania.
+     *
+     * @param array<int, list<int>> $byDay numer dnia → linie
+     * @return array<int, list<int>>
+     */
+    private function daysInWindow(array $byDay, string $bookingDate): array
+    {
+        [$from, $to] = $this->window($bookingDate);
+        // Przegląd krótszej strony: dni okna albo dni, w których ta kwota w ogóle wystąpiła.
+        if (count($byDay) <= $to - $from) {
+            return array_filter($byDay, static fn(int $day): bool => $day >= $from && $day <= $to, ARRAY_FILTER_USE_KEY);
+        }
+        $inWindow = [];
+        for ($day = $from; $day <= $to; $day++) {
+            if (isset($byDay[$day])) {
+                $inWindow[$day] = $byDay[$day];
+            }
+        }
+        return $inWindow;
+    }
+
+    /**
+     * Linie z identyfikatorami, które trzeba porównać z pozycją.
+     *
+     * @param array<string, mixed>                 $position
+     * @param array<int, array<int, list<int>>>    $identified z lineIndex()
+     * @param array<string, list<int>>             $byStrongId z lineIndex()
+     * @param array<string, true>                  $repeated   wynik `repeatedIds()`
      * @return list<int> identyfikatory linii rosnąco
      */
-    private function linesWorthComparing(array $position, array $byAmount, array $byStrongId, array $repeated): array
+    private function linesWorthComparing(array $position, array $identified, array $byStrongId, array $repeated): array
     {
-        $lineIds = array_fill_keys($byAmount[$position['amountMinor']] ?? [], true);
+        $lineIds = [];
+        foreach ($this->daysInWindow($identified[$position['amountMinor']] ?? [], $position['bookingDate']) as $ofDay) {
+            $lineIds += array_fill_keys($ofDay, true);
+        }
         foreach (StrongIds::KINDS_BY_PRIORITY as $kind) {
             foreach ($position['strongIds']->values($kind) as $value) {
                 $key = StrongIds::key($kind, $value);
@@ -799,8 +855,16 @@ final class ReconcileEngine
     /** R6: data linii w oknie [księgowanie − daysBefore, księgowanie + daysAfter], w dniach kalendarzowych. */
     private function inWindow(string $bookingDate, string $operationDate): bool
     {
-        $difference = $this->dayNumber($operationDate) - $this->dayNumber($bookingDate);
-        return $difference >= -$this->input->rules->daysBefore && $difference <= $this->input->rules->daysAfter;
+        [$from, $to] = $this->window($bookingDate);
+        $day = $this->dayNumber($operationDate);
+        return $day >= $from && $day <= $to;
+    }
+
+    /** @return array{0: int, 1: int} numery pierwszego i ostatniego dnia okna R6 */
+    private function window(string $bookingDate): array
+    {
+        $day = $this->dayNumber($bookingDate);
+        return [$day - $this->input->rules->daysBefore, $day + $this->input->rules->daysAfter];
     }
 
     private function dayNumber(string $date): int
@@ -857,11 +921,30 @@ final class ReconcileEngine
      * grupa kandydatów zostaje w całości otwarta jako niejednoznaczna.
      *
      * @param list<array{bank: string, line: int, strong: ?string}> $candidates
+     * @param array<string, array<string, list<int>>> $plainLinks z candidates(); dzień jest w grafie jednym
+     *        węzłem między pozycjami i liniami: spójne składowe są te same co przy wszystkich parach
      */
-    private function pairOrGroup(array $candidates): void
+    private function pairOrGroup(array $candidates, array $plainLinks): void
     {
         $nodes = [];
         $edges = [];
+        // Bez pozycji zamkniętych po zebraniu kandydatów: konfliktem albo parą po identyfikatorze.
+        foreach (array_diff_key($plainLinks, $this->bankSettled) as $identity => $days) {
+            $bankNode = 'b:' . $identity;
+            $nodes[$bankNode] = $bankNode;
+            foreach ($days as $dayKey => $lineIds) {
+                $dayNode = 'd:' . $dayKey;
+                $edges[] = [$bankNode, $dayNode];
+                if (isset($nodes[$dayNode])) {
+                    continue;
+                }
+                $nodes[$dayNode] = $dayNode;
+                foreach ($lineIds as $lineId) {
+                    // Linia bez identyfikatorów jest tu nadal otwarta: konflikty i pary po identyfikatorze jej nie dotyczą.
+                    $edges[] = [$dayNode, 'l:' . $lineId];
+                }
+            }
+        }
         foreach ($candidates as $candidate) {
             $bankNode = 'b:' . $candidate['bank'];
             $lineNode = 'l:' . $candidate['line'];
@@ -875,7 +958,7 @@ final class ReconcileEngine
             foreach ($component as $node) {
                 if ($node[0] === 'b') {
                     $identities[] = substr($node, 2);
-                } else {
+                } elseif ($node[0] === 'l') {
                     $lineIds[] = (int) substr($node, 2);
                 }
             }
@@ -1028,7 +1111,7 @@ final class ReconcileEngine
             $this->positions[$detailIdentity] = [
                 'identity'      => $detailIdentity,
                 'level'         => self::LEVEL_DETAIL,
-                'order'         => [$owner['order'][0], $owner['order'][1], $detailIndex],
+                'order'         => [$owner['order'][0], $owner['order'][1], $detailIndex, $detailIdentity],
                 'amountMinor'   => (int) $detail->amountMinor,
                 'currency'      => $detail->currency,
                 'bookingDate'   => $owner['bookingDate'],
@@ -1233,8 +1316,10 @@ final class ReconcileEngine
     /** @return list<int|string> */
     private function orderOf(?string $identity): array
     {
-        $order = $identity === null ? self::ORDER_UNKNOWN : ($this->positions[$identity]['order'] ?? self::ORDER_UNKNOWN);
-        return array_merge($order, [(string) $identity]);
+        // Gotowy klucz pozycji: ta metoda jest wołana przy każdym porównaniu sortowania. Rekord bez pozycji
+        // banku ma tożsamość null, a null jako klucz tablicy jest od PHP 8.5 przestarzały.
+        $identity = (string) $identity;
+        return $this->positions[$identity]['order'] ?? array_merge(self::ORDER_UNKNOWN, [$identity]);
     }
 
     /**
