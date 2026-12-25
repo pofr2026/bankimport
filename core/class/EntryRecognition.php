@@ -14,12 +14,14 @@ require_once __DIR__ . '/ImportKey.php';
  * The import key of an entry with a bank reference is made of the reference alone, so a found key does
  * not prove the same transaction: banks give one reference to several (a payment and its reversal, the
  * entries of a batch). There the net amount, the day and the name of the other party decide too. A key
- * without a reference already holds account, name, text, amount and day, so there the key decides alone; for the placeholder "0" see judgePlaceholder().
+ * without a reference already holds account, name, text, amount and day; see judgeWithoutReference().
  *
  * A line stands for one transaction, so it is taken by at most one entry of the file: what is left over
- * is named to the user, never dropped as already imported.
+ * is named to the user, never dropped as already imported. A line that names only the initiating party of an
+ * entry, as an earlier version stored it, is left to a later entry of the file with that very name; so the caller
+ * first tells all entries (expect()), then has each one judged, in the same order.
  *
- * To the plan of EntryPlan the caller adds:
+ * To the plan of EntryPlan the caller adds (EntryPlan::withKeys(), EntryPlan::withParty()):
  *   'bank_ref'    => string        AcctSvcrRef when the import key is made of it (ImportKey::isReference()),
  *                                  else '' (always for CSV)
  *   'party'       => string        name of the other party, whole (EntryText::partyOf()), else `owner_other`
@@ -27,13 +29,16 @@ require_once __DIR__ . '/ImportKey.php';
  *   'days'        => list<string>  `YYYY-MM-DD` the import may have stored the entry under
  *   'former_keys' => list<string>  other keys it may be stored under: by an earlier version that read the row
  *                                  wrongly, or with the other setting for fees
+ *   'is_camt'     => true          only for a camt entry without a bank reference: a fee line of a placeholder entry
+ *                                  right after a line then tells what the line stands for
  *   'split_keys'  => list<string>  only for the placeholder "0" as reference: those of its keys, the present one
  *                                  included, that are of a main line with its fee split off
  *
  * Line: array{id: int, amount: float, date: string, import_key: string, num_chq: string, owner: string,
  * next_fee?: array{id: int, amount: float}}, date `YYYY-MM-DD`, owner the name of the other party, next_fee
  * the fee line of an entry with the placeholder "0" that was written right after it, id below 0 for a line
- * planned from this file and not written yet.
+ * planned from this file and not written yet. For an entry with the placeholder "0" also the lines of its days
+ * without an import key.
  */
 final class EntryRecognition
 {
@@ -41,11 +46,18 @@ final class EntryRecognition
     public const NEW = 'new';
     /** Already in the account. */
     public const DUPLICATE = 'duplicate';
+    /** Already in the account, as far as the other setting for fees tells: possibly another transaction. */
+    public const OTHER_SETTING = 'other_setting';
+    /** A line without an import key has the day, amount and name of an entry with the placeholder "0": possibly entered by hand. */
+    public const BY_HAND = 'by_hand';
     /** The same data as an earlier entry of this file, which took the line. */
     public const REPEATED = 'repeated';
     /** The line of this reference has another amount or day: changed by hand, or another transaction. */
     public const CHANGED = 'changed';
-    /** The line of this reference has the same amount and day but another party: renamed by hand, or another transaction. */
+    /**
+     * The line of this reference has the same amount and day but another party: renamed by hand, or another transaction.
+     * Without a reference: an earlier entry of this file has the same data and another party.
+     */
     public const OTHER_PARTY = 'other_party';
     /** Another transaction under a reference that is already in the account. */
     public const CONFLICT = 'conflict';
@@ -64,19 +76,30 @@ final class EntryRecognition
     private const CUT = 2;
     private const EQUAL = 3;
 
-    /** @var array<int, true> ids of the lines taken by an entry of the file */
+    /** @var array<int, bool> ids of the lines taken by an entry of the file; true: made of that entry */
     private array $taken = array();
     /** @var array<string, list<array<string, mixed>>> lines of planned() by import key */
     private array $planned = array();
     private int $lastPlannedId = 0;
     /** @var array<string, list<array{amount: float, day: string, owner: string, former_owner: string}>> earlier entries of the file by import key */
     private array $entries = array();
+    /** @var array<string, list<array{amount: float, day: string, owner: string, former_owner: string}>> entries with a bank reference not judged yet by import key */
+    private array $upcoming = array();
+
+    /** Every entry of the file that will be judged, in this order, before the first one is. */
+    public function expect(array $plan): void
+    {
+        if ($plan['bank_ref'] !== '') {
+            $this->upcoming[self::keyOf($plan)][] = self::entryOf($plan);
+        }
+    }
 
     /**
      * @param array                      $plan
      * @param list<array<string, mixed>> $lines of the account: ImportedEntries::linesOf($plan)
-     * @return array{verdict: string, line: int, fee_line: int, owner?: string} id of the line the verdict is
-     *         about and of the fee line imported with it; 0 without one; the name on that line for OTHER_PARTY
+     * @return array{verdict: string, line: int, fee_line: int, owner?: string, earlier?: string} id of the line
+     *         the verdict is about and of the fee line imported with it; 0 without one; for OTHER_PARTY the name on
+     *         that line and, without a reference, the party of the earlier entry
      */
     public function judge(array $plan, array $lines): array
     {
@@ -84,24 +107,27 @@ final class EntryRecognition
             $lines = array_merge($lines, $this->planned[$key] ?? array());
         }
         $key = self::keyOf($plan);
-        $entry = array('amount' => (float) array_sum(array_column($plan['lines'], 'amount')), 'day' => $plan['days'][0], 'owner' => $plan['party'], 'former_owner' => $plan['former_owner']);
-        $earlier = array_filter($this->entries[$key] ?? array(), static fn(array $e): bool => $e['day'] === $entry['day'] && Amount::match($e['amount'], $entry['amount']));
-        $repeats = self::ofSameParty($earlier, $entry) !== array();
+        $entry = self::entryOf($plan);
+        if (isset($this->upcoming[$key])) {
+            array_shift($this->upcoming[$key]);
+        }
+        $earlier = array_values(array_filter($this->entries[$key] ?? array(), static fn(array $e): bool => self::isLike($e, $entry)));
+        // Both names are from the file, so what an earlier version would have stored says nothing here.
+        $repeats = array_filter($earlier, static fn(array $e): bool => self::compareNames($e['owner'], $entry['owner']) !== self::DIFFERENT) !== array();
         $this->entries[$key][] = $entry;
 
-        if (isset($plan['split_keys'])) {
-            return $this->judgePlaceholder($plan, $lines, $entry, $repeats);
-        }
         $imported = self::withKeys($lines, array($key));
-        if ($imported === array()) {
-            return $this->judgeFormer($plan, $lines, $entry, $repeats);
-        }
         if ($plan['bank_ref'] === '') {
-            return $this->take($imported) ?? self::verdict(self::REPEATED, $imported[0]);
+            return $imported === array() && !isset($plan['split_keys'])
+                ? $this->judgeFormer($plan, $lines, $entry, $repeats)
+                : $this->judgeWithoutReference($plan, $lines, $entry, $repeats, $earlier);
+        }
+        if ($imported === array()) {
+            return self::verdict(self::NEW, null);
         }
         $transactions = self::transactions($plan, $lines, $imported);
         $same = array_filter($transactions, static fn(array $t): bool => Amount::match($t['amount'], $entry['amount']) && in_array($t['date'], $plan['days'], true));
-        $own = self::ofSameParty($same, $entry);
+        $own = array_filter(self::ofSameParty($same, $entry), fn(array $line): bool => !$this->isLeftByName($line, $same, $key, $entry));
         $taken = $this->take($own);
         if ($taken !== null) {
             return $taken;
@@ -111,10 +137,8 @@ final class EntryRecognition
         }
         // The line is not taken: a later entry of the file may be the one it stands for.
         if ($same !== array() && ($own === array() || $earlier !== array())) {
-            $free = $this->free($same);
-            $line = $free[0] ?? array_values($same)[0];
-            // A line without a free one stands for the earlier entry, whose name is the better known one.
-            return self::verdict(self::OTHER_PARTY, $line) + array('owner' => $free === array() && $earlier !== array() ? reset($earlier)['owner'] : $line['owner']);
+            $line = $this->free($same)[0] ?? array_values($same)[0];
+            return self::verdict(self::OTHER_PARTY, $line) + array('owner' => $line['owner']);
         }
         foreach ($this->free($transactions) as $line) {
             if ($line['import_key'] === $key && self::mayBeChanged($line, $entry, $plan['days'])) {
@@ -133,9 +157,15 @@ final class EntryRecognition
     /** The entry judged NEW will be written (preview): later entries of the file meet its lines. */
     public function planned(array $plan): void
     {
-        foreach ($plan['lines'] as $line) {
-            $this->planned[$line['import_key']][] = array('id' => --$this->lastPlannedId, 'amount' => (float) $line['amount'],
+        foreach ($plan['lines'] as $i => $line) {
+            $planned = array('id' => --$this->lastPlannedId, 'amount' => (float) $line['amount'],
                 'date' => $plan['days'][0], 'import_key' => $line['import_key'], 'num_chq' => $plan['num_chq'], 'owner' => $plan['owner_other']);
+            // As ImportedEntries reads it back.
+            $next = $plan['lines'][$i + 1] ?? null;
+            if ($next !== null && $next['import_key'] === self::placeholderFeeKey()) {
+                $planned['next_fee'] = array('id' => $this->lastPlannedId - 1, 'amount' => (float) $next['amount']);
+            }
+            $this->planned[$line['import_key']][] = $planned;
             $this->taken[$this->lastPlannedId] = true;
         }
     }
@@ -147,30 +177,85 @@ final class EntryRecognition
     }
 
     /**
-     * An entry with the placeholder "0" as reference. The setting for fees changes the amount of its main line and so
-     * its key, and the key of a main line is also that of a whole entry with the same amount. The fee line written
-     * right after the main line tells them apart. What does not fit is named, not written.
+     * An entry whose key is made of its data, with a line under that key or with the placeholder "0" as reference.
+     * With the placeholder the setting for fees changes the amount of the main line and so the key, and the key of a
+     * main line is also that of a whole entry with the same amount, "0" or not. The fee line written right after the
+     * main line tells them apart. What does not fit is named, not written.
+     *
+     * @param list<array<string, mixed>> $earlier entries of the file with the same data, whatever their party
      */
-    private function judgePlaceholder(array $plan, array $lines, array $entry, bool $repeats): array
+    private function judgeWithoutReference(array $plan, array $lines, array $entry, bool $repeats, array $earlier): array
     {
-        $stored = array();
-        foreach (self::withKeys($lines, array(self::keyOf($plan), ...$plan['former_keys'])) as $line) {
+        $isPlaceholder = isset($plan['split_keys']);
+        $split = $whole = $other = array();
+        foreach (self::withKeys($lines, $isPlaceholder ? array(self::keyOf($plan), ...$plan['former_keys']) : array(self::keyOf($plan))) as $line) {
             $line['fee_line'] = $line['next_fee']['id'] ?? 0;
-            $line['fits'] = in_array($line['import_key'], $plan['split_keys'], true)
-                ? Amount::match($line['amount'] + ($line['next_fee']['amount'] ?? 0.0), $entry['amount'])
-                : $line['fee_line'] === 0;
-            $stored[] = $line;
+            $isMainLine = in_array($line['import_key'], $plan['split_keys'] ?? array(), true);
+            if ($isMainLine && Amount::match($line['amount'] + ($line['next_fee']['amount'] ?? 0.0), $entry['amount'])) {
+                $split[] = $line;
+            } elseif (!$isMainLine && ($line['fee_line'] === 0 || !($plan['is_camt'] ?? false))) {
+                $whole[] = $line;
+            } else {
+                $other[] = $line;
+            }
         }
-        $taken = $this->take(array_filter($stored, static fn(array $line): bool => $line['fits']));
-        if ($taken !== null) {
-            return $taken;
+        // Lines split into this very amount and fee are of no other entry, a whole one may be.
+        $found = $this->take($split);
+        if ($found !== null) {
+            return $plan['is_split'] ? $found : array('verdict' => self::OTHER_SETTING) + $found;
         }
-        if ($repeats && $stored !== array()) {
-            return self::verdict(self::REPEATED, $stored[0]);
+        $found = $plan['is_split'] ? null : $this->take($whole);
+        if ($found !== null) {
+            return $found;
+        }
+        $any = $split[0] ?? $whole[0] ?? $other[0] ?? null;
+        if ($any !== null && $repeats) {
+            return self::verdict(self::REPEATED, $any);
+        }
+        // Not taken, as the line may be of an entry without this fee, but enough to write nothing beside it. A line made
+        // of another entry of this file tells the opposite: before it there was none.
+        $possible = $plan['is_split'] ? array_values(array_filter($whole, fn(array $line): bool => !($this->taken[$line['id']] ?? false))) : array();
+        if ($possible !== array()) {
+            return self::verdict(self::OTHER_SETTING, $this->free($possible)[0] ?? $possible[0]);
+        }
+        // Not taken either: nothing tells which of the entries that resemble it the line stands for.
+        $byHand = $isPlaceholder ? self::enteredByHand($lines, $entry, $plan['days']) : null;
+        if ($byHand !== null) {
+            return self::verdict(self::BY_HAND, $byHand);
+        }
+        // Only a line that fits is the earlier entry's; one with another amount is to be corrected.
+        $line = $split[0] ?? $whole[0] ?? null;
+        if ($line !== null && $earlier !== array()) {
+            return self::verdict(self::OTHER_PARTY, $line) + array('owner' => $line['owner'], 'earlier' => $earlier[0]['owner']);
         }
         // A line with the present key, even one another entry took, rules out a second line under it.
-        $line = $this->free($stored)[0] ?? self::withKeys($stored, array(self::keyOf($plan)))[0] ?? null;
+        $line = $this->free($other)[0] ?? self::withKeys(array_merge($split, $whole, $other), array(self::keyOf($plan)))[0] ?? null;
         return self::verdict($line === null ? self::NEW : self::MISREAD, $line);
+    }
+
+    /** A line someone entered with the day, the amount and one of the names the import shows for the entry. */
+    private static function enteredByHand(array $lines, array $entry, array $days): ?array
+    {
+        // A line without a name fits only an entry without any.
+        $names = array_filter(array($entry['owner'], $entry['former_owner']), static fn(string $name): bool => trim($name) !== '') ?: array('');
+        foreach ($lines as $line) {
+            if ($line['import_key'] === '' && in_array($line['date'], $days, true) && Amount::match($line['amount'], $entry['amount'])
+                && array_filter($names, static fn(string $name): bool => self::isNamed($line['owner'], $name)) !== array()) {
+                return $line;
+            }
+        }
+        return null;
+    }
+
+    /** Whether a line that fits only by the name an earlier version stored is needed for later entries with its name. */
+    private function isLeftByName(array $line, array $same, string $key, array $entry): bool
+    {
+        if (self::compareNames($line['owner'], $entry['owner']) !== self::DIFFERENT) {
+            return false;
+        }
+        $named = static fn(array $other): bool => self::isNamed($line['owner'], $other['owner']);
+        $later = array_filter($this->upcoming[$key] ?? array(), static fn(array $e): bool => self::isLike($e, $entry) && $named($e));
+        return count($later) >= count(array_filter($this->free($same), $named));
     }
 
     /**
@@ -247,6 +332,12 @@ final class EntryRecognition
             ? self::UNKNOWN : $likeness;
     }
 
+    /** Whether both are the same name, one of them possibly cut, or both missing. */
+    private static function isNamed(string $a, string $b): bool
+    {
+        return trim($a) === '' ? trim($b) === '' : self::compareNames($a, $b) >= self::CUT;
+    }
+
     /**
      * Compares two names as the import stores them, but for letter case, spaces and punctuation; one of them
      * may be cut. A missing name says nothing. (No mbstring: the import does not need it.)
@@ -279,7 +370,7 @@ final class EntryRecognition
         if ($line === null) {
             return null;
         }
-        $this->taken[$line['id']] = true;
+        $this->taken[$line['id']] = false;
         return self::verdict(self::DUPLICATE, $line);
     }
 
@@ -287,6 +378,18 @@ final class EntryRecognition
     private function free(array $lines): array
     {
         return array_values(array_filter($lines, fn(array $line): bool => !isset($this->taken[$line['id']])));
+    }
+
+    /** @return array{amount: float, day: string, owner: string, former_owner: string} what the entries of a file are compared by */
+    private static function entryOf(array $plan): array
+    {
+        return array('amount' => (float) array_sum(array_column($plan['lines'], 'amount')), 'day' => $plan['days'][0], 'owner' => $plan['party'], 'former_owner' => $plan['former_owner']);
+    }
+
+    /** Whether two entries of the file have the same day and amount. */
+    private static function isLike(array $a, array $b): bool
+    {
+        return $a['day'] === $b['day'] && Amount::match($a['amount'], $b['amount']);
     }
 
     private static function keyOf(array $plan): string

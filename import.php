@@ -319,7 +319,7 @@ if ($preview !== null && empty($preview['errors'])) {
         setEventMessages($langs->trans("BANKIMPORT_Preview_NothingToImport"), null, 'warnings');
     } else {
         // Color of the status text by verdict; grey (the default) for lines left alone.
-        $verdictColors = array(EntryRecognition::NEW => 'green', EntryRecognition::OTHER_PARTY => 'darkorange', EntryRecognition::CONFLICT => 'red', EntryRecognition::MISREAD => 'red', BankImport::TOO_LONG => 'red');
+        $verdictColors = array(EntryRecognition::NEW => 'green', EntryRecognition::OTHER_PARTY => 'darkorange', BankImport::OTHER_PARTY_UNREFERENCED => 'darkorange', EntryRecognition::OTHER_SETTING => 'darkorange', EntryRecognition::BY_HAND => 'darkorange', EntryRecognition::CONFLICT => 'red', EntryRecognition::MISREAD => 'red', BankImport::TOO_LONG => 'red');
 
         print load_fiche_titre($langs->trans("BANKIMPORT_Preview_Title"), '', '');
         $summary = $langs->trans("BANKIMPORT_Preview_Summary", $preview['new'], $preview['duplicate']);

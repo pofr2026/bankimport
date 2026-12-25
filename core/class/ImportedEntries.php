@@ -60,13 +60,14 @@ final class ImportedEntries
     }
 
     /**
-     * Lines of the account that the plan may be about: with one of its import keys or, for an entry with
-     * a bank reference, with that reference as their number (EntryRecognition decides).
+     * Lines of the account that the plan may be about: with one of its import keys, for an entry with
+     * a bank reference with that reference as their number, for one with the placeholder "0" without an
+     * import key on its day (EntryRecognition decides).
      *
      * @param array $plan plan as described in EntryRecognition
      * @return list<array{id: int, amount: float, date: string, import_key: string, num_chq: string, owner: string,
      *         next_fee?: array{id: int, amount: float}}>|null
-     *         oldest first; null when the database did not answer
+     *         oldest first, those without a key last; null when the database did not answer
      */
     public function linesOf(array $plan): ?array
     {
@@ -78,11 +79,9 @@ final class ImportedEntries
         if (isset($this->idsByNumber[$number])) {
             $ids[] = $this->idsByNumber[$number];
         }
-        if ($ids === array()) {
-            return array();
-        }
-        $lines = $this->readLines(array_unique(explode(',', implode(',', $ids))));
-        if ($lines === null) {
+        $lines = $ids === array() ? array() : $this->readLines($ids);
+        $withoutKey = isset($plan['split_keys']) ? $this->readLinesWithoutKey($plan['days']) : array();
+        if ($lines === null || $withoutKey === null) {
             return null;
         }
         $fees = array();
@@ -101,17 +100,34 @@ final class ImportedEntries
                 $lines[$id]['next_fee'] = array('id' => $fee, 'amount' => $feeLines[$fee]['amount']);
             }
         }
-        return array_values($lines);
+        return array_merge(array_values($lines), array_values($withoutKey));
     }
 
     /**
-     * @param array<int|string> $ids
-     * @return array<int, array<string, mixed>>|null lines by rowid, oldest first; null when the database did not answer
+     * @param array<int|string> $ids rowids, also several in one text, comma separated
+     * @return array<int, array<string, mixed>>|null see readLinesWhere()
      */
     private function readLines(array $ids): ?array
     {
+        return $this->readLinesWhere('rowid IN (' . implode(',', array_unique(explode(',', implode(',', $ids)))) . ')');
+    }
+
+    /**
+     * Read each time, as anyone may add such a line without lock().
+     *
+     * @param list<string> $days
+     * @return array<int, array<string, mixed>>|null see readLinesWhere()
+     */
+    private function readLinesWithoutKey(array $days): ?array
+    {
+        return $this->readLinesWhere("dateo IN ('" . implode("', '", array_map(array($this->db, 'escape'), $days)) . "') AND (import_key IS NULL OR import_key = '')");
+    }
+
+    /** @return array<int, array<string, mixed>>|null lines by rowid, oldest first; null when the database did not answer */
+    private function readLinesWhere(string $condition): ?array
+    {
         $rows = $this->select('SELECT rowid, amount, dateo, import_key, num_chq, emetteur FROM ' . MAIN_DB_PREFIX . 'bank'
-            . ' WHERE fk_account = ' . $this->accountId . ' AND rowid IN (' . implode(',', $ids) . ')'
+            . ' WHERE fk_account = ' . $this->accountId . ' AND ' . $condition
             . ' ORDER BY rowid');
         if ($rows === null) {
             return null;

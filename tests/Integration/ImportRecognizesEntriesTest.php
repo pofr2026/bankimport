@@ -248,16 +248,23 @@ final class ImportRecognizesEntriesTest extends TestCase
         $this->assertSame([1, 0, [], []], self::outcome($this->importWithFees($splitFirst, $alfa)));
         $this->assertSame($stored, $this->amounts());
 
+        // The key of the other setting may also be that of another transaction, so the user is told.
+        $line = ImportedLines::ofAccount($db, $this->accountId)[0]['id'];
+        $notice = self::text('other_setting', 1, $this->place(1, -200.0, $line));
+        $preview = ImportRunner::previewContent($db, $this->accountId, self::camt($alfa), !$splitFirst);
+        $this->assertSame([[EntryRecognition::OTHER_SETTING], [], [], [$notice]],
+            [array_values(array_unique(array_column($preview['rows'], 'status'))), $preview['errors'], $preview['conflicts'], $preview['notices']]);
         $again = $this->importWithFees(!$splitFirst, $alfa, $alfa);
-        $this->assertSame([0, 1, [], [self::text('repeated', 1, '2')]], self::outcome($again));
+        $this->assertSame([0, 1, [], [$notice, self::text('repeated', 1, '2')]], self::outcome($again));
         $this->assertSame($stored, $this->amounts());
 
         // Another entry of the same day and amount is another transaction.
-        $this->assertSame([1, 1, [], []], self::outcome($this->importWithFees(!$splitFirst, $beta, $alfa)));
+        $this->assertSame([1, 1, [], [self::text('other_setting', 1, $this->place(2, -200.0, $line))]], self::outcome($this->importWithFees(!$splitFirst, $beta, $alfa)));
         $xml = str_replace('STMT-1', 'STMT-2', self::camt($alfa, $beta));
-        $this->assertSame(['duplicate'], array_values(array_unique(array_column(ImportRunner::previewContent($db, $this->accountId, $xml, $splitFirst)['rows'], 'status'))));
+        $notice = self::text('other_setting', 1, $this->place(2, -200.0, ImportedLines::ofAccount($db, $this->accountId)[count($stored)]['id']));
+        $this->assertSame([$notice], ImportRunner::previewContent($db, $this->accountId, $xml, $splitFirst)['notices']);
         $both = ImportRunner::processContent($db, $this->accountId, $xml, $splitFirst);
-        $this->assertSame([0, 2, [], []], self::outcome($both));
+        $this->assertSame([0, 2, [], [$notice]], self::outcome($both));
         // The check of this other statement knows the fee line only from the recognition.
         $this->assertSame(['ok'], array_values(array_unique(array_column($both['verification'], 'status'))));
         $this->assertSame([...$stored, ...($splitFirst ? [-200.0] : [-198.0, -2.0])], $this->amounts());
@@ -292,8 +299,108 @@ final class ImportRecognizesEntriesTest extends TestCase
         $this->importWithFees(true, $fee);
         $lines = ImportedLines::ofAccount($db, $this->accountId);
         $error = self::text('misread', 1, '1 (' . self::text('line', $lines[0]['id']) . ', ' . self::text('line', $lines[1]['id']) . ')');
-        $this->assertSame([0, 1, [$error], []], self::outcome($this->importWithFees($split, $whole, $fee)));
+        $notices = $split ? [] : [self::text('other_setting', 1, $this->place(2, -200.0, $lines[0]['id']))];
+        $this->assertSame([0, 1, [$error], $notices], self::outcome($this->importWithFees($split, $whole, $fee)));
         $this->assertSame([-198.0, -2.0], $this->amounts());
+    }
+
+    /** One text for all of them, however many a changed setting concerns. */
+    public function test_entries_known_only_by_the_other_fee_setting_are_named_in_one_text(): void
+    {
+        global $db;
+        $entries = array_map(static fn(int $net): array => ['amount' => $net . '.00'] + self::withFee('Alfa Beispiel AG'), [200, 300, 400]);
+        $this->importWithFees(true, ...$entries);
+        $lines = array_column(ImportedLines::ofAccount($db, $this->accountId), 'id');
+        $places = [$this->place(1, -200.0, $lines[0]), $this->place(2, -300.0, $lines[2]), $this->place(3, -400.0, $lines[4])];
+        $this->assertSame([0, 3, [], [self::text('other_setting', 3, implode(', ', $places))]], self::outcome($this->importWithFees(false, ...$entries)));
+
+        // The same key, but no fee: possibly another transaction. It is not dropped without a word.
+        $this->setUp();
+        $whole = ['amount' => '198.00', 'charges' => null] + self::withFee('Alfa Beispiel AG');
+        $this->importWithFees(true, $whole);
+        $line = ImportedLines::ofAccount($db, $this->accountId)[0]['id'];
+        $this->assertSame([0, 1, [], [self::text('other_setting', 1, $this->place(1, -198.0, $line))]],
+            self::outcome($this->importWithFees(true, ['amount' => '198.00'] + self::withFee('Alfa Beispiel AG'))));
+    }
+
+    /** What the texts ask the user to enter by hand has no import key; the import does not write it a second time. */
+    public function test_an_entry_with_a_placeholder_reference_entered_by_hand_is_named(): void
+    {
+        global $db;
+        $entry = self::withFee('Alfa Beispiel AG');
+        // Its number is of the person, not of the bank: the check after the import does not look for it in the file.
+        $this->addLineByHand(-200.0, '2026-01-15', 'CHQ-17', 'Alfa Beispiel AG');
+        $line = ImportedLines::ofAccount($db, $this->accountId)[0]['id'];
+        foreach ([true, false] as $split) {
+            $notice = self::text('by_hand', 1, $this->place(1, -200.0, $line));
+            $preview = ImportRunner::previewContent($db, $this->accountId, self::camt($entry), $split);
+            $this->assertSame([EntryRecognition::BY_HAND, [$notice]], [$preview['rows'][0]['status'], $preview['notices']]);
+            $result = $this->importWithFees($split, $entry);
+            $this->assertSame([0, 0, [], [$notice]], self::outcome($result));
+            $this->assertNotContains('mismatch', array_column($result['verification'], 'status'), 'the line stands for the entry');
+        }
+        $this->assertSame([-200.0], $this->amounts());
+        // Another day is another transaction.
+        $this->assertSame([1, 0, [], []], self::outcome($this->importWithFees(false, ['bookingDate' => '2026-01-16'] + $entry)));
+
+        // A line with the bank's reference of an entry stays that entry's for the check, also when it resembles another one.
+        $this->setUp();
+        [$alfa, $beta] = [self::to('Alfa Beispiel AG'), self::to('Beta Muster GmbH')];
+        $this->import($alfa);
+        $this->addLineByHand(-80.0, '2026-01-15', self::PAYMENT['ref'], 'Beta Muster GmbH');
+        $checks = array_column($this->import($alfa, $beta, ['ref' => '0'] + $beta)['verification'], 'status', 'check');
+        $this->assertSame([false, 'mismatch'], [isset($checks['per_entry']), $checks['unaddressable_sum']]);
+    }
+
+    /** Version .08 stores no counterparty for an entry without a reference, but the file names both. */
+    #[DataProvider('withoutReference')]
+    public function test_another_party_without_a_reference_is_named(?string $reference): void
+    {
+        $entries = array_map(static fn(string $name): array => ['ref' => $reference] + self::to08($name), ['Alfa Beispiel AG', 'Beta Muster GmbH', 'Alfa Beispiel AG']);
+        $notices = fn(string $place): array => [self::text('other_party_unreferenced', 1, '2 (' . self::text('parties_unreferenced',
+            dol_print_date(strtotime('2026-01-15'), 'day') . ', ' . price(-80.0), 'Beta Muster GmbH', 'Alfa Beispiel AG', $place) . ')'), self::text('repeated', 1, '3')];
+        $preview = $this->preview(...$entries);
+        $this->assertSame([[EntryRecognition::NEW, 'other_party_unreferenced', EntryRecognition::REPEATED], $notices(self::text('earlier'))],
+            [array_column($preview['rows'], 'status'), $preview['notices']]);
+        $result = $this->import(...$entries);
+        $line = self::text('line', ImportedLines::ofAccount($GLOBALS['db'], $this->accountId)[0]['id']);
+        $this->assertSame([1, 0, [], $notices($line)], self::outcome($result));
+        $this->assertSame([-80.0], $this->amounts());
+    }
+
+    public static function withoutReference(): array
+    {
+        return ['no reference' => [null], 'placeholder' => ['0']];
+    }
+
+    /** The preview names the fee line of the same file too, like the import. */
+    public function test_the_preview_names_the_fee_line_of_an_earlier_entry(): void
+    {
+        global $db;
+        $fee = self::withFee('Alfa Beispiel AG');
+        $entries = [$fee, ['amount' => '198.00', 'charges' => null] + $fee];
+        $this->assertSame([self::text('misread', 1, '2 (' . self::text('earlier') . ', ' . self::text('earlier_fee') . ')')], ImportRunner::previewContent($db, $this->accountId, self::camt(...$entries), true)['conflicts']);
+        $errors = $this->importWithFees(true, ...$entries)['errors'];
+        $lines = array_map(static fn(array $line): string => self::text('line', $line['id']), ImportedLines::ofAccount($db, $this->accountId));
+        $this->assertSame([self::text('misread', 1, '2 (' . implode(', ', $lines) . ')')], $errors);
+    }
+
+    /** The text has the name on the line, also where that is the initiating party of the other entry. */
+    public function test_the_name_on_the_line_is_the_one_in_the_text(): void
+    {
+        global $db;
+        [$bank, $muster] = [self::to('Bank X'), ['details' => [['creditorParty' => 'Muster AG', 'initiator' => 'Bank X']]] + self::to('')];
+        $this->import($bank);
+        $line = self::text('line', ImportedLines::ofAccount($db, $this->accountId)[0]['id']);
+        foreach ([1 => [$muster, $bank], 2 => [$bank, $muster]] as $number => $entries) {
+            $notice = self::text('other_party', 1, $number . ' (' . $this->parties('Muster AG', $line, 'Bank X') . ')');
+            $this->assertSame([$notice], $this->preview(...$entries)['notices']);
+            $this->assertSame([0, 1, [], [$notice]], self::outcome($this->import(...$entries)));
+        }
+        // Removed by hand: said so instead of a name from the file.
+        self::execute('UPDATE ' . MAIN_DB_PREFIX . 'bank SET emetteur = NULL WHERE fk_account = ' . $this->accountId);
+        $notice = self::text('other_party', 1, '2 (' . $this->parties('Beta Muster GmbH', $line, self::text('no_name')) . ')');
+        $this->assertSame([$notice], $this->import($bank, self::to('Beta Muster GmbH'))['notices']);
     }
 
     public function test_identical_rows_of_one_file_are_named_as_repeated(): void
@@ -388,6 +495,46 @@ final class ImportRecognizesEntriesTest extends TestCase
     private static function outcome(array $result): array
     {
         return [$result['success'], $result['skipped'], $result['errors'], $result['notices']];
+    }
+
+    /** An entry the bank has not booked keeps no line from a booked one, and its own line is named whatever the setting was. */
+    public function test_an_entry_not_booked_yet_neither_holds_a_line_nor_hides_its_own(): void
+    {
+        global $db;
+        $bank = self::to('Bank X');
+        $this->import($bank);
+        $muster = ['details' => [['creditorParty' => 'Muster AG', 'initiator' => 'Bank X']]] + $bank;
+        $this->assertSame([0, 1, [], [self::text('not_booked', 1, '2 (' . self::text('line', ImportedLines::ofAccount($db, $this->accountId)[0]['id']) . ')')]],
+            self::outcome($this->import($muster, ['status' => 'PDNG'] + $bank)));
+
+        $this->setUp();
+        $this->importWithFees(true, self::withFee('Alfa Beispiel AG'));
+        $line = self::text('line', ImportedLines::ofAccount($db, $this->accountId)[0]['id']);
+        $this->assertSame([0, 0, [], [self::text('not_booked', 1, '1 (' . $line . ')')]],
+            self::outcome($this->importWithFees(false, ['status' => 'PDNG'] + self::withFee('Alfa Beispiel AG'))));
+
+        // The text advises to delete the line named, so not one that may be of another transaction.
+        $this->setUp();
+        $this->importWithFees(true, ['amount' => '198.00', 'charges' => null] + self::withFee('Alfa Beispiel AG'));
+        $this->assertSame([0, 0, [], [self::text('not_booked', 1, '1')]],
+            self::outcome($this->importWithFees(true, ['status' => 'PDNG', 'amount' => '198.00'] + self::withFee('Alfa Beispiel AG'))));
+    }
+
+    /** A fee line left alone behind the line of a CSV row says nothing about the row. */
+    public function test_a_csv_row_before_a_fee_line_left_alone_is_already_imported(): void
+    {
+        global $db;
+        $csv = CsvStatementBuilder::csv([]);
+        ImportRunner::processContent($db, $this->accountId, $csv);
+        $this->importWithFees(true, self::withFee('Alfa Beispiel AG'));
+        self::execute('DELETE FROM ' . MAIN_DB_PREFIX . 'bank WHERE rowid = ' . ImportedLines::ofAccount($db, $this->accountId)[1]['id']);
+        $this->assertSame([0, 1, [], []], self::outcome(ImportRunner::processContent($db, $this->accountId, $csv)));
+    }
+
+    /** Place, day, amount and line of an entry in a text. */
+    private function place(int $number, float $amount, int $line): string
+    {
+        return $number . ' (' . dol_print_date(strtotime('2026-01-15'), 'day') . ', ' . price($amount) . ', ' . self::text('line', $line) . ')';
     }
 
     private function parties(string $name, string $line, string $storedName): string

@@ -193,17 +193,17 @@ final class EntryRecognitionTest extends TestCase
     {
         [$entry, $whole] = [-200.0, -198.0];
         return [
-            'split'                          => [[[-198.0, 'S', -2.0]], [$entry], ['duplicate 11 12']],
-            'whole'                          => [[[-200.0, 'W', null]], [$entry], ['duplicate 11 0']],
-            'whole, amount changed by hand'  => [[[-150.0, 'W', null]], [$entry], ['duplicate 11 0']],
+            'split'                          => [[[-198.0, 'S', -2.0]], [$entry], ['split 11 12']],
+            'whole'                          => [[[-200.0, 'W', null]], [$entry], ['whole 11 0']],
+            'whole, amount changed by hand'  => [[[-150.0, 'W', null]], [$entry], ['whole 11 0']],
             'fee line changed'               => [[[-198.0, 'S', -3.0]], [$entry], ['misread 11 12']],
             'fee line deleted'               => [[[-198.0, 'S', null]], [$entry], ['misread 11 0']],
             'whole before a stray fee line'  => [[[-200.0, 'W', -2.0]], [$entry], ['misread 11 12']],
-            'split twice in the file'        => [[[-198.0, 'S', -2.0]], [$entry, $entry], ['duplicate 11 12', 'repeated 11 12']],
-            'beside the whole one'           => [[[-198.0, 'S', null], [-198.0, 'S', -2.0]], [$entry, $whole], ['duplicate 21 22', 'duplicate 11 0']],
-            'the same, other order'          => [[[-198.0, 'S', null], [-198.0, 'S', -2.0]], [$whole, $entry], ['duplicate 11 0', 'duplicate 21 22']],
-            'the whole one after it'         => [[[-198.0, 'S', -2.0]], [$entry, $whole], ['duplicate 11 12', 'misread 11 12']],
-            'the whole one before it'        => [[[-198.0, 'S', -2.0]], [$whole, $entry], ['misread 11 12', 'duplicate 11 12']],
+            'split twice in the file'        => [[[-198.0, 'S', -2.0]], [$entry, $entry], ['split 11 12', 'repeated 11 12']],
+            'beside the whole one'           => [[[-198.0, 'S', null], [-198.0, 'S', -2.0]], [$entry, $whole], ['split 21 22', 'duplicate 11 0']],
+            'the same, other order'          => [[[-198.0, 'S', null], [-198.0, 'S', -2.0]], [$whole, $entry], ['duplicate 11 0', 'split 21 22']],
+            'the whole one after it'         => [[[-198.0, 'S', -2.0]], [$entry, $whole], ['split 11 12', 'misread 11 12']],
+            'the whole one before it'        => [[[-198.0, 'S', -2.0]], [$whole, $entry], ['misread 11 12', 'split 11 12']],
         ];
     }
 
@@ -223,10 +223,13 @@ final class EntryRecognitionTest extends TestCase
                 // The key of the whole entry of 198.00 is that of the main line of the other one.
                 [$own, $former, $split] = $amount === -198.0 ? ['S', [], []] : [$key, [$key === 'S' ? 'W' : 'S'], ['S']];
                 $plan = ['bank_ref' => '', 'party' => '', 'former_owner' => '', 'owner_other' => '', 'num_chq' => '0', 'days' => [self::DAY], 'former_keys' => $former,
-                    'split_keys' => $split, 'lines' => [['amount' => $amount, 'import_key' => $own]]];
+                    'split_keys' => $split, 'is_camt' => true, 'is_split' => $split !== [] && $key === 'S', 'lines' => [['amount' => $amount, 'import_key' => $own]]];
                 $verdicts[] = implode(' ', $recognition->judge($plan, $lines));
             }
-            $this->assertSame($found, $verdicts, $setting);
+            // A split line without the setting, or a whole one with it, is named as such.
+            $expected = array_map(static fn(string $v): string => $v === 'split 11 12' || $v === 'split 21 22' ? ($key === 'S' ? 'duplicate' : 'other_setting') . substr($v, 5)
+                : ($v === 'whole 11 0' ? ($key === 'W' ? 'duplicate' : 'other_setting') . substr($v, 5) : $v), $found);
+            $this->assertSame($expected, $verdicts, $setting);
         }
     }
 

@@ -84,18 +84,24 @@ class BankImport extends CommonObject
 
     /**
      * Prefix of the language keys about entries the user should look at (+ EntryRecognition verdict,
-     * TOO_LONG, NOT_BOOKED, NO_CONTINUITY or StatementAccount problem).
+     * TOO_LONG, NOT_BOOKED, OTHER_PARTY_UNREFERENCED, NO_CONTINUITY or StatementAccount problem).
      */
     private const RECOGNIZED_KEY = 'BANKIMPORT_Recognized_';
 
     /** Reason of note() for an entry the bank has not booked yet, next to the EntryRecognition verdicts. */
     private const NOT_BOOKED = 'not_booked';
 
+    /** Reason of note() for OTHER_PARTY without a bank reference: the file, not the line, has the other name. */
+    public const OTHER_PARTY_UNREFERENCED = 'other_party_unreferenced';
+
     /** Reason of note() for a statement whose balances cannot join the chain of StatementContinuity. */
     private const NO_CONTINUITY = 'no_continuity';
 
     /** Verdicts that mean an error of the entry; the other ones are normal or worth a notice. */
     private const RECOGNITION_ERRORS = array(EntryRecognition::CONFLICT, EntryRecognition::MISREAD, self::TOO_LONG);
+
+    /** Verdicts on an entry whose lines are in the account. */
+    private const IMPORTED = array(EntryRecognition::DUPLICATE, EntryRecognition::OTHER_SETTING);
 
     /** Verdict on a new entry with a value the bank line cannot hold. */
     public const TOO_LONG = 'too_long';
@@ -473,6 +479,7 @@ class BankImport extends CommonObject
                 return $preview;
             }
 
+            $this->expectEntries($recognition, $xml);
             $idx = 0;
             foreach ($xml->BkToCstmrStmt->Stmt as $stmt) {
                 foreach ($stmt->Ntry as $ntry) {
@@ -576,7 +583,7 @@ class BankImport extends CommonObject
                 'owner'    => BankLineText::name($plan['owner_other']),
                 'label'    => BankLineText::title($line['label']),
                 'amount'   => $line['amount'],
-                'status'   => $found['verdict'],
+                'status'   => $found['reason'] ?? $found['verdict'],
                 'is_fee'   => $line['is_fee'],
                 'is_split' => $plan['is_split'],
             );
@@ -602,7 +609,7 @@ class BankImport extends CommonObject
         } elseif (is_string($outcome)) {
             $result['errors'][] = "$unit $number: " . $outcome;
         } else {
-            $result['skipped'] += (int) ($outcome['verdict'] === EntryRecognition::DUPLICATE);
+            $result['skipped'] += (int) in_array($outcome['verdict'], self::IMPORTED, true);
             $this->note($noted, $outcome, $number);
         }
     }
@@ -611,7 +618,7 @@ class BankImport extends CommonObject
      * Collects the entries that are left alone for a reason the user should know: one text per reason
      * with all their places, not one per entry.
      *
-     * @param array<string, list<string>> $noted  verdict => places (by reference)
+     * @param array<string, list<string>> $noted  suffix of RECOGNIZED_KEY => places (by reference)
      * @param array                       $found  see judge()
      * @param int                         $number place in the file
      * @return void
@@ -623,9 +630,9 @@ class BankImport extends CommonObject
         } elseif (!in_array($found['verdict'], array(EntryRecognition::NEW, EntryRecognition::DUPLICATE), true)) {
             $lines = array($this->lineText($found['line']));
             if ($found['verdict'] === EntryRecognition::MISREAD && $found['fee_line'] !== 0) {
-                $lines[] = $this->lineText($found['fee_line']);
+                $lines[] = $this->lineText($found['fee_line'], true);
             }
-            $noted[$found['verdict']][] = $number . ' (' . ($found['parties'] ?? implode(', ', $lines)) . ')';
+            $noted[$found['reason'] ?? $found['verdict']][] = $number . ' (' . ($found['details'] ?? implode(', ', $lines)) . ')';
         }
     }
 
@@ -656,7 +663,9 @@ class BankImport extends CommonObject
         $stored = isset($planned['plan']) ? $this->importedEntries(false)->linesOf($planned['plan']) : null;
         // Judged on its own: it must not take the line of a booked entry of the file.
         $found = $stored ? (new EntryRecognition())->judge($planned['plan'], $stored) : null;
-        $isStored = $found !== null && $found['verdict'] === EntryRecognition::DUPLICATE;
+        // The text advises to delete the line: a whole one that only the other setting for fees explains may be of another entry.
+        $isStored = $found !== null && ($found['verdict'] === EntryRecognition::DUPLICATE
+            || ($found['verdict'] === EntryRecognition::OTHER_SETTING && $found['fee_line'] !== 0));
         $noted[self::NOT_BOOKED][] = $number . ($isStored ? ' (' . $this->lineText($found['line']) . ')' : '');
     }
 
@@ -690,14 +699,15 @@ class BankImport extends CommonObject
     }
 
     /**
-     * @param int $id rowid of a bank line; below 0: a line this file will write
+     * @param int  $id    rowid of a bank line; below 0: a line this file will write
+     * @param bool $isFee whether it is the fee line of the one named before
      * @return string
      */
-    private function lineText($id)
+    private function lineText($id, $isFee = false)
     {
         global $langs;
         $langs->load('bankimport@bankimport');
-        return $id > 0 ? $langs->transnoentities(self::RECOGNIZED_KEY . 'line', $id) : $langs->transnoentities(self::RECOGNIZED_KEY . 'earlier');
+        return $id > 0 ? $langs->transnoentities(self::RECOGNIZED_KEY . 'line', $id) : $langs->transnoentities(self::RECOGNIZED_KEY . ($isFee ? 'earlier_fee' : 'earlier'));
     }
 
     /**
@@ -719,6 +729,7 @@ class BankImport extends CommonObject
 
         $idx = 0;
         $recognition = new EntryRecognition();
+        $this->expectEntries($recognition, $xml);
         $noted = array();
         $importedBefore = array();
         foreach ($xml->BkToCstmrStmt->Stmt as $stmt) {
@@ -734,8 +745,10 @@ class BankImport extends CommonObject
                 }
                 $outcome = $this->processXmlEntry($ntry, $recognition, $numReleve);
                 $this->countResult($result, $noted, $outcome, 'Entry', $idx);
-                if (is_array($outcome) && $outcome['verdict'] === EntryRecognition::DUPLICATE) {
-                    array_push($linesBefore, $outcome['line'], $outcome['fee_line']);
+                if (is_array($outcome) && in_array($outcome['verdict'], array(...self::IMPORTED, EntryRecognition::BY_HAND), true)) {
+                    // The bank's reference on a line wins over a number typed by a person.
+                    $linesBefore[$outcome['line']] = ($linesBefore[$outcome['line']] ?? false) || $outcome['verdict'] !== EntryRecognition::BY_HAND;
+                    $linesBefore[$outcome['fee_line']] = true;
                 }
             }
             $importedBefore[] = $linesBefore;
@@ -827,7 +840,7 @@ class BankImport extends CommonObject
      * whose preconditions are sound.
      *
      * @param array<int, array<string, mixed>> $parsedStatements StatementSummary::parse() output (one element per <Stmt>)
-     * @param array<int, list<int>> $importedBefore per <Stmt>, the lines its entries were recognized as
+     * @param array<int, array<int, bool>> $importedBefore per <Stmt>, the lines its entries were recognized as, see readImportedRows()
      * @return array<int, array<string, mixed>> Flat list of check-result records across all stmts
      */
     private function verifyImport($parsedStatements, $importedBefore)
@@ -893,16 +906,17 @@ class BankImport extends CommonObject
      * With its main line deleted that is another entry: the sums still do not match.
      *
      * @param string $statementId The <Stmt><Id> of the file
-     * @param list<int> $lineIds rowid of the recognized lines
+     * @param array<int, bool> $recognized rowid of the recognized lines => whether its number is a reference; false:
+     *                                     entered by hand for an entry without one
      * @return array{query_failed: bool, rows: list<array{ref: ?string, amount: float}>}
      */
-    private function readImportedRows($statementId, $lineIds)
+    private function readImportedRows($statementId, $recognized)
     {
         $rows = array();
-        $sql = "SELECT amount, num_chq, import_key FROM " . MAIN_DB_PREFIX . "bank"
+        $sql = "SELECT rowid, amount, num_chq, import_key FROM " . MAIN_DB_PREFIX . "bank"
             . " WHERE fk_account = " . ((int) $this->accountid)
             . " AND (num_releve IN ('" . $this->db->escape($statementId) . "', '" . $this->db->escape(BankLineText::reference($statementId)) . "')"
-            . ($lineIds === array() ? '' : ' OR rowid IN (' . implode(', ', array_map('intval', $lineIds)) . ')') . ')'
+            . ($recognized === array() ? '' : ' OR rowid IN (' . implode(', ', array_keys($recognized)) . ')') . ')'
             . ' ORDER BY rowid';
         $resql = $this->db->query($sql);
         if (!$resql) {
@@ -914,7 +928,7 @@ class BankImport extends CommonObject
         }
         $feeKey = EntryRecognition::placeholderFeeKey();
         while ($obj = $this->db->fetch_object($resql)) {
-            $ref = BankLineText::reference((string) $obj->num_chq);
+            $ref = ($recognized[(int) $obj->rowid] ?? true) ? BankLineText::reference((string) $obj->num_chq) : '';
             $last = count($rows) - 1;
             if ($obj->import_key === $feeKey && $last >= 0 && $rows[$last]['ref'] === null) {
                 $rows[$last]['amount'] += (float) $obj->amount;
@@ -1045,6 +1059,19 @@ class BankImport extends CommonObject
         return StoredStatements::read($this->db, (int) $this->accountid) ?? array();
     }
 
+    /** Tells the recognition what the file holds. Planned again later: the plans of a large file would fill the memory. */
+    private function expectEntries(EntryRecognition $recognition, \SimpleXMLElement $xml): void
+    {
+        foreach ($xml->BkToCstmrStmt->Stmt as $stmt) {
+            foreach ($stmt->Ntry as $ntry) {
+                $planned = EntryStatus::isNotBooked($ntry) ? array() : $this->planXmlNtry($ntry);
+                if (isset($planned['plan'])) {
+                    $recognition->expect($planned['plan']);
+                }
+            }
+        }
+    }
+
     /**
      * Process a single CAMT.053 <Ntry> element.
      *
@@ -1086,8 +1113,7 @@ class BankImport extends CommonObject
 
         // The day the bank wrote, for an entry with a reference. Without one the day is part of the
         // import key, so there it stays the day on this server: another key would import the entry again.
-        $bankRef = trim((string) $ntry->AcctSvcrRef);
-        $asWritten = ImportKey::isReference($bankRef);
+        $asWritten = ImportKey::isReference(trim((string) $ntry->AcctSvcrRef));
 
         $dateo = $this->parseIsoDate($bookDtTm, $asWritten);
         if (!$dateo) {
@@ -1102,30 +1128,13 @@ class BankImport extends CommonObject
 
         try {
             $plan = EntryPlan::planXmlEntry($ntry, $dateo, $datev, $this->splitFeesEnabled(), $langs->trans('BANKIMPORT_FeeLineLabel'));
-            // The other keys an entry without a reference may be stored under: with its long text cut inside a character
-            // and, with the placeholder, with the other setting for fees, which changes the amount of its main line.
-            $formerKeys = $splitKeys = array();
-            $settings = $asWritten ? array() : ($bankRef === ImportKey::PLACEHOLDER ? array(false, true) : array(false));
-            foreach ($settings as $split) {
-                foreach (array(false, true) as $cutAnywhere) {
-                    $variant = EntryPlan::planXmlEntry($ntry, $dateo, $datev, $split, '', $cutAnywhere);
-                    $formerKeys[] = $variant['lines'][0]['import_key'];
-                    if ($variant['is_split']) {
-                        $splitKeys[] = $variant['lines'][0]['import_key'];
-                    }
-                }
-            }
+            $plan = EntryPlan::withKeys($plan, $ntry);
         } catch (\InvalidArgumentException $e) {
             return $this->entryError(self::CAMT_VALUE_ERRORS[$e->getMessage()]);
         }
-        $plan['bank_ref'] = $asWritten ? $bankRef : '';
         $plan = EntryPlan::withParty($plan, $ntry);
         // The day to be written, and the day an earlier version wrote: the one on this server.
         $plan['days'] = array_values(array_unique(array(date('Y-m-d', $dateo), date('Y-m-d', $this->parseIsoDate($bookDtTm, false)))));
-        $plan['former_keys'] = array_values(array_diff(array_unique($formerKeys), array($plan['lines'][0]['import_key'])));
-        if ($bankRef === ImportKey::PLACEHOLDER) {
-            $plan['split_keys'] = $splitKeys;
-        }
         return array('plan' => $plan);
     }
 
@@ -1156,8 +1165,8 @@ class BankImport extends CommonObject
      * What an entry is to the account, for the preview and the import alike.
      *
      * @param string $numReleve statement id; '' when the file has none
-     * @return array{verdict: string, line: int, parties?: string} an EntryRecognition verdict or TOO_LONG; for
-     *         OTHER_PARTY the text with the data of both
+     * @return array{verdict: string, line: int, reason?: string, details?: string} an EntryRecognition verdict or
+     *         TOO_LONG; for note() the suffix of RECOGNIZED_KEY, if not the verdict, and what the user needs to compare
      */
     private function judge(EntryRecognition $recognition, array $plan, array $stored, $numReleve)
     {
@@ -1167,14 +1176,20 @@ class BankImport extends CommonObject
             $found['verdict'] = self::TOO_LONG;
         }
         if ($found['verdict'] === EntryRecognition::OTHER_PARTY) {
-            $found['parties'] = $this->partiesText($plan, $found);
+            $found['details'] = $this->partiesText($plan, $found);
+            if (isset($found['earlier'])) {
+                $found['reason'] = self::OTHER_PARTY_UNREFERENCED;
+            }
+        } elseif (in_array($found['verdict'], array(EntryRecognition::OTHER_SETTING, EntryRecognition::BY_HAND), true)) {
+            $found['details'] = self::dayAndAmount($plan) . ', ' . $this->lineText($found['line']);
         }
         return $found;
     }
 
     /**
-     * An entry and the line with its reference, amount and day but another party: what the user needs to
-     * tell whether it is one transaction, and to enter the other one by hand, as the import would store it.
+     * An entry and the line with its reference, amount and day but another party, or without a reference the
+     * earlier entry of the file: what the user needs to tell whether it is one transaction, and to enter the
+     * other one by hand, as the import would store it.
      *
      * @param array $found EntryRecognition::judge() with the verdict OTHER_PARTY
      * @return string
@@ -1183,9 +1198,20 @@ class BankImport extends CommonObject
     {
         global $langs;
         $langs->load('bankimport@bankimport');
-        $dayAndAmount = dol_print_date($plan['dateo'], 'day') . ', ' . price(array_sum(array_column($plan['lines'], 'amount')));
-        return $langs->transnoentities(self::RECOGNIZED_KEY . 'parties', $dayAndAmount, BankLineText::reference($plan['bank_ref']), BankLineText::name($plan['party']),
-            $this->lineText($found['line']), BankLineText::name($found['owner']));
+        $party = BankLineText::name($plan['party']);
+        $line = $this->lineText($found['line']);
+        if (isset($found['earlier'])) {
+            return $langs->transnoentities(self::RECOGNIZED_KEY . 'parties_unreferenced', self::dayAndAmount($plan), $party, BankLineText::name($found['earlier']), $line);
+        }
+        $owner = BankLineText::name($found['owner']);
+        return $langs->transnoentities(self::RECOGNIZED_KEY . 'parties', self::dayAndAmount($plan), BankLineText::reference($plan['bank_ref']), $party,
+            $line, $owner === '' ? $langs->transnoentities(self::RECOGNIZED_KEY . 'no_name') : $owner);
+    }
+
+    /** @return string */
+    private static function dayAndAmount(array $plan)
+    {
+        return dol_print_date($plan['dateo'], 'day') . ', ' . price(array_sum(array_column($plan['lines'], 'amount')));
     }
 
     /**

@@ -62,6 +62,7 @@ class StatementSummary
      *                                            //   keyed by AcctSvcrRef
      *     'unaddressable_entries' => list<array{signed: float, currency: string}>,
      *                                            //   entries with no AcctSvcrRef, or the placeholder "0"
+     *     'has_shared_reference'  => bool,       // true iff several entries are added up under one AcctSvcrRef
      *   ]
      *
      * Sign convention throughout:
@@ -97,7 +98,7 @@ class StatementSummary
 
         [$opbd, $clbd] = self::extractBalances($stmt);
         $summary = self::extractSummary($stmt);
-        [$entries, $unaddressable] = self::extractEntries($stmt, $currency);
+        [$entries, $unaddressable, $isShared] = self::extractEntries($stmt, $currency);
 
         return [
             'id'                    => (string) $stmt->Id,
@@ -114,6 +115,7 @@ class StatementSummary
             'net_entry'             => $summary['net_entry'],
             'entries'               => $entries,
             'unaddressable_entries' => $unaddressable,
+            'has_shared_reference'  => $isShared,
         ];
     }
 
@@ -254,6 +256,7 @@ class StatementSummary
                 $stmt['unaddressable_entries'][] = $entry;
             } elseif (isset($entries[$ref])) {
                 $entries[$ref]['signed'] += $entry['signed'];
+                $stmt['has_shared_reference'] = true;
             } else {
                 $entries[$ref] = $entry;
             }
@@ -281,12 +284,13 @@ class StatementSummary
      * a discrepancy surfaces.
      *
      * @return array{0: array<string, array{signed: float, currency: string}>,
-     *               1: list<array{signed: float, currency: string}>}
+     *               1: list<array{signed: float, currency: string}>, 2: bool} [2]: whether entries share a reference
      */
     private static function extractEntries(\SimpleXMLElement $stmt, string $stmtCurrency): array
     {
         $byRef = [];
         $unaddressable = [];
+        $isShared = false;
         foreach ($stmt->Ntry as $ntry) {
             if (EntryStatus::isNotBooked($ntry)) {
                 continue; // the import leaves it out, so it is not expected in the ledger
@@ -311,11 +315,12 @@ class StatementSummary
                 // against DB rather than getting hidden by a silent overwrite.
                 // Currency from the first occurrence is kept.
                 $byRef[$ref]['signed'] += $signed;
+                $isShared = true;
             } else {
                 $byRef[$ref] = ['signed' => $signed, 'currency' => $currency];
             }
         }
-        return [$byRef, $unaddressable];
+        return [$byRef, $unaddressable, $isShared];
     }
 
     /**
@@ -428,7 +433,8 @@ class StatementSummary
      * the whole <TxsSummry> was absent, or a sub-block within it, or the statement holds entries that
      * are not booked), the
      * scalar check is emitted as status='skipped' instead of comparing against
-     * a fabricated zero. per_entry and unaddressable_sum always run because they
+     * a fabricated zero. So are count, credit_sum and debit_sum when several entries share a reference:
+     * aggregate() has one sum for them, so a complete account differs there too. per_entry and unaddressable_sum always run because they
      * derive from <Ntry> data, which is independent of <TxsSummry> presence.
      *
      * AGG-8: NO credit_count + debit_count == count cross-check is emitted —
@@ -449,6 +455,9 @@ class StatementSummary
     {
         $stmtId = (string) ($expectedStmt['id'] ?? '');
         $checks = [];
+        if ($expectedStmt['has_shared_reference'] ?? false) {
+            $expectedStmt = array_merge($expectedStmt, ['count' => null, 'credit_sum' => null, 'debit_sum' => null]);
+        }
 
         // Check 1: count — int equality, no tolerance.
         $checks[] = self::checkScalar(
@@ -510,7 +519,7 @@ class StatementSummary
 
     /**
      * Emit one scalar check record. When the expected value is null (parse()
-     * gives none, see extractSummary() — PARSE-1 payoff) we report status='skipped' so verify() does
+     * gives none, see extractSummary() — PARSE-1 payoff, or it is not comparable, see verify()) we report status='skipped' so verify() does
      * not fabricate a complaint against missing oracle data.
      *
      * @param mixed $expected
@@ -531,7 +540,7 @@ class StatementSummary
                 'ref'      => null,
                 'expected' => null,
                 'actual'   => $actual,
-                'detail'   => "Skipped: expected value not available in parse() output (the statement omits it, or holds entries that are not booked).",
+                'detail'   => "Skipped: expected value not available in parse() output (the statement omits it, holds entries that are not booked, or gives several entries one reference).",
             ];
         }
 

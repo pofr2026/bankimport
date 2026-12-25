@@ -283,6 +283,37 @@ class EntryPlan
     }
 
     /**
+     * Adds to a plan of planXmlEntry() the keys EntryRecognition needs: 'bank_ref', 'former_keys', without a
+     * reference 'is_camt' and, for the placeholder "0", 'split_keys' (described there). The other keys an entry without a reference may be
+     * stored under: with its long text cut inside a character and, with the placeholder, with the other setting for
+     * fees, which changes the amount of its main line.
+     */
+    public static function withKeys(array $plan, \SimpleXMLElement $ntry): array
+    {
+        $reference = $plan['num_chq'];
+        $isReference = ImportKey::isReference($reference);
+        $keys = $splitKeys = array();
+        foreach ($isReference ? array() : ($reference === ImportKey::PLACEHOLDER ? array(false, true) : array(false)) as $split) {
+            foreach (array(false, true) as $cutAnywhere) {
+                $variant = self::planXmlEntry($ntry, $plan['dateo'], $plan['datev'], $split, '', $cutAnywhere);
+                $keys[] = $variant['lines'][0]['import_key'];
+                if ($variant['is_split']) {
+                    $splitKeys[] = $variant['lines'][0]['import_key'];
+                }
+            }
+        }
+        $plan['bank_ref'] = $isReference ? $reference : '';
+        $plan['former_keys'] = array_values(array_diff(array_unique($keys), array($plan['lines'][0]['import_key'])));
+        if (!$isReference) {
+            $plan['is_camt'] = true;
+        }
+        if ($reference === ImportKey::PLACEHOLDER) {
+            $plan['split_keys'] = $splitKeys;
+        }
+        return $plan;
+    }
+
+    /**
      * Adds to a plan of planXmlEntry() what EntryRecognition needs of the names, and stores the other party under its
      * own name also from version .08 (EntryText::partyOf()). Only for an entry with a bank reference: without one the
      * name is part of the import key, so there it stays the one planXmlEntry() read.

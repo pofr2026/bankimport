@@ -66,7 +66,7 @@ final class BankLineTextsTest extends TestCase
 
     /**
      * Two references that differ only in markup are one stored reference; the check adds them up, like a
-     * reference the file repeats. The number of entries the file declares then differs from the lines found.
+     * reference the file repeats. The number of entries and the sums per direction then prove nothing.
      */
     public function test_verification_joins_references_that_are_stored_alike(): void
     {
@@ -74,7 +74,7 @@ final class BankLineTextsTest extends TestCase
 
         $this->assertSame(3, $result['success']);
         $status = array_column($result['verification'], 'status', 'check');
-        $this->assertSame(['count' => 'mismatch', 'credit_sum' => 'ok', 'debit_sum' => 'ok', 'net_entry' => 'ok', 'unaddressable_sum' => 'ok'], $status);
+        $this->assertSame(['count' => 'skipped', 'credit_sum' => 'skipped', 'debit_sum' => 'skipped', 'net_entry' => 'ok', 'unaddressable_sum' => 'ok'], $status);
     }
 
     /** Lines written before this rule stay as they are and are still found by the check. */

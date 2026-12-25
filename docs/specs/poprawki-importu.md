@@ -28,6 +28,7 @@ Granice każdej poprawki:
 | 8 | wpis z referencją zastępczą „0” przy innym ustawieniu podziału opłat (§10) | zrobiony 2026-12-25 |
 | 9 | nazwa kontrahenta z plików camt .08 w nowych liniach (§11) | zrobiony 2026-12-25 |
 | 10 | kontrola po imporcie dla wpisów z referencją zastępczą „0” (§12) | zrobiony 2026-12-25 |
+| 11 | wpisy bez referencji i z „0”: drugi zapis i ciche pominięcia, nazwa w uwadze, kontrola przy wspólnej referencji (§13) | zrobiony 2026-12-25 |
 
 ## 2. Kwoty i daty według zapisu pliku
 
@@ -121,9 +122,11 @@ Klucz wpisu z `AcctSvcrRef` powstaje z samej referencji, a banki nadają jedną 
 | Wynik | Kiedy | Co widzi użytkownik |
 | --- | --- | --- |
 | `new` | brak linii z kluczem wpisu | zapis |
-| `duplicate` | bez referencji: klucz się zgadza; z referencją: wolna linia z tą samą kwotą netto (linia z importu razem z jej linią opłaty albo linia wpisana ręcznie z referencją jako numerem) i tym samym dniem, której kontrahent nie jest wyraźnie inny (§9) | „już zaimportowane” |
+| `duplicate` | bez referencji: klucz się zgadza (dla „0” przy bieżącym ustawieniu podziału opłat, §13); z referencją: wolna linia z tą samą kwotą netto (linia z importu razem z jej linią opłaty albo linia wpisana ręcznie z referencją jako numerem) i tym samym dniem, której kontrahent nie jest wyraźnie inny (§9) | „już zaimportowane” |
 | `repeated` | te same dane, także kontrahent, co wcześniejszy wpis pliku, a wolnej linii już nie ma | informacja z numerami wpisów |
-| `other_party` | linia z tą samą referencją, kwotą i dniem ma wyraźnie innego kontrahenta (§9) | informacja z danymi obu operacji |
+| `other_setting` | wpis z „0” pasuje do linii tylko przy drugim ustawieniu podziału opłat (§13) | informacja z dniem, kwotą i numerem linii |
+| `by_hand` | wpis z „0”: linia bez klucza importu ma ten sam dzień, kwotę i nazwę (§13) | jak wyżej, „możliwy wpis ręczny” |
+| `other_party` | linia z tą samą referencją, kwotą i dniem ma wyraźnie innego kontrahenta (§9); bez referencji: wcześniejszy wpis pliku różni się tylko kontrahentem (§13) | informacja z danymi obu operacji |
 | `changed` | wolna linia z importu ma inną kwotę w tym samym kierunku i dniu albo tę samą kwotę innego dnia | informacja z numerem linii, obie możliwości: zmiana ręczna albo inna operacja |
 | `conflict` | pozostałe wpisy z tą referencją | błąd z numerem linii, reszta pliku importowana |
 | `misread` | linia zapisana dla tego wpisu ma inną kwotę: wiersz CSV źle odczytany dawniej (§2) albo wpis podzielony bez swojej linii opłaty (§10) | błąd z numerem linii |
@@ -338,7 +341,7 @@ Red (przed poprawką): wpis innego kontrahenta z osobnego pliku „już zaimport
 - **PI-ad: najpierw najlepiej pasująca linia.** Wpis bierze linię z tą samą nazwą przed uciętą, a uciętą przed linią bez nazwy; inaczej linia bez nazwy trafiała do niewłaściwego wpisu, a właściwy dostawał fałszywą uwagę.
 - **Linia ręczna z inną pisownią nazwy daje uwagę** („Müller” zamiast „Mueller”), bo jej pominięcie bez śladu byłoby gorsze. Teksty `changed`, `conflict` i `other_party` proszą więc o nazwę jak w pliku; pusta też wystarcza.
 - **PI-ac: linia o zmienionej ręcznie nazwie daje uwagę przy każdym ponownym imporcie**, jak zmieniona kwota (PI-j). Tekst mówi, że wtedy nie ma nic do zrobienia.
-- Linia innego kontrahenta nie jest zajęta przez wpis i nie wchodzi do kontroli po imporcie (jak PI-u), więc kontrola pokazuje brak. Przy wpisie niezaksięgowanym (PI-n) nie jest wymieniana.
+- Linia innego kontrahenta nie jest zajęta przez wpis i nie wchodzi do kontroli po imporcie (jak PI-u), więc kontrola pokazuje brak. Nie pokaże go, gdy niezapisane wpisy znoszą się do zera (zapłata i zwrot pod tą samą referencją): kontrola zna tylko sumę pod referencją. Uwaga jest zawsze. Przy wpisie niezaksięgowanym (PI-n) nie jest wymieniana.
 - Teksty uwag cytują nazwy z pliku jako zwykły tekst; strona koduje je raz (w postaci, w jakiej zapisuje je import; test strony z `&` i znacznikiem).
 
 ### 9.3 Opłaty i pliki już zapisane
@@ -380,13 +383,13 @@ Klucz wpisu z zastępczym „0” powstaje z kwoty linii głównej, więc z podz
 
 | Id | Kryterium | Dowód |
 | --- | --- | --- |
-| PI-41 | wpis z „0” jest rozpoznany przy każdym ustawieniu podziału, w obu kierunkach, w podglądzie i imporcie, także powtórzony w pliku; inny wpis tego samego dnia i kwoty jest zapisywany | `ImportRecognizesEntriesTest::test_an_entry_with_a_placeholder_reference_…`, `ImportReadsLinesOnceTest::test_a_fee_line_in_the_next_portion_…` |
+| PI-41 | wpis z „0” jest rozpoznany przy każdym ustawieniu podziału, w obu kierunkach, w podglądzie i imporcie, także powtórzony w pliku; rozpoznanie przez klucz drugiego ustawienia daje uwagę (od §13, przedtem ciche „już zaimportowane”); inny wpis tego samego dnia i kwoty jest zapisywany | `ImportRecognizesEntriesTest::test_an_entry_with_a_placeholder_reference_…`, `ImportReadsLinesOnceTest::test_a_fee_line_in_the_next_portion_…` |
 | PI-42 | cały wpis 198,00 i wpis 200,00 z opłatą 2,00 o tych samych danych mają wspólny klucz, ale nie są uznawane za siebie przy żadnym ustawieniu: błąd z numerami linii, bez drugiego zapisu i bez cichego pominięcia | `::test_an_entry_with_the_key_of_another_ones_main_line_…`, `EntryRecognitionTest::test_an_entry_with_a_placeholder_reference_…` |
 | PI-43 | plik zapisany przez `v0.0.18` z podziałem opłat daje po aktualizacji same pominięcia także bez podziału | `UpgradeTest` (`upgrade.sh`) |
 
-- **PI-ae: plan zna klucze obu ustawień** (`former_keys`) i wie, które należą do linii głównej z oddzieloną opłatą (`split_keys`). Klucz importu i zapisywane dane są bez zmian. Wpisy z prawdziwą referencją, bez referencji i CSV idą dotychczasową drogą.
+- **PI-ae: plan zna klucze obu ustawień** (`former_keys`) i wie, które należą do linii głównej z oddzieloną opłatą (`split_keys`). Klucz importu i zapisywane dane są bez zmian. Wpisy z prawdziwą referencją i CSV idą dotychczasową drogą; bez referencji od §13 liczy się też linia opłaty (PI-54).
 - **PI-af: o rozpoznaniu decyduje linia opłaty zapisana tuż po linii głównej.** Wszystkie linie opłat wpisów z „0” mają ten sam klucz, więc sam klucz nie wskazuje pary. Pod kluczem podzielonym suma obu linii musi dać kwotę wpisu, pod kluczem całym nie może być opłaty. Co nie pasuje, jest nazwane (`misread`).
-- **Skutki, zawsze widoczne, nigdy drugi zapis:** błąd daje też zmieniona albo usunięta linia opłaty, osierocona opłata za linią całego wpisu i linie przeplecione dwoma równoczesnymi importami `v0.0.18` (bez blokady). Gdy zapisany jest tylko jeden z dwóch wpisów o wspólnym kluczu, drugi może dostać błąd zależnie od kolejności w pliku. Linii wpisanej ręcznie dla wpisu z „0” import nie rozpozna, bo nie ma ona referencji.
+- **Skutki, zawsze widoczne, nigdy drugi zapis:** błąd daje też zmieniona albo usunięta linia opłaty, osierocona opłata za linią całego wpisu (od §13 także wpisu camt bez referencji) i linie przeplecione dwoma równoczesnymi importami `v0.0.18` (bez blokady). Gdy zapisany jest tylko jeden z dwóch wpisów o wspólnym kluczu, drugi może dostać błąd albo uwagę zależnie od kolejności w pliku. Linię wpisaną ręcznie dla wpisu z „0” import rozpoznaje od §13 po dniu, kwocie i nazwie i tylko o niej mówi.
 - Tekst `misread` podaje też numer linii opłaty i każe usuwać obie, żeby po poprawieniu nie została sama opłata.
 
 Red (przed poprawką): 3 testy integracyjne; `upgrade.sh v0.0.18` z drugim ustawieniem podziału: 3 z 7 wpisów zapisane drugi raz. Po bramce 2: 10 przypadków jednostkowych i 3 testy integracyjne.
@@ -423,6 +426,7 @@ W wersji .08 nazwa stoi o poziom głębiej (`Dbtr|Cdtr/Pty/Nm`). Import jej tam 
 - **PI-ah: linia z dawną nazwą nie mówi nic o kontrahencie.** Rozpoznanie zna obie nazwy (`party`, `former_owner`); zgodność z dawną znaczy „nieznany”, nie „inny”.
 - **PI-aj: kilku kontrahentów w jednym wpisie** (paczka): linia ma nazwę pierwszego, jak dotąd w wersji .04.
 - **Znane ograniczenia:** dla linii zapisanej przez dawną wersję z pliku .08 innego kontrahenta z osobnego pliku nie da się poznać. To samo dotyczy nowej linii, gdy jej kontrahent jest zlecającym drugiej operacji: dawniej była tam uwaga, bo w linii stał zlecający pierwszej. Z samej linii nie widać, która wersja ją zapisała, więc to cena PI-47.
+- **Znane ograniczenie, wpisy .08 bez referencji albo z „0”:** linia nie przechowuje kontrahenta z `Pty/Nm` (PI-46), a klucz go nie zawiera. Dwie operacje różniące się tylko nim import rozróżnia w jednym pliku (§13); z osobnych plików druga jest „już zaimportowana” bez uwagi. Zapis innej nazwy w takich liniach wykracza poza zgodę właściciela.
 - Gdy bank poda tę samą operację raz z kontrahentem, a raz tylko ze zlecającym, ponowny import może dać uwagę „inny kontrahent”. Nic nie jest wtedy zapisywane.
 - Ta zmiana nie dotyczy trybu `reconcile` ani kontraktu `read-1`; nazwę poprawiono tam osobno (`tryb-uzgadniaj.md` §41).
 
@@ -463,3 +467,44 @@ Kontrole: `vendor/bin/phpunit` 1128 testów (9 pomijanych bez schematów ISO 200
 | G2PI9-8 | info | referencja, z której po usunięciu znaków zostaje „0”, z podziałem opłat: zła liczba w kontroli | bez zmiany, przypadek skrajny |
 | G2PI9-9 | info | drugi z dwóch równych wpisów wpisany ręcznie nadal brakuje w kontroli | wcześniejsze, bez zmiany |
 | G2PI9-10 | info | brak testu nazwy linii opłaty | dopisany |
+
+## 13. Wpisy bez referencji i z „0”: bez drugiego zapisu i bez ciszy
+
+Zlecenie sesji głównej z 2026-12-25 po niezależnym przeglądzie `43a871b` (0 krytycznych, 0 wysokich, 3 średnie, 4 niskie, 2 informacyjne), w granicach zgody właściciela z 2026-12-24. Klucz importu, zapisywane dane i schemat bez zmian.
+
+| Id | Kryterium | Dowód |
+| --- | --- | --- |
+| PI-51 | dwa wpisy z „0” o tej samej kwocie netto i różnych opłatach nie są zapisywane drugi raz przy żadnym ustawieniu podziału i żadnej kolejności w pliku; na pustym rachunku z podziałem zapisane są oba | `RepeatedImportsTest::test_a_line_that_may_be_of_two_entries_…`, `::test_a_line_known_only_by_the_other_setting_…` |
+| PI-52 | wpis z „0” rozpoznany tylko przez klucz drugiego ustawienia daje uwagę z dniem, kwotą i numerem linii, bez zapisu; wszystkie takie wpisy są w jednym komunikacie | `::test_a_line_known_only_by_the_other_setting_…`, `ImportRecognizesEntriesTest::test_entries_known_only_by_the_other_fee_setting_…` |
+| PI-53 | bez referencji albo z „0” wpis pliku .08 różniący się od wcześniejszego tylko kontrahentem jest nazwany z danymi obu, nie „te same dane” | `::test_another_party_without_a_reference_…` (oba testy) |
+| PI-54 | wpis camt bez referencji nie zajmuje linii głównej, za którą stoi jej opłata; CSV bez zmian | `RepeatedImportsTest::test_an_entry_without_a_reference_…`, dla CSV `ImportRecognizesEntriesTest::test_a_csv_row_before_a_fee_line_…` |
+| PI-55 | linia wpisana ręcznie dla wpisu z „0” (dzień, kwota, nazwa) daje uwagę zamiast drugiej linii; kontrola po imporcie ją liczy | `RepeatedImportsTest::test_a_transaction_entered_by_hand_…`, `ImportRecognizesEntriesTest::test_an_entry_with_a_placeholder_reference_entered_by_hand_…` |
+| PI-56 | gdy kilka wpisów wyciągu ma jedną referencję, liczba i sumy kierunków są „nie do sprawdzenia”; saldo netto i kwota pod referencją nadal sprawdzane. Ginie tylko porównanie tych trzech liczb banku z plikiem; dawniej alarmowały wtedy zawsze | `StatementSummaryVerifyTest::test_a_reference_of_several_entries_…`, `ImportChecksTest::test_a_reversal_entered_by_hand_…` |
+| PI-57 | uwaga o innym kontrahencie podaje nazwę zapisaną w linii; linia, która pasuje tylko do zlecającego, zostaje dla późniejszego wpisu z dokładnie tą nazwą | `RepeatedImportsTest::test_a_line_is_left_to_the_later_entry_…`, `ImportRecognizesEntriesTest::test_the_name_on_the_line_…` |
+| PI-58 | podgląd `misread` wymienia też linię opłaty z tego samego pliku | `ImportRecognizesEntriesTest::test_the_preview_names_the_fee_line_…` |
+| PI-59 | losowe ciągi importów podobnych wpisów przy dowolnym ustawieniu i kolejności, z wpisami ręcznymi: ponowny import nic nie dopisuje, nic nie znika bez komunikatu, podgląd mówi to samo co import, a na pustym rachunku niezapisany jest tylko wpis z kluczem wcześniejszego | `RepeatedImportsTest::test_nothing_is_stored_twice_…` (4000 ciągów ze stałym ziarnem) |
+
+- **PI-ak: kolejność rozpoznania wpisu z „0”.** Najpierw linia podzielona dokładnie na tę kwotę i opłatę, bo nie może być innego wpisu. Potem linia całego wpisu, ale tylko bez podziału. Przy podziale linia całego wpisu nie jest zajmowana, bo może należeć do wpisu bez opłaty: wystarcza, żeby nic nie zapisać, i daje uwagę. Wyjątkiem jest linia, którą z innego wpisu zapisał ten sam plik: przed nią żadnej nie było, więc wpis jest nowy.
+- **PI-al (decyzja sesji głównej, do wglądu właściciela): dopasowanie przez drugie ustawienie to uwaga, nie cisza.** Po zmianie ustawienia ponowny import pliku z „0” pokazuje jeden komunikat z listą wpisów. Wpisów z prawdziwą referencją to nie dotyczy.
+- **PI-am: linia ręczna nie jest zajmowana.** Nic nie mówi, któremu z podobnych wpisów odpowiada, więc uwagę dostaje każdy z nich. Zapis jednego z nich obok linii ręcznej byłby drugim zapisem. Liczy się nazwa kontrahenta, a dla .08 także zlecającego, bo tę pokazuje podgląd; linia bez nazwy pasuje tylko do wpisu bez nazwy. Bez żadnej referencji i w CSV linia ręczna nadal nie jest rozpoznawana, a import dopisuje operację obok niej.
+- **PI-an: w pliku porównywani są kontrahenci z pliku**, nie nazwy zapisywane przez dawną wersję; te liczą się tylko przy liniach rachunku.
+- **PI-ao: przebieg wstępny.** Podgląd i import planują wpisy XML dwa razy: raz, by poznać nazwy późniejszych wpisów, raz do rozpoznania. Na 5000 wpisów to około 0,2 s i 2 MB (pomiar: podgląd 0,8 s, import 4,5 s). CSV tego nie potrzebuje.
+
+Red (przed poprawką): 9 testów jednostkowych `RepeatedImportsTest`, 1 `StatementSummaryVerifyTest`, 9 przypadków integracyjnych. Test losowy znalazł w trakcie pracy dalsze układy drugiego zapisu (linia całego wpisu albo ręczna zajęta przez podobny wpis); z nich wynikają PI-ak i PI-am. Po bramce 2: 2 testy jednostkowe, rozszerzony test losowy i 6 przypadków integracyjnych. Poza zestawem, na kodzie po bramce: 240 000 ciągów z czterema innymi ziarnami bez błędu.
+
+### 13.1 Kontrole i bramki
+
+Kontrole: `vendor/bin/phpunit` 1141 testów (9 pomijanych bez schematów ISO 20022); pełne integracyjne na harnessach 24.0.4 z MariaDB 11.4 i 24.0.2 z MariaDB 11.8: po 304 zielone, w tym równoczesne importy i strony; `upgrade.sh` z `v0.0.18` i `6054b85` zielony; `php -l` na PHP 8.0 czysto. Bramka 1 (sesja): klucz importu, schemat, zapisywane dane, tryb `reconcile` i kontrakt `read-1` bez zmian. Bramka 2 (jeden recenzent Opus, tylko odczyt): 0 krytycznych, 0 wysokich, 1 średnie, 7 niskich, 2 informacyjne. Poprawki po bramce sprawdziła sesja testami Red i mutacjami.
+
+| Id | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2PI11-1 | średnie | pusty rachunek, podział włączony, plik z wpisem bez opłaty i drugim o tej samej kwocie netto z opłatą: drugi niezapisany, z nieprawdziwą uwagą | poprawione, PI-ak, testy i warunek w teście losowym |
+| G2PI11-2 | niskie | linia ręczna z własnym numerem dawała fałszywą niezgodność kontroli | poprawione, test |
+| G2PI11-3 | niskie | wiersz CSV przed osieroconą opłatą dostawał `misread` | poprawione, test |
+| G2PI11-4 | niskie | status podglądu dla innego kontrahenta bez referencji nieprawdziwy | osobny status |
+| G2PI11-5 | niskie | `other_party` przed `misread` wskazywał linię o innej kwocie | poprawione, test |
+| G2PI11-6 | niskie | uwaga o wpisie niezaksięgowanym radziła usunąć linię, która może być cudza | poprawione, test |
+| G2PI11-7 | niskie | pominięcie trzech liczb traci więcej, niż musi | zostaje, opisane przy PI-56 |
+| G2PI11-8 | niskie | dziennik zmian obiecywał rozpoznanie linii ręcznej także bez „0” | poprawione |
+| G2PI11-9 | info | nieaktualne zdania w dokumentach | poprawione |
+| G2PI11-10 | info | podgląd `misread` powtarzał ten sam tekst | osobny tekst dla linii opłaty |

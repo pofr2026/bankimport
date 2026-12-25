@@ -3,6 +3,7 @@
 namespace BankImport\Tests\Unit;
 
 use BankImport\StatementSummary;
+use BankImport\Tests\Support\CamtFixtureBuilder;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -381,5 +382,28 @@ class StatementSummaryVerifyTest extends TestCase
                 'AGG-8: there must be no count_consistency cross-check.');
             $this->assertNotSame('structural', $rec['check']);
         }
+    }
+
+    /**
+     * aggregate() has one sum per reference, so with several entries under one the number of entries and the sums per
+     * direction differ from those of the bank also in a complete account: not checkable instead of a false alarm.
+     */
+    public function test_a_reference_of_several_entries_makes_only_numbers_and_directions_uncheckable(): void
+    {
+        $verify = static function (array $references, array $rows): array {
+            $entries = [['ref' => $references[0], 'amount' => '100.00', 'cd' => 'DBIT'], ['ref' => $references[1], 'amount' => '100.00', 'cd' => 'CRDT'], ['ref' => 'B', 'amount' => '5.00', 'cd' => 'CRDT']];
+            $xml = (new CamtFixtureBuilder())->statement(['entries' => $entries])->toXml();
+            [$expected] = StatementSummary::parse(simplexml_load_string(preg_replace('/\sxmlns="[^"]+"/', '', $xml, 1)));
+            $checks = StatementSummary::verify(StatementSummary::withReferences($expected, 'strtoupper'), StatementSummary::aggregate($rows));
+            return array_column($checks, 'status', 'check');
+        };
+        $all = [['ref' => 'A', 'amount' => -100.0], ['ref' => 'A', 'amount' => 100.0], ['ref' => 'B', 'amount' => 5.0]];
+        $partly = ['count' => 'skipped', 'credit_sum' => 'skipped', 'debit_sum' => 'skipped', 'net_entry' => 'ok', 'unaddressable_sum' => 'ok'];
+        $this->assertSame($partly, $verify(['A', 'A'], $all));
+        $this->assertSame($partly, $verify(['a', 'A'], $all), 'the same reference as it is stored');
+        $this->assertSame(['net_entry' => 'mismatch', 'per_entry' => 'mismatch'], array_filter($verify(['A', 'A'], [$all[0], $all[2]]), static fn(string $status): bool => $status === 'mismatch'), 'the reversal is missing');
+
+        $all[1]['ref'] = 'C';
+        $this->assertSame(['ok'], array_values(array_unique($verify(['A', 'C'], $all))), 'nothing is left out for references of their own');
     }
 }

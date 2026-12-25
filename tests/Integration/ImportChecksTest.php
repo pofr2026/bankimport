@@ -102,6 +102,23 @@ final class ImportChecksTest extends TestCase
         $this->assertSame([0, 1, ['count', 'debit_sum', 'net_entry', 'unaddressable_sum']], [$broken['success'], count($broken['errors']), self::mismatches($broken)]);
     }
 
+    /** The account holds a sum per reference, so with a payment and its reversal under one the numbers of entries prove nothing. */
+    public function test_a_reversal_entered_by_hand_under_the_reference_of_its_payment_completes_the_statement(): void
+    {
+        global $db, $user;
+        $content = self::camt([self::entry('A', '100.00', ['cd' => 'DBIT']), self::entry('A', '100.00', ['cd' => 'CRDT', 'reversal' => true]), self::entry('B', '5.00')], []);
+        $this->assertContains('per_entry', self::mismatches(ImportRunner::processContent($db, $this->accountId, $content)));
+        $payment = ImportedLines::ofAccount($db, $this->accountId)[0];
+        $account = new \Account($db);
+        $account->fetch($this->accountId);
+        $this->assertGreaterThan(0, $account->addline(strtotime($payment['dateo']), 'VIR', 'von Hand', 100.0, 'A', 0, $user));
+
+        $result = ImportRunner::processContent($db, $this->accountId, $content);
+        $this->assertSame([0, 3, []], [$result['success'], $result['skipped'], $result['errors']]);
+        $this->assertSame(['count' => 'skipped', 'credit_sum' => 'skipped', 'debit_sum' => 'skipped', 'net_entry' => 'ok', 'unaddressable_sum' => 'ok'],
+            array_column($result['verification'], 'status', 'check'));
+    }
+
     /** A fee line whose main line was deleted is one too many, whichever entry it is added to. */
     public function test_a_fee_line_left_alone_is_reported(): void
     {
