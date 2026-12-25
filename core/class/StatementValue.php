@@ -51,6 +51,18 @@ final class StatementValue
     }
 
     /**
+     * The amount earlier versions made of this text for a user whose language writes a comma between
+     * thousands (they removed the commas). It is part of the import key of the lines imported so, by which
+     * the import recognizes them (EntryRecognition::MISREAD).
+     *
+     * @param string $text text accepted by csvAmount()
+     */
+    public static function formerCsvAmount(string $text): float
+    {
+        return (float) str_replace(',', '', trim($text));
+    }
+
+    /**
      * @return string `YYYY-MM-DD`
      * @throws \InvalidArgumentException INVALID_DATE
      */
