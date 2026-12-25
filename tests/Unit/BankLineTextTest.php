@@ -39,4 +39,11 @@ final class BankLineTextTest extends TestCase
     {
         $this->assertSame('"Muster" & Söhne  bGmbH/b', BankLineText::name('"Muster" & Söhne  <b>GmbH</b>'));
     }
+
+    public function test_a_title_keeps_its_quotes_unless_it_is_all_in_brackets(): void
+    {
+        $this->assertSame('Rechnung "A" (Teil "2")', BankLineText::title('Rechnung "A" (Teil "2")<>'));
+        $this->assertSame(' (A B) ', BankLineText::title(' (A" B) '));
+        $this->assertSame('(A B)', BankLineText::title('<(A" B)>'));
+    }
 }

@@ -80,6 +80,7 @@ Referencja (`num_chq`), numer wyciągu (`num_releve`) i nazwa drugiej strony (`e
 | OS-18 | z referencji i numeru znikają `<`, `>` i `"`, z nazwy `<` i `>`; reszta zostaje | `::test_a_reference_with_markup_is_stored_without_it`, `::test_the_name_of_the_other_party_…` |
 | OS-19 | klucz importu liczony jest nadal z wartości z pliku, więc ponowny import niczego nie dodaje | tamże |
 | OS-20 | weryfikacja i rozpoznawanie wpisu porównują referencje w tej samej postaci; linie zapisane wcześniej nadal znajdują i ich nie zmieniają; linia wpisana ręcznie z zapisanym numerem rozstrzyga konflikt, a linia innego wpisu z takim samym zapisanym numerem nie | `::test_verification_joins_references_that_are_stored_alike`, `::test_lines_stored_before_with_the_value_of_the_file_are_still_verified`, `::test_a_line_entered_by_hand_with_the_stored_reference_settles_a_conflict`, `::test_a_reference_of_markup_only_is_recognized_by_its_key`, `::test_the_line_of_another_reference_stored_alike_is_not_taken` |
+| OS-22 | z tytułu i banku drugiej strony znikają `<` i `>`, z tytułu w całości ujętego w nawiasy także `"`, bo Dolibarr bierze taki tytuł za nazwę tekstu i wypisuje go bez zmian; zwykły tytuł zostaje, klucz importu też | `::test_the_title_is_stored_without_what_ends_its_place` |
 | OS-21 | natywne strony linii i wyciągu oraz lista linii pokazują te wartości jako tekst, także komuś z samym prawem odczytu | `::test_dolibarrs_own_pages_show_the_references_as_text`, `::test_the_name_of_the_other_party_…` |
 
 - **OS-i: jedno miejsce, `BankLineText`.** Encja zapisana w pliku jest na obu stronach zwykłym tekstem. Odrzucone: `sanitizeVal(…, 'alphanohtml')` rdzenia, bo zmienia też zwykłe wartości (łączy podwójne spacje, `\1` zamienia na `/1`, usuwa `../`). Kto porównuje referencję z pliku z zapisaną, porównuje wynik `reference()` obu.
@@ -141,12 +142,13 @@ Red (przed poprawką, harness 24.0.4): wartości ze znacznikami trafiały do trz
 
 | Kontrola | Wynik |
 | --- | --- |
-| testy | jednostkowe 988 (9 pomijanych bez schematów ISO 20022), integracyjne 255 na 24.0.4; `upgrade.sh` z `v0.0.18` |
+| testy | jednostkowe 989 (9 pomijanych bez schematów ISO 20022), integracyjne 258 na 24.0.4; `upgrade.sh` z `v0.0.18` |
 | składnia | `php -l` na PHP 8.0 bez błędów |
 | bramka 2 | po jednym recenzencie Opus na wersję tylko z referencją i na całość |
 
 | Id | Waga | Zgłoszenie | Status |
 | --- | --- | --- | --- |
+| G2OS3-0 | wysokie | tytuł (i bank) nie były objęte regułą | poprawione: OS-22 |
 | G2OS3-1 | średnie | reguła rdzenia zmieniała też zwykłe wartości z `&` | poprawione: OS-i |
 | G2OS3-2 | niskie | linia innego wpisu o tej samej zapisanej referencji uznawana za ten wpis | poprawione: OS-20 |
 | G2OS3-3 | niskie | podgląd pokazywał nazwę sprzed usunięcia znaków | poprawione |

@@ -167,6 +167,36 @@ final class BankLineTextsTest extends TestCase
         $this->assertTrue(str_contains($page, $stored));
     }
 
+    public static function titles(): array
+    {
+        return [
+            'ordinary'            => ['Rechnung "A-1" (Teil 2) & Porto  5', 'Rechnung "A-1" (Teil 2) & Porto  5'],
+            'markup'              => ['(' . self::MARKUP . 'Zahlung)', '(b id=bi1Zahlung)'],
+            'quotes in brackets'  => ['(' . self::QUOTE . ')', '(A1 data-bi=1)'],
+        ];
+    }
+
+    /** Dolibarr reads a title in brackets as the name of a text and prints it as it is. */
+    #[DataProvider('titles')]
+    public function test_the_title_is_stored_without_what_ends_its_place(string $title, string $stored): void
+    {
+        global $db, $user;
+        $accountId = self::importAccount();
+        $csv = CsvStatementBuilder::csv(['purpose' => self::csvText($title), 'bic' => self::MARKUP]);
+        $this->assertSame([$stored], array_column(ImportRunner::previewContent($db, $accountId, $csv)['rows'], 'label'));
+        $this->assertSame(1, ImportRunner::processContent($db, $accountId, $csv)['success']);
+        [$line] = ImportedLines::ofAccount($db, $accountId);
+        $this->assertSame($stored, $line['label']);
+        $this->assertSame('b id=bi1', $db->fetch_object($db->query('SELECT banque FROM ' . MAIN_DB_PREFIX . 'bank WHERE rowid = ' . $line['id']))->banque);
+        $this->assertSame(1, ImportRunner::processContent($db, $accountId, $csv)['skipped'], 'key of the value in the file');
+
+        foreach ([HttpSession::loginAsHarnessAdmin(), HarnessFixtures::memberSession($db, $user, [HarnessFixtures::CORE_RIGHT_READ_BANK])] as $http) {
+            $page = $http->get('/compta/bank/line.php?rowid=' . $line['id']);
+            $this->assertFalse(str_contains($page, self::MARKUP));
+            $this->assertFalse(str_contains($page, 'data-bi="1'));
+        }
+    }
+
     public function test_dolibarrs_own_pages_show_the_references_as_text(): void
     {
         global $db, $user;

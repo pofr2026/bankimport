@@ -571,7 +571,7 @@ class BankImport extends CommonObject
             $preview['rows'][] = array(
                 'dateo'    => $plan['dateo'],
                 'owner'    => BankLineText::name($plan['owner_other']),
-                'label'    => $line['label'],
+                'label'    => BankLineText::title($line['label']),
                 'amount'   => $line['amount'],
                 'status'   => $found['verdict'],
                 'is_fee'   => $line['is_fee'],
@@ -1143,7 +1143,7 @@ class BankImport extends CommonObject
         // The planner cuts the name and the text; the core trims the bank before it stores it.
         return dol_strlen(BankLineText::reference($plan['num_chq'])) > self::MAX_REFERENCE_LENGTH
             || dol_strlen(BankLineText::reference($numReleve)) > self::MAX_REFERENCE_LENGTH
-            || dol_strlen(trim((string) $plan['bank_other'])) > self::MAX_BANK_LENGTH;
+            || dol_strlen(trim(BankLineText::name((string) $plan['bank_other']))) > self::MAX_BANK_LENGTH;
     }
 
     /**
@@ -1249,13 +1249,13 @@ class BankImport extends CommonObject
                 $bankline_id = $account->addline(
                     $plan['dateo'],
                     'VIR',
-                    $line['label'],
+                    BankLineText::title($line['label']),
                     $line['amount'],
                     BankLineText::reference($plan['num_chq']),
                     null, // categorie
                     $user,
                     BankLineText::name($plan['owner_other']),
-                    $plan['bank_other'],
+                    BankLineText::name((string) $plan['bank_other']),
                     '',   // accountancycode (not used by the import)
                     $plan['datev'],
                     $numReleve === null ? null : BankLineText::reference($numReleve),
