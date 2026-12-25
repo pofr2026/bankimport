@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Invented data. A camt.053.001.08 statement in EUR for the split of fees (FeeSplitter):
+    - ...0001  a debit without a fee: one line
+    - ...0002  a debit with a fee in CHF, the currency of the other account: no split
+    - ...0003  a card payment abroad with a fee in EUR: principal and fee
+    - ...0004  a credit with a fee in EUR: the gross amount and the fee
+    - ...0005  a credit without a fee: one line
+  <Amt> is the posted amount and includes the fee, so the totals are made of it alone.
+
+  Checks by hand:
+    OPBD 3120.45 + 285.90 = CLBD 3406.35
+    credits 985.55 - debits 699.65 = 285.90
+    5 entries = 2 credits + 3 debits
+-->
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08">
+  <BkToCstmrStmt>
+    <GrpHdr>
+      <MsgId>fictional-message-eur</MsgId>
+      <CreDtTm>2031-08-01T06:00:00Z</CreDtTm>
+    </GrpHdr>
+    <Stmt>
+      <Id>fictional-statement-eur</Id>
+      <ElctrncSeqNb>4000000000002</ElctrncSeqNb>
+      <CreDtTm>2031-08-01T06:00:00Z</CreDtTm>
+      <FrToDt>
+        <FrDtTm>2031-07-01T00:00:00Z</FrDtTm>
+        <ToDtTm>2031-07-31T23:59:59Z</ToDtTm>
+      </FrToDt>
+      <Acct>
+        <Id><IBAN>DE00999990000000000011</IBAN></Id>
+        <Tp><Cd>TRAN</Cd></Tp>
+        <Ccy>EUR</Ccy>
+        <Nm>Beispielkonto</Nm>
+        <Ownr>
+          <Nm>Fikcja GmbH</Nm>
+          <PstlAdr>
+            <PstCd>0000</PstCd>
+            <TwnNm>Musterstadt</TwnNm>
+            <Ctry>CH</Ctry>
+            <AdrLine>Musterweg 1</AdrLine>
+          </PstlAdr>
+          <Id><OrgId><Othr><Id>CHE-000.000.000</Id><SchmeNm><Cd>COID</Cd></SchmeNm></Othr></OrgId></Id>
+        </Ownr>
+        <Svcr><FinInstnId><Nm>Fikcja Bank</Nm></FinInstnId></Svcr>
+      </Acct>
+      <Bal>
+        <Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp>
+        <Amt Ccy="EUR">3120.45</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Dt><DtTm>2031-07-01T00:00:00Z</DtTm></Dt>
+      </Bal>
+      <Bal>
+        <Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp>
+        <Amt Ccy="EUR">3406.35</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Dt><DtTm>2031-07-31T23:59:59Z</DtTm></Dt>
+      </Bal>
+      <TxsSummry>
+        <TtlNtries>
+          <NbOfNtries>5</NbOfNtries>
+          <Sum>1685.20</Sum>
+          <TtlNetNtry>
+            <Amt>285.90</Amt>
+            <CdtDbtInd>CRDT</CdtDbtInd>
+          </TtlNetNtry>
+        </TtlNtries>
+        <TtlCdtNtries><NbOfNtries>2</NbOfNtries><Sum>985.55</Sum></TtlCdtNtries>
+        <TtlDbtNtries><NbOfNtries>3</NbOfNtries><Sum>699.65</Sum></TtlDbtNtries>
+      </TxsSummry>
+
+      <Ntry>
+        <Amt Ccy="EUR">48.15</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><DtTm>2031-07-29T09:10:11Z</DtTm></BookgDt>
+        <ValDt><DtTm>2031-07-29T09:10:11Z</DtTm></ValDt>
+        <AcctSvcrRef>fictional0eur0000000000000000001</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>CCRD</Cd><SubFmlyCd>POSP</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls>
+          <RltdPties>
+            <InitgPty><Pty><Nm>Erika Beispiel</Nm></Pty></InitgPty>
+          </RltdPties>
+          <RmtInf><Ustrd>Büromaterial</Ustrd></RmtInf>
+          <CardTx><Card><CardBrnd><Id>TESTCARD</Id></CardBrnd><AddtlCardData>999999******0000</AddtlCardData></Card></CardTx>
+          <AddtlTxInf>Büromaterial</AddtlTxInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+
+      <Ntry>
+        <Amt Ccy="EUR">512.90</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><DtTm>2031-07-22T08:30:00Z</DtTm></BookgDt>
+        <ValDt><DtTm>2031-07-22T08:30:00Z</DtTm></ValDt>
+        <AcctSvcrRef>fictional0eur0000000000000000002</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>FORX</Cd><Fmly><Cd>SPOT</Cd><SubFmlyCd>NTAV</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <AmtDtls><TxAmt>
+          <Amt Ccy="EUR">512.90</Amt>
+          <CcyXchg><SrcCcy>EUR</SrcCcy><TrgtCcy>CHF</TrgtCcy><UnitCcy>EUR</UnitCcy><XchgRate>0.9512</XchgRate></CcyXchg>
+        </TxAmt></AmtDtls>
+        <Chrgs><TtlChrgsAndTaxAmt Ccy="CHF">2.35</TtlChrgsAndTaxAmt></Chrgs>
+        <NtryDtls><TxDtls>
+          <RltdPties>
+            <InitgPty><Pty><Nm>Erika Beispiel</Nm></Pty></InitgPty>
+          </RltdPties>
+          <RmtInf><Ustrd>Umbuchung EUR nach CHF</Ustrd></RmtInf>
+          <AddtlTxInf>Umbuchung EUR nach CHF</AddtlTxInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+
+      <Ntry>
+        <Amt Ccy="EUR">138.60</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><DtTm>2031-07-17T16:05:40Z</DtTm></BookgDt>
+        <ValDt><DtTm>2031-07-17T16:05:40Z</DtTm></ValDt>
+        <AcctSvcrRef>fictional0eur0000000000000000003</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>CCRD</Cd><SubFmlyCd>POSP</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <AmtDtls><TxAmt>
+          <Amt Ccy="EUR">138.60</Amt>
+          <CcyXchg><SrcCcy>EUR</SrcCcy><TrgtCcy>PLN</TrgtCcy><UnitCcy>EUR</UnitCcy><XchgRate>4.2205</XchgRate></CcyXchg>
+        </TxAmt></AmtDtls>
+        <Chrgs><TtlChrgsAndTaxAmt Ccy="EUR">1.45</TtlChrgsAndTaxAmt></Chrgs>
+        <NtryDtls><TxDtls>
+          <RltdPties>
+            <InitgPty><Pty><Nm>Max Beispiel</Nm></Pty></InitgPty>
+          </RltdPties>
+          <RmtInf><Ustrd>Hotel Muster</Ustrd></RmtInf>
+          <CardTx><Card><CardBrnd><Id>TESTCARD</Id></CardBrnd><AddtlCardData>999999******0000</AddtlCardData></Card></CardTx>
+          <AddtlTxInf>Hotel Muster</AddtlTxInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+
+      <Ntry>
+        <Amt Ccy="EUR">921.35</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><DtTm>2031-07-09T11:20:30Z</DtTm></BookgDt>
+        <ValDt><DtTm>2031-07-09T11:20:30Z</DtTm></ValDt>
+        <AcctSvcrRef>fictional0eur0000000000000000004</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>FORX</Cd><Fmly><Cd>SPOT</Cd><SubFmlyCd>NTAV</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <AmtDtls><TxAmt>
+          <Amt Ccy="EUR">921.35</Amt>
+          <CcyXchg><SrcCcy>EUR</SrcCcy><TrgtCcy>CHF</TrgtCcy><UnitCcy>EUR</UnitCcy><XchgRate>0.9478</XchgRate></CcyXchg>
+        </TxAmt></AmtDtls>
+        <Chrgs><TtlChrgsAndTaxAmt Ccy="EUR">3.80</TtlChrgsAndTaxAmt></Chrgs>
+        <NtryDtls><TxDtls>
+          <RltdPties>
+            <InitgPty><Pty><Nm>Max Beispiel</Nm></Pty></InitgPty>
+          </RltdPties>
+          <RmtInf><Ustrd>Umbuchung CHF nach EUR</Ustrd></RmtInf>
+          <AddtlTxInf>Umbuchung CHF nach EUR</AddtlTxInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+
+      <Ntry>
+        <Amt Ccy="EUR">64.20</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><DtTm>2031-07-03T07:45:00Z</DtTm></BookgDt>
+        <ValDt><DtTm>2031-07-03T07:45:00Z</DtTm></ValDt>
+        <AcctSvcrRef>fictional0eur0000000000000000005</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>ACMT</Cd><Fmly><Cd>ACOP</Cd><SubFmlyCd>OTHR</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls>
+          <RmtInf><Ustrd>Gutschrift Beispiel</Ustrd></RmtInf>
+          <AddtlTxInf>Gutschrift Beispiel</AddtlTxInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+    </Stmt>
+  </BkToCstmrStmt>
+</Document>

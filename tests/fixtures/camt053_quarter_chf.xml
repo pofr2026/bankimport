@@ -1,0 +1,292 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Invented data. A camt.053.001.08 statement in CHF over three months: card payments, bonuses (two of
+  the same amount on one day), transfers, exchanges into another currency, fees of the bank, and one
+  exchange with a fee inside the credited amount (...0007).
+
+  Checks by hand:
+    OPBD 4827.35 - 1153.25 = CLBD 3674.10
+    credits 3557.15 - debits 4710.40 = -1153.25
+    13 entries = 4 credits + 9 debits
+-->
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08">
+  <BkToCstmrStmt>
+    <GrpHdr>
+      <MsgId>fictional-message-chf</MsgId>
+      <CreDtTm>2032-01-02T06:00:00Z</CreDtTm>
+    </GrpHdr>
+    <Stmt>
+      <Id>fictional-statement-chf</Id>
+      <ElctrncSeqNb>4000000000001</ElctrncSeqNb>
+      <CreDtTm>2032-01-02T06:00:00Z</CreDtTm>
+      <FrToDt>
+        <FrDtTm>2031-10-01T00:00:00Z</FrDtTm>
+        <ToDtTm>2031-12-31T23:59:59Z</ToDtTm>
+      </FrToDt>
+      <Acct>
+        <Id><IBAN>CH1599999000000000002</IBAN></Id>
+        <Tp><Cd>TRAN</Cd></Tp>
+        <Ccy>CHF</Ccy>
+        <Nm>Beispielkonto</Nm>
+        <Ownr>
+          <Nm>Fikcja GmbH</Nm>
+          <PstlAdr>
+            <PstCd>0000</PstCd>
+            <TwnNm>Musterstadt</TwnNm>
+            <Ctry>CH</Ctry>
+            <AdrLine>Musterweg 1</AdrLine>
+          </PstlAdr>
+          <Id><OrgId><Othr><Id>CHE-000.000.000</Id><SchmeNm><Cd>COID</Cd></SchmeNm></Othr></OrgId></Id>
+        </Ownr>
+        <Svcr><FinInstnId><Nm>Fikcja Bank</Nm></FinInstnId></Svcr>
+      </Acct>
+      <Bal>
+        <Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp>
+        <Amt Ccy="CHF">4827.35</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Dt><DtTm>2031-10-01T00:00:00Z</DtTm></Dt>
+      </Bal>
+      <Bal>
+        <Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp>
+        <Amt Ccy="CHF">3674.10</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Dt><DtTm>2031-12-31T23:59:59Z</DtTm></Dt>
+      </Bal>
+      <TxsSummry>
+        <TtlNtries>
+          <NbOfNtries>13</NbOfNtries>
+          <Sum>8267.55</Sum>
+          <TtlNetNtry>
+            <Amt>1153.25</Amt>
+            <CdtDbtInd>DBIT</CdtDbtInd>
+          </TtlNetNtry>
+        </TtlNtries>
+        <TtlCdtNtries><NbOfNtries>4</NbOfNtries><Sum>3557.15</Sum></TtlCdtNtries>
+        <TtlDbtNtries><NbOfNtries>9</NbOfNtries><Sum>4710.40</Sum></TtlDbtNtries>
+      </TxsSummry>
+
+      <Ntry>
+        <Amt Ccy="CHF">23.95</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><DtTm>2031-12-28T17:42:10Z</DtTm></BookgDt>
+        <ValDt><DtTm>2031-12-28T17:42:10Z</DtTm></ValDt>
+        <AcctSvcrRef>fictional0chf0000000000000000001</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>CCRD</Cd><SubFmlyCd>POSP</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls>
+          <RltdPties>
+            <InitgPty><Pty><Nm>Max Beispiel</Nm></Pty></InitgPty>
+          </RltdPties>
+          <RmtInf><Ustrd>Buchladen Muster</Ustrd></RmtInf>
+          <CardTx><Card><CardBrnd><Id>TESTCARD</Id></CardBrnd><AddtlCardData>999999******0000</AddtlCardData></Card></CardTx>
+          <AddtlTxInf>Buchladen Muster</AddtlTxInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+
+      <Ntry>
+        <Amt Ccy="CHF">36.40</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><DtTm>2031-12-19T12:00:00Z</DtTm></BookgDt>
+        <ValDt><DtTm>2031-12-19T12:00:00Z</DtTm></ValDt>
+        <AcctSvcrRef>fictional0chf0000000000000000002</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>ACMT</Cd><Fmly><Cd>ACOP</Cd><SubFmlyCd>OTHR</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls>
+          <RmtInf><Ustrd>Bonus Beispiel</Ustrd></RmtInf>
+          <AddtlTxInf>Bonus Beispiel</AddtlTxInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+
+      <Ntry>
+        <Amt Ccy="CHF">685.70</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><DtTm>2031-12-12T09:15:00Z</DtTm></BookgDt>
+        <ValDt><DtTm>2031-12-12T09:15:00Z</DtTm></ValDt>
+        <AcctSvcrRef>fictional0chf0000000000000000003</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>ICDT</Cd><SubFmlyCd>NTAV</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls>
+          <RltdPties>
+            <InitgPty><Pty><Nm>Erika Beispiel</Nm></Pty></InitgPty>
+            <Cdtr><Pty><Nm>Muster Lieferant AG</Nm></Pty></Cdtr>
+            <CdtrAcct><Id><IBAN>CH8399999000000000003</IBAN></Id></CdtrAcct>
+          </RltdPties>
+          <RmtInf><Ustrd>Rechnung FA-0471</Ustrd></RmtInf>
+          <AddtlTxInf>An Muster Lieferant AG • Rechnung FA-0471</AddtlTxInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+
+      <Ntry>
+        <Amt Ccy="CHF">1244.80</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><DtTm>2031-12-04T08:05:00Z</DtTm></BookgDt>
+        <ValDt><DtTm>2031-12-04T08:05:00Z</DtTm></ValDt>
+        <AcctSvcrRef>fictional0chf0000000000000000004</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>FORX</Cd><Fmly><Cd>SPOT</Cd><SubFmlyCd>NTAV</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <AmtDtls><TxAmt>
+          <Amt Ccy="CHF">1244.80</Amt>
+          <CcyXchg><SrcCcy>CHF</SrcCcy><TrgtCcy>EUR</TrgtCcy><UnitCcy>CHF</UnitCcy><XchgRate>1.0513</XchgRate></CcyXchg>
+        </TxAmt></AmtDtls>
+        <NtryDtls><TxDtls>
+          <RltdPties>
+            <InitgPty><Pty><Nm>Erika Beispiel</Nm></Pty></InitgPty>
+          </RltdPties>
+          <RmtInf><Ustrd>Beispielkonto · CHF -&gt; Beispielkonto · EUR</Ustrd></RmtInf>
+          <AddtlTxInf>Beispielkonto · CHF -&gt; Beispielkonto · EUR</AddtlTxInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+
+      <Ntry>
+        <Amt Ccy="CHF">7.25</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><DtTm>2031-11-30T10:00:00Z</DtTm></BookgDt>
+        <ValDt><DtTm>2031-11-30T10:00:00Z</DtTm></ValDt>
+        <AcctSvcrRef>fictional0chf0000000000000000005</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>ACMT</Cd><Fmly><Cd>OPCL</Cd><SubFmlyCd>FEES</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls>
+          <RmtInf><Ustrd>Gebühr für das Konto • Zusatzmodul</Ustrd></RmtInf>
+          <AddtlTxInf>Gebühr für das Konto • Zusatzmodul</AddtlTxInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+
+      <Ntry>
+        <Amt Ccy="CHF">14.50</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><DtTm>2031-11-27T10:00:00Z</DtTm></BookgDt>
+        <ValDt><DtTm>2031-11-27T10:00:00Z</DtTm></ValDt>
+        <AcctSvcrRef>fictional0chf0000000000000000006</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>ACMT</Cd><Fmly><Cd>OPCL</Cd><SubFmlyCd>FEES</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls>
+          <RmtInf><Ustrd>Gebühr für das Konto • Grundpaket</Ustrd></RmtInf>
+          <AddtlTxInf>Gebühr für das Konto • Grundpaket</AddtlTxInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+
+      <!-- The fee is inside: gross 3389.00 - fee 12.85 = 3376.15 -->
+      <Ntry>
+        <Amt Ccy="CHF">3376.15</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><DtTm>2031-11-21T15:11:00Z</DtTm></BookgDt>
+        <ValDt><DtTm>2031-11-21T15:11:00Z</DtTm></ValDt>
+        <AcctSvcrRef>fictional0chf0000000000000000007</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>FORX</Cd><Fmly><Cd>SPOT</Cd><SubFmlyCd>NTAV</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <AmtDtls><TxAmt>
+          <Amt Ccy="CHF">3376.15</Amt>
+          <CcyXchg><SrcCcy>CHF</SrcCcy><TrgtCcy>EUR</TrgtCcy><UnitCcy>CHF</UnitCcy><XchgRate>1.0467</XchgRate></CcyXchg>
+        </TxAmt></AmtDtls>
+        <Chrgs><TtlChrgsAndTaxAmt Ccy="CHF">12.85</TtlChrgsAndTaxAmt></Chrgs>
+        <NtryDtls><TxDtls>
+          <RltdPties>
+            <InitgPty><Pty><Nm>Max Beispiel</Nm></Pty></InitgPty>
+          </RltdPties>
+          <RmtInf><Ustrd>Beispielkonto · EUR -&gt; Beispielkonto · CHF</Ustrd></RmtInf>
+          <AddtlTxInf>Beispielkonto · EUR -&gt; Beispielkonto · CHF</AddtlTxInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+
+      <Ntry>
+        <Amt Ccy="CHF">118.65</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><DtTm>2031-11-13T14:33:20Z</DtTm></BookgDt>
+        <ValDt><DtTm>2031-11-13T14:33:20Z</DtTm></ValDt>
+        <AcctSvcrRef>fictional0chf0000000000000000008</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>CCRD</Cd><SubFmlyCd>POSP</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls>
+          <RltdPties>
+            <InitgPty><Pty><Nm>Erika Beispiel</Nm></Pty></InitgPty>
+          </RltdPties>
+          <RmtInf><Ustrd>Werkzeug Muster</Ustrd></RmtInf>
+          <CardTx><Card><CardBrnd><Id>TESTCARD</Id></CardBrnd><AddtlCardData>999999******0000</AddtlCardData></Card></CardTx>
+          <AddtlTxInf>Werkzeug Muster</AddtlTxInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+
+      <Ntry>
+        <Amt Ccy="CHF">451.05</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><DtTm>2031-10-29T10:55:00Z</DtTm></BookgDt>
+        <ValDt><DtTm>2031-10-29T10:55:00Z</DtTm></ValDt>
+        <AcctSvcrRef>fictional0chf0000000000000000009</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>FORX</Cd><Fmly><Cd>SPOT</Cd><SubFmlyCd>NTAV</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <AmtDtls><TxAmt>
+          <Amt Ccy="CHF">451.05</Amt>
+          <CcyXchg><SrcCcy>CHF</SrcCcy><TrgtCcy>EUR</TrgtCcy><UnitCcy>CHF</UnitCcy><XchgRate>1.0544</XchgRate></CcyXchg>
+        </TxAmt></AmtDtls>
+        <NtryDtls><TxDtls>
+          <RltdPties>
+            <InitgPty><Pty><Nm>Max Beispiel</Nm></Pty></InitgPty>
+          </RltdPties>
+          <RmtInf><Ustrd>Beispielkonto · CHF -&gt; Beispielkonto · EUR</Ustrd></RmtInf>
+          <AddtlTxInf>Beispielkonto · CHF -&gt; Beispielkonto · EUR</AddtlTxInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+
+      <Ntry>
+        <Amt Ccy="CHF">72.30</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><DtTm>2031-10-24T16:20:00Z</DtTm></BookgDt>
+        <ValDt><DtTm>2031-10-24T16:20:00Z</DtTm></ValDt>
+        <AcctSvcrRef>fictional0chf0000000000000000010</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>ACMT</Cd><Fmly><Cd>ACOP</Cd><SubFmlyCd>OTHR</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls>
+          <RmtInf><Ustrd>Bonus Beispiel</Ustrd></RmtInf>
+          <AddtlTxInf>Bonus Beispiel</AddtlTxInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+
+      <Ntry>
+        <Amt Ccy="CHF">72.30</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><DtTm>2031-10-24T08:45:00Z</DtTm></BookgDt>
+        <ValDt><DtTm>2031-10-24T08:45:00Z</DtTm></ValDt>
+        <AcctSvcrRef>fictional0chf0000000000000000011</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>ACMT</Cd><Fmly><Cd>ACOP</Cd><SubFmlyCd>OTHR</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls>
+          <RmtInf><Ustrd>Bonus Beispiel</Ustrd></RmtInf>
+          <AddtlTxInf>Bonus Beispiel</AddtlTxInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+
+      <Ntry>
+        <Amt Ccy="CHF">2150.00</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><DtTm>2031-10-13T07:20:00Z</DtTm></BookgDt>
+        <ValDt><DtTm>2031-10-13T07:20:00Z</DtTm></ValDt>
+        <AcctSvcrRef>fictional0chf0000000000000000012</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>ICDT</Cd><SubFmlyCd>NTAV</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls>
+          <RltdPties>
+            <InitgPty><Pty><Nm>Erika Beispiel</Nm></Pty></InitgPty>
+            <Cdtr><Pty><Nm>Muster Lieferant AG</Nm></Pty></Cdtr>
+            <CdtrAcct><Id><IBAN>CH8399999000000000003</IBAN></Id></CdtrAcct>
+          </RltdPties>
+          <RmtInf><Ustrd>Anzahlung Regale</Ustrd></RmtInf>
+          <AddtlTxInf>An Muster Lieferant AG • Anzahlung Regale</AddtlTxInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+
+      <Ntry>
+        <Amt Ccy="CHF">14.50</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><DtTm>2031-10-02T10:00:00Z</DtTm></BookgDt>
+        <ValDt><DtTm>2031-10-02T10:00:00Z</DtTm></ValDt>
+        <AcctSvcrRef>fictional0chf0000000000000000013</AcctSvcrRef>
+        <BkTxCd><Domn><Cd>ACMT</Cd><Fmly><Cd>OPCL</Cd><SubFmlyCd>FEES</SubFmlyCd></Fmly></Domn></BkTxCd>
+        <NtryDtls><TxDtls>
+          <RmtInf><Ustrd>Gebühr für das Konto • Grundpaket</Ustrd></RmtInf>
+          <AddtlTxInf>Gebühr für das Konto • Grundpaket</AddtlTxInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+    </Stmt>
+  </BkToCstmrStmt>
+</Document>
