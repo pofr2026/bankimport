@@ -65,6 +65,20 @@ class PackageArchiveTest extends TestCase
         $this->assertSame(['target.zip'], ReceiverWorkspace::files($this->ws->archive));
     }
 
+    /** E-4: plik odbiornika jest prywatny od utworzenia, także przy umask, który dałby prawa innym. */
+    public function test_e4_new_file_is_private_from_its_creation_whatever_the_umask(): void
+    {
+        $previous = umask(0);
+        try {
+            fclose(DurableFile::openPrivate($this->ws->archive . '/new', 'xb'));
+            $this->assertSame(0, umask(), 'the process umask is unchanged');
+        } finally {
+            umask($previous);
+        }
+
+        $this->assertSame(0600, fileperms($this->ws->archive . '/new') & 0777);
+    }
+
     /** G2-11: kopia w `incoming/` o innej treści niż archiwum jest zastępowana poprawną. */
     public function test_damaged_incoming_copy_is_replaced_from_the_archive(): void
     {

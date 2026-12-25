@@ -264,6 +264,90 @@ class ReceiverConfigTest extends TestCase
         $this->assertRefused('keyring_missing', static fn(array $c): array => $c);
     }
 
+    /** @return array<string, array{\Closure, string}> ścieżka w instalacji i klucz w kodzie odmowy */
+    public static function protectedPaths(): array
+    {
+        return [
+            'config file'       => [static fn(ReceiverSetup $s): string => $s->configFile, 'config'],
+            'archive'           => [static fn(ReceiverSetup $s): string => $s->ws->archive, 'paths.archive'],
+            'incoming'          => [static fn(ReceiverSetup $s): string => $s->ws->incoming, 'paths.incoming'],
+            'directory of keys' => [static fn(ReceiverSetup $s): string => $s->keys, 'keyring.file'],
+        ];
+    }
+
+    /** E-5: kto może pisać do katalogu kluczy, archiwum, `incoming/` albo konfiguracji, podmienia ich treść. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('protectedPaths')]
+    public function test_e5_path_writable_by_group_or_others_is_refused(\Closure $path, string $key): void
+    {
+        $path = $path($this->setup);
+        $mode = fileperms($path) & 0777;
+        foreach ([0020, 0002] as $foreignWrite) {
+            chmod($path, $mode | $foreignWrite);
+            clearstatcache();
+            try {
+                $this->load();
+                $this->fail('oczekiwana odmowa: ' . decoct($foreignWrite));
+            } catch (ReceiverFailure $failure) {
+                $this->assertSame('path_writable_by_others:' . $key, $failure->reason());
+            }
+        }
+        chmod($path, $mode);
+        clearstatcache();
+        $this->assertInstanceOf(ReceiverConfig::class, $this->load());
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('protectedPaths')]
+    public function test_e5_symbolic_link_is_refused(\Closure $path, string $key): void
+    {
+        $path = $path($this->setup);
+        rename($path, $path . '-real');
+        symlink($path . '-real', $path);
+
+        try {
+            $this->load();
+            $this->fail('oczekiwana odmowa');
+        } catch (ReceiverFailure $failure) {
+            $this->assertSame('path_is_link:' . $key, $failure->reason());
+        }
+    }
+
+    public function test_e5_link_with_a_trailing_slash_and_linked_keyring_file_are_refused(): void
+    {
+        rename($this->setup->ws->archive, $this->setup->ws->archive . '-real');
+        symlink($this->setup->ws->archive . '-real', $this->setup->ws->archive);
+        $this->assertRefused('path_is_link:paths.archive', function (array $c): array {
+            $c['paths']['archive'] .= '/';
+            return $c;
+        });
+        unlink($this->setup->ws->archive);
+        rename($this->setup->ws->archive . '-real', $this->setup->ws->archive);
+
+        rename($this->setup->keyringFile, $this->setup->keyringFile . '-real');
+        symlink($this->setup->keyringFile . '-real', $this->setup->keyringFile);
+        $this->assertRefused('path_is_link:keyring.file', static fn(array $c): array => $c);
+    }
+
+    /**
+     * Opisany podział użytkowników (§4, §8.1, §22): serwer WWW, w grupie katalogu przekazania, czyta
+     * `incoming/` i pisze do `requests/`; dziennik i blokada mogą leżeć w katalogu systemowym.
+     */
+    public function test_e5_documented_split_between_receiver_and_web_server_starts(): void
+    {
+        $shared = $this->setup->ws->root . '/shared';
+        mkdir($shared);
+        chmod($shared, 02750);
+        chmod($this->setup->ws->incoming, 02750);
+        chmod($this->setup->ws->requests, 02770);
+        chmod($this->setup->ws->archive, 0700);
+        $config = $this->setup->config();
+        $config['paths']['journal'] = $shared . '/journal.jsonl';
+        $config['paths']['lock'] = $shared . '/receiver.lock';
+        $this->setup->writeConfig($config);
+        chmod($this->setup->configFile, 0640);
+
+        $this->assertInstanceOf(ReceiverConfig::class, $this->load());
+    }
+
     public function test_b12_unsupported_ebics_version_is_refused(): void
     {
         $this->setup->writeProfile(ReceiverSetup::PROFILE, [

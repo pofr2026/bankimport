@@ -46,7 +46,7 @@ final class ReceiverWorkspace
         return new Receiver(
             $transport,
             new PackageArchive($this->archive),
-            new ReceiptJournal($this->journalFile, $clock ?? static fn(): string => self::CLOCK, self::RUN_ID),
+            new ReceiptJournal($this->journalFile, $clock ?? static fn(): string => self::CLOCK, self::RUN_ID, self::FILE_MODE),
             new RunLock($this->lockFile),
             new Spool($this->incoming, $this->requests, self::FILE_MODE),
             $maxPackages
@@ -94,7 +94,7 @@ final class ReceiverWorkspace
             \RecursiveIteratorIterator::CHILD_FIRST
         );
         foreach ($iterator as $item) {
-            $item->isDir() ? rmdir($item->getPathname()) : unlink($item->getPathname());
+            $item->isDir() && !$item->isLink() ? rmdir($item->getPathname()) : unlink($item->getPathname());
         }
         rmdir($this->root);
     }

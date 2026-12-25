@@ -251,6 +251,37 @@ final class EvidenceRegistryTest extends TestCase
         }
     }
 
+    /**
+     * Procedura z INSTALL.md („Beschädigte Archivdatei”): wyzerowany plik archiwum blokuje wczytanie i zostaje
+     * nietknięty; po odłożeniu go na bok ten sam wyciąg wczytuje się ponownie, a rejestr się nie zmienia.
+     */
+    public function test_zeroed_archive_file_blocks_loading_until_it_is_moved_aside(): void
+    {
+        $account = self::account();
+        $content = self::month(self::currency($account), ['id' => 'STMT-ZERO-' . $account]);
+        $this->assertNull(self::ingest($account, $content)['refusal']);
+        $path = self::registry()->archiveDirectory() . '/' . hash('sha256', $content);
+        $headers = self::rows(EvidenceRegistry::HEADER_TABLE, 'fk_account = ' . $account);
+        $evidence = self::evidenceOf($content);
+        file_put_contents($path, '');
+
+        $this->assertSame(EvidenceRegistry::REFUSED_ARCHIVE_MISMATCH, self::ingest($account, $content)['refusal']);
+        clearstatcache();
+        $this->assertSame(0, filesize($path), 'never overwritten by the module');
+
+        $aside = $path . '.damaged';
+        rename($path, $aside);
+        try {
+            $this->assertNull(self::ingest($account, $content)['refusal']);
+            $this->assertSame($content, file_get_contents($path));
+            $this->assertNull(self::registry()->rebuild($account));
+            $this->assertCount(count($headers), self::rows(EvidenceRegistry::HEADER_TABLE, 'fk_account = ' . $account));
+            $this->assertSame($evidence, self::evidenceOf($content));
+        } finally {
+            @unlink($aside);
+        }
+    }
+
     /** 2C-4: nagłówki to dane pochodne; po usunięciu przebudowa z archiwum odtwarza je co do wartości. */
     public function test_2c4_headers_are_rebuilt_from_the_archive(): void
     {
@@ -335,6 +366,43 @@ final class EvidenceRegistryTest extends TestCase
             'check' => 'continuity', 'stmt' => 'B-2026-02', 'status' => 'mismatch', 'ref' => $otherCurrency,
             'expected' => 5000, 'actual' => 4000, 'detail' => 'from_stmt=B-2026-01',
         ]], self::registry()->continuity($other));
+    }
+
+    /** E-2: numer wyciągu zaczyna się co roku od 1, a łańcuch rejestru idzie po okresie. */
+    public function test_continuity_survives_the_yearly_restart_of_statement_numbers(): void
+    {
+        $account = self::account();
+        $day = fn(string $date, string $seq, string $opening): string => self::month(self::currency($account), [
+            'id' => 'YEAR-' . $date, 'seq' => $seq, 'from' => $date, 'to' => $date, 'opening' => $opening, 'entries' => [],
+        ], 'MSG-YEAR-' . $account . '-' . $date);
+        foreach ([$day('2027-01-02', '1', '100.00'), $day('2026-12-30', '249', '100.00'), $day('2026-12-31', '250', '100.00')] as $content) {
+            $this->assertNull(self::ingest($account, $content)['refusal']);
+        }
+        $this->assertSame(['ok'], array_column(self::registry()->continuity($account), 'status'));
+
+        $this->assertNull(self::ingest($account, $day('2027-01-04', '3', '70.00'))['refusal']);
+        $this->assertSame([[
+            'check' => 'continuity', 'stmt' => 'YEAR-2027-01-04', 'status' => 'mismatch', 'ref' => self::currency($account),
+            'expected' => 10000, 'actual' => 7000, 'detail' => 'from_stmt=YEAR-2027-01-02',
+        ]], self::registry()->continuity($account));
+    }
+
+    /**
+     * E-2, P12: pierwszy wyciąg rejestru to pierwszy w czasie, nie ten o najniższym numerze; po Nowym Roku
+     * łańcuch nadal sięga do ostatniego wyciągu tabeli importu sprzed przejścia.
+     */
+    public function test_p12_predecessor_from_the_import_table_is_found_after_the_yearly_restart(): void
+    {
+        $account = self::accountSwitchedFromImport([['IMP-12', '12', '100.00', '20.00']]);
+        $this->assertNull(self::ingest($account, self::reconcileStatement($account, '13', '110.00'))['refusal']);
+        $this->assertNull(self::ingest($account, self::month(self::currency($account), [
+            'id' => 'REC-NEXT-YEAR', 'seq' => '1', 'from' => '2027-01-02', 'to' => '2027-01-02', 'opening' => '110.00', 'entries' => [],
+        ], 'MSG-P12-NEXT-' . $account))['refusal']);
+
+        $this->assertSame([[
+            'check' => 'continuity', 'stmt' => 'REC-13', 'status' => 'mismatch', 'ref' => self::currency($account),
+            'expected' => 12000, 'actual' => 11000, 'detail' => 'from_stmt=IMP-12',
+        ]], self::registry()->continuity($account));
     }
 
     /**

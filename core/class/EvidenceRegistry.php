@@ -280,7 +280,7 @@ final class EvidenceRegistry
         }
         // A copy (CpyDplctInd) may carry a stand-in sequence number (999): only originals are links.
         $headers = $this->select(
-            'SELECT statement_id, electronic_seq_nb, currency, opening_balance, closing_balance, period_key FROM '
+            'SELECT statement_id, electronic_seq_nb, currency, opening_balance, closing_balance, period_key, date_from, date_to FROM '
             . MAIN_DB_PREFIX . self::HEADER_TABLE . ' WHERE fk_account = ' . $accountId
             . " AND message_type = '" . $this->db->escape(CanonicalDocument::TYPE_STATEMENT) . "'"
             . ' AND electronic_seq_nb IS NOT NULL AND opening_balance IS NOT NULL AND closing_balance IS NOT NULL'
@@ -291,21 +291,27 @@ final class EvidenceRegistry
             return AccountModeStore::UNREADABLE;
         }
         $chain = array();
-        $first = array();
+        $byCurrency = array();
         foreach ($headers as $row) {
             if ($row->period_key !== null && isset($conflicting[(string) $row->period_key])) {
                 continue;
             }
-            $chain[] = array(
+            $link = array(
                 'seq'      => (string) $row->electronic_seq_nb,
                 'currency' => (string) $row->currency,
                 'opening'  => (int) $row->opening_balance,
                 'closing'  => (int) $row->closing_balance,
                 'id'       => (string) $row->statement_id,
+                'from'     => $row->date_from === null ? null : (string) $row->date_from,
+                'to'       => $row->date_to === null ? null : (string) $row->date_to,
             );
-            $seq = StatementContinuity::seqOrder((string) $row->electronic_seq_nb);
-            $first[(string) $row->currency] = min($first[(string) $row->currency] ?? $seq, $seq);
+            $chain[] = $link;
+            $byCurrency[$link['currency']][] = $link;
         }
+        $first = array_map(
+            static fn(array $links): int => StatementContinuity::seqOrder(StatementContinuity::order($links)[0]['seq']),
+            $byCurrency
+        );
         $predecessors = $this->importPredecessors($account, $first);
         if ($predecessors === null) {
             return AccountModeStore::UNREADABLE;
@@ -607,9 +613,11 @@ final class EvidenceRegistry
      * Per currency of the chain, the import-mode statement (StoredStatements) with the highest
      * sequence number below the first registered one: the link across import → reconcile. Its id
      * was stored by import mode as the bank wrote it, so the account number is masked here too.
+     * The import table has no dates, so this one link is still chosen by number.
      *
-     * @param array<string, int> $first lowest registered sequence number per currency
-     * @return list<array{seq: string, currency: string, opening: int, closing: int, id: string}>|null
+     * @param array<string, int> $first sequence number of the first registered statement per currency
+     * @return list<array{seq: string, currency: string, opening: int, closing: int, id: string,
+     *                    from: string, to: string}>|null
      */
     private function importPredecessors(LedgerAccount $account, array $first): ?array
     {
@@ -638,6 +646,9 @@ final class EvidenceRegistry
                     'opening'  => DolibarrLedger::amountToMinor($row['opbd'], $currency),
                     'closing'  => DolibarrLedger::amountToMinor($row['clbd'], $currency),
                     'id'       => StatementRegister::mask($row['id'], $account->iban, $account->accountNumber),
+                    // Before every registered statement (StatementContinuity::order()).
+                    'from'     => '',
+                    'to'       => '',
                 );
             } catch (\InvalidArgumentException $e) {
                 $this->logError('import statement ' . $row['seq'] . ' ' . $e->getMessage());

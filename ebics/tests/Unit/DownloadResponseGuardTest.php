@@ -9,6 +9,7 @@ use BankImport\Ebics\Tests\Support\FakeEbicsBank;
 use BankImport\Ebics\Tests\Support\FictitiousPackage;
 use EbicsApi\Ebics\Exceptions\SignatureEbicsException;
 use EbicsApi\Ebics\Models\Http\Request;
+use EbicsApi\Ebics\Services\Processor\Base64Encoder;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -117,6 +118,136 @@ class DownloadResponseGuardTest extends TestCase
         } catch (SignatureEbicsException $expected) {
             $this->assertCount(0, $this->persisted);
         }
+    }
+
+    /** @return array<string, array{\Closure}> odpowiedzi o budowie innej niż w `ebics_response_H005.xsd` */
+    public static function structuralChanges(): array
+    {
+        $element = static fn(\DOMDocument $document, string $name): \DOMElement => $document->getElementsByTagNameNS(FakeEbicsBank::NS, $name)->item(0);
+        $duplicate = static function (string $name) use ($element): \Closure {
+            return static function (\DOMDocument $document) use ($element, $name): void {
+                $original = $element($document, $name);
+                $original->parentNode->insertBefore($original->cloneNode(true), $original->nextSibling);
+            };
+        };
+        return [
+            'second header'             => [$duplicate('header')],
+            'second body'               => [$duplicate('body')],
+            'second DataTransfer'       => [$duplicate('DataTransfer')],
+            'second DataEncryptionInfo' => [$duplicate('DataEncryptionInfo')],
+            'second OrderData'          => [$duplicate('OrderData')],
+            'second ReturnCode in body' => [static function (\DOMDocument $document) use ($element): void {
+                $body = $element($document, 'body');
+                $body->insertBefore($document->createElementNS(FakeEbicsBank::NS, 'ReturnCode', FakeEbicsBank::CODE_OK), $body->firstChild);
+            }],
+            'no ReturnCode in body'     => [static function (\DOMDocument $document) use ($element): void {
+                $body = $element($document, 'body');
+                $body->removeChild($body->lastChild);
+            }],
+            'no DataEncryptionInfo'     => [static function (\DOMDocument $document) use ($element): void {
+                $info = $element($document, 'DataEncryptionInfo');
+                $info->parentNode->removeChild($info);
+            }],
+            'AuthSignature before header' => [static function (\DOMDocument $document) use ($element): void {
+                $header = $element($document, 'header');
+                $header->parentNode->insertBefore($element($document, 'AuthSignature'), $header);
+            }],
+            'second body inside AuthSignature' => [static function (\DOMDocument $document) use ($element): void {
+                $element($document, 'AuthSignature')->appendChild($document->createElementNS(FakeEbicsBank::NS, 'body'));
+            }],
+            'foreign child of the root' => [static function (\DOMDocument $document): void {
+                $document->documentElement->appendChild($document->createElementNS('urn:example:not-ebics', 'x:extra'));
+            }],
+            'signature after the body'  => [static function (\DOMDocument $document) use ($element): void {
+                $document->documentElement->appendChild($element($document, 'AuthSignature'));
+            }],
+            'no DataEncryptionInfo mark' => [static function (\DOMDocument $document) use ($element): void {
+                $element($document, 'DataEncryptionInfo')->removeAttribute('authenticate');
+            }],
+            'mark on another element' => [static function (\DOMDocument $document) use ($element): void {
+                $element($document, 'OrderData')->setAttribute('authenticate', 'false');
+            }],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('structuralChanges')]
+    public function test_e1_response_that_is_not_exactly_the_h005_structure_is_refused(\Closure $change): void
+    {
+        $this->bank->packages = [FictitiousPackage::zip('E1s')];
+        $this->bank->afterSigning = $change;
+
+        $this->assertRefused('response_unsigned', fn() => $this->download());
+
+        $this->assertCount(0, $this->persisted);
+    }
+
+    public function test_e1_response_with_a_doctype_is_refused(): void
+    {
+        $this->bank->packages = [FictitiousPackage::zip('E1d')];
+        $this->bank->prolog = '<!DOCTYPE ebicsResponse [<!ENTITY x "y">]>';
+
+        $this->assertRefused('response_unsigned', fn() => $this->download());
+
+        $this->assertCount(0, $this->persisted);
+    }
+
+    /** H005 każe uwierzytelnić także `ReturnCode` i `DataEncryptionInfo`. */
+    public function test_e1_signature_covering_only_the_header_is_refused(): void
+    {
+        $this->bank->packages = [FictitiousPackage::zip('E1h')];
+        $this->bank->signHeaderOnly = true;
+
+        $this->assertRefused('response_body_unsigned', fn() => $this->download());
+
+        $this->assertCount(0, $this->persisted);
+    }
+
+    /** Charakterystyka: opcjonalny `TimestampBankParameter` z `authenticate` jest częścią budowy H005. */
+    public function test_e1_response_with_the_optional_bank_timestamp_is_accepted(): void
+    {
+        $package = FictitiousPackage::zip('E1t');
+        $this->bank->packages = [$package];
+        $this->bank->timestamp = true;
+
+        $this->download();
+
+        $this->assertSame([$package], $this->persisted->getArrayCopy());
+    }
+
+    /** 011001 na pozytywne potwierdzenie: bank nie uznał danych za odebrane. */
+    public function test_receipt_answered_as_skipped_is_not_an_acknowledgement(): void
+    {
+        $this->bank->packages = [FictitiousPackage::zip('SKIP')];
+        $this->bank->receiptReturnCode = FakeEbicsBank::CODE_SKIPPED;
+
+        $this->assertRefused('receipt_not_accepted', fn() => $this->download());
+
+        $this->assertCount(1, $this->persisted);
+        $this->assertSame(['0'], $this->bank->receiptCodes());
+    }
+
+    /** Charakterystyka: 011001 to zwykła odpowiedź na potwierdzenie negatywne. */
+    public function test_negative_receipt_answered_as_skipped_is_not_a_failure(): void
+    {
+        $this->bank->packages = [FictitiousPackage::zip('NEG')];
+        $this->bank->receiptReturnCode = FakeEbicsBank::CODE_SKIPPED;
+
+        EbicsLibraryTransportTest::transport($this->bank)->downloadOne(static fn(): bool => false);
+
+        $this->assertSame(['1'], $this->bank->receiptCodes());
+    }
+
+    public function test_package_above_the_library_limit_has_its_own_reason(): void
+    {
+        $limit = (new \ReflectionClassConstant(Base64Encoder::class, 'MAX_ENCODED_LENGTH'))->getValue();
+        $this->assertSame($limit, DownloadResponseGuard::MAX_ORDER_DATA_LENGTH, 'limit biblioteki w przypiętej wersji');
+        // Losowe bajty się nie kompresują, a Base64 wydłuża je o jedną trzecią.
+        $this->bank->packages = [random_bytes(intdiv($limit * 3, 4) + 1)];
+
+        $this->assertRefused('package_too_large', fn() => $this->download());
+
+        $this->assertCount(0, $this->persisted);
+        $this->assertSame([FakeEbicsBank::PHASE_INITIALISATION], $this->bank->phases(), 'bez potwierdzenia: bank zatrzymuje dane');
     }
 
     public function test_b7_two_segments_are_refused_without_transfer_or_receipt(): void

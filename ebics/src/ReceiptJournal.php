@@ -34,8 +34,11 @@ final class ReceiptJournal
     /** @var callable(): string */
     private $clock;
 
-    /** @param callable(): string $clock czas zdarzenia (ISO 8601), podawany przez wywołującego */
-    public function __construct(private string $file, callable $clock, private string $runId)
+    /**
+     * @param callable(): string $clock czas zdarzenia (ISO 8601), podawany przez wywołującego
+     * @param int $mode uprawnienia nowego (pustego) pliku dziennika (czyta go moduł, jak kopie w `incoming/`)
+     */
+    public function __construct(private string $file, callable $clock, private string $runId, private int $mode)
     {
         $this->clock = $clock;
     }
@@ -49,19 +52,37 @@ final class ReceiptJournal
             }
         }
         $line = json_encode(['time' => ($this->clock)(), 'run' => $this->runId, 'event' => $event] + $fields, self::JSON_FLAGS) . "\n";
-        $created = !is_file($this->file);
-        $handle = @fopen($this->file, 'ab');
+        $handle = DurableFile::openPrivate($this->file, 'a+b');
         if ($handle === false) {
             throw new ReceiverFailure('journal_open_failed');
+        }
+        // Pusty plik to nowy dziennik, także gdy poprzedni pierwszy zapis nie doszedł do skutku.
+        $new = (fstat($handle)['size'] ?? 0) === 0;
+        if ($new && !@chmod($this->file, $this->mode)) {
+            fclose($handle);
+            throw new ReceiverFailure('journal_open_failed');
+        }
+        if (self::endsInsideLine($handle)) {
+            $line = "\n" . $line;
         }
         $written = fwrite($handle, $line) === strlen($line) && fflush($handle) && fsync($handle);
         fclose($handle);
         if (!$written) {
             throw new ReceiverFailure('journal_write_failed');
         }
-        if ($created) {
+        if ($new) {
             // Nowy plik dziennika: utrwalamy też jego wpis w katalogu.
             DurableFile::syncExisting($this->file);
         }
+    }
+
+    /**
+     * Czy ostatni zapis urwał się w środku wiersza (np. brak miejsca). Urwany wiersz zostaje jako ślad.
+     *
+     * @param resource $handle
+     */
+    private static function endsInsideLine($handle): bool
+    {
+        return fseek($handle, -1, SEEK_END) === 0 && fread($handle, 1) !== "\n";
     }
 }

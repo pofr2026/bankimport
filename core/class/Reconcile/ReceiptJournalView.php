@@ -29,7 +29,7 @@ final class ReceiptJournalView
 
     /** Zdarzenia, które mówią, w jakim stanie odbiornik zostawił paczkę (ostatnie wygrywa). */
     public const RECEIPT_EVENTS = [self::STORED, self::DUPLICATE_BYTES, self::ACKNOWLEDGED, self::ACK_UNCERTAIN];
-    /** Błędy przebiegu pokazywane z kodem przyczyny. */
+    /** Błędy przebiegu pokazywane z kodem przyczyny (ACK_UNCERTAIN tylko wtedy, gdy ma przyczynę). */
     public const FAILURE_EVENTS = [self::TRANSPORT_FAILED, self::STORE_FAILED, self::NEGATIVE_RECEIPT, self::HANDOVER_FAILED];
     /** Zdarzenia, którymi przebieg się zaczyna albo kończy. */
     public const RUN_END_EVENTS = [self::RUN_STARTED, self::RUN_FINISHED, self::RUN_SKIPPED_LOCKED];
@@ -69,8 +69,9 @@ final class ReceiptJournalView
                 'uncertain' => self::typed($record, 'uncertain', 'is_bool'), 'failed' => self::typed($record, 'failed', 'is_bool')];
             return;
         }
-        if (in_array($event, self::FAILURE_EVENTS, true)) {
-            $view['lastFailure'] = ['event' => $event, 'time' => $time, 'reason' => self::typed($record, 'reason', 'is_string')];
+        $reason = self::typed($record, 'reason', 'is_string');
+        if (in_array($event, self::FAILURE_EVENTS, true) || ($event === self::ACK_UNCERTAIN && $reason !== null)) {
+            $view['lastFailure'] = ['event' => $event, 'time' => $time, 'reason' => $reason];
         }
         $sha = $record['sha256'] ?? null;
         if (!is_string($sha) || preg_match(self::SHA256, $sha) !== 1) {

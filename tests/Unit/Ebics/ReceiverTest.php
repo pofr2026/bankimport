@@ -213,6 +213,22 @@ class ReceiverTest extends TestCase
         $this->assertSame(self::PACKAGE_A, file_get_contents($this->ws->incoming . '/' . self::archived(self::PACKAGE_A)));
     }
 
+    /** E-3: uszkodzona kopia w `incoming/` jest naprawiana z archiwum przy następnym przebiegu; poprawna zostaje. */
+    public function test_e3_damaged_incoming_copy_is_repaired_by_the_next_run(): void
+    {
+        $this->ws->receiver(new ScriptedTransport([['data' => self::PACKAGE_A, 'tx' => 'TX-1'], ['data' => self::PACKAGE_B, 'tx' => 'TX-2']]))->run();
+        $damaged = $this->ws->incoming . '/' . self::archived(self::PACKAGE_A);
+        file_put_contents($damaged, '');
+        unlink($this->ws->journalFile);
+
+        $report = $this->ws->receiver(new ScriptedTransport([]))->run();
+
+        $this->assertSame(self::PACKAGE_A, file_get_contents($damaged));
+        $this->assertFalse($report->failed);
+        $handedOver = array_values(array_filter($this->ws->journal(), static fn(array $row): bool => $row['event'] === ReceiptJournal::HANDED_OVER));
+        $this->assertSame([hash('sha256', self::PACKAGE_A)], array_column($handedOver, 'sha256'), 'only the damaged copy is replaced');
+    }
+
     /** G2-3: zapis paczki udany, ale wpis `stored` do dziennika nie: bez pozytywnego potwierdzenia. */
     public function test_failed_journal_entry_for_the_stored_package_means_no_positive_receipt(): void
     {
