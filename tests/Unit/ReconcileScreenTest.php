@@ -36,6 +36,21 @@ final class ReconcileScreenTest extends TestCase
         $this->assertTrue(mb_check_encoding($described, 'UTF-8'));
     }
 
+    /** §39.4: ready choices by year, so nobody ticks hundreds of daily files. */
+    public function test_wy5_files_by_year_of_their_statements(): void
+    {
+        $file = static fn(int $id, array ...$periods): array => ['evidence' => $id, 'statements' => array_map(
+            static fn(array $p): array => ['dateFrom' => $p[0], 'dateTo' => $p[1]],
+            $periods
+        )];
+        $loaded = [
+            $file(9, ['2026-01-01', '2026-01-31']), $file(8, ['2025-12-31', '2026-01-01']), $file(5, [null, null]),
+            $file(4, ['2025-02-01', null], ['2026-02-01', '2026-02-28']), $file(3, ['2025-01-01', '2025-01-31']),
+        ];
+        $this->assertSame([2026 => [9, 8, 4], 2025 => [4, 3]], ReconcileScreen::filesByYear($loaded));
+        $this->assertSame([], ReconcileScreen::filesByYear([]));
+    }
+
     /** 2F-3: the native list URL carries the query as Dolibarr reads it (rowid[] values), nothing else. */
     public function test_2f3_native_list_url(): void
     {

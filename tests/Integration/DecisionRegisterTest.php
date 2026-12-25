@@ -6,6 +6,7 @@ use BankImport\AccountModeStore;
 use BankImport\DecisionRegister;
 use BankImport\DolibarrLedger;
 use BankImport\EvidenceRegistry;
+use BankImport\ReconcileScreen;
 use BankImport\Reconcile\AccountModePolicy;
 use BankImport\Reconcile\CamtParser;
 use BankImport\Reconcile\DecisionHistory;
@@ -13,6 +14,7 @@ use BankImport\Reconcile\EntryIdentity;
 use BankImport\Reconcile\ManualDecisionValidator;
 use BankImport\Reconcile\ReconcileEngine;
 use BankImport\Reconcile\ReconcileOutcome;
+use BankImport\TimeBudget;
 use BankImport\Tests\Support\CamtFixtureBuilder;
 use BankImport\Tests\Support\Integration\AccountModeFixture;
 use BankImport\Tests\Support\Integration\FinancialSnapshot;
@@ -480,6 +482,105 @@ final class DecisionRegisterTest extends TestCase
         $this->assertSame(DolibarrLedger::REFUSED_NOT_RECONCILE_MODE, self::record($s, 'manual_pair', $pair[0], $pair[1])['refusal']);
         $this->assertSame(DolibarrLedger::REFUSED_NOT_RECONCILE_MODE, self::register()->result($s['account'], [$s['evidence']])->refusal);
         $this->assertSame($tables, self::decisionTables());
+    }
+
+    /** Cztery różne wpłaty i cztery linie: cztery proponowane pary. */
+    private static function fourPairs(): array
+    {
+        $amounts = ['10.00', '20.00', '30.00', '40.00'];
+        return self::scenario(
+            array_map(static fn(string $amount): array => [$amount, '2026-01-10'], $amounts),
+            array_map(static fn(string $amount): array => [$amount, '2026-01-10'], $amounts)
+        );
+    }
+
+    /** Budżet, w którym każdy krok trwa $stepSeconds sekund zegara testu. */
+    private static function budget(float $stepSeconds): TimeBudget
+    {
+        $now = 0.0;
+        return new TimeBudget(0.0, 30, static function () use (&$now, $stepSeconds): float {
+            return $now += $stepSeconds;
+        });
+    }
+
+    /** WY-2 (§39.3): przyjęcie wszystkich par kończy się przed limitem czasu, a zapisane decyzje są kompletne. */
+    public function test_wy2_accepting_all_pairs_stops_in_time_and_leaves_complete_decisions(): void
+    {
+        global $user;
+        $s = self::fourPairs();
+        $accept = static fn(TimeBudget $budget): array => self::register()->acceptProposed($s['account'], [$s['evidence']], $budget, ReconcileScreen::ACCEPT_ALL_LIMIT, $user);
+
+        // Kroki po 5 s: po trzech parach mija 20 s, czwarta nie zmieściłaby się w 24 s.
+        $this->assertSame(['refusal' => null, 'proposed' => 4, 'accepted' => 3, 'refused' => 0, 'invalidated' => 0], $accept(self::budget(5.0)));
+        $decisions = self::decisionRows($s['account']);
+        $this->assertCount(3, $decisions);
+        foreach ($decisions as $decision) {
+            $this->assertCount(1, self::rows(DecisionRegister::BANK_TABLE, 'fk_decision = ' . (int) $decision['rowid']));
+            $this->assertCount(1, self::rows(DecisionRegister::LINE_TABLE, 'fk_decision = ' . (int) $decision['rowid']));
+        }
+        $states = array_count_values(array_column(self::pairs(self::outcome($s)), 2));
+        $this->assertSame([ReconcileEngine::STATE_CONFIRMED => 3, ReconcileEngine::STATE_PROPOSED => 1], $states);
+
+        $this->assertSame(0, $accept(self::budget(20.0))['accepted'], 'za mało czasu na choć jedną parę');
+        $this->assertCount(3, self::decisionRows($s['account']));
+        $this->assertSame(1, $accept(self::budget(5.0))['accepted'], 'powtórzenie kończy resztę');
+        $this->assertCount(4, self::decisionRows($s['account']));
+    }
+
+    public function test_wy2_accepting_all_pairs_keeps_the_limit_of_pairs_and_the_refusals(): void
+    {
+        global $user;
+        $s = self::fourPairs();
+
+        $this->assertSame(2, self::register()->acceptProposed($s['account'], [$s['evidence']], self::budget(0.1), 2, $user)['accepted']);
+        $refused = self::register()->acceptProposed($s['account'], [$s['evidence'] + 100000], self::budget(0.1), 2, $user);
+        $this->assertSame(['refusal' => EvidenceRegistry::REFUSED_UNKNOWN_EVIDENCE, 'proposed' => 0, 'accepted' => 0, 'refused' => 0, 'invalidated' => 0], $refused);
+        $this->assertCount(2, self::decisionRows($s['account']));
+    }
+
+    /** Odmowa, która nie dotyczy pary, kończy pętlę i jest nazwana; para nie liczy się jako „nieaktualna”. */
+    public function test_wy2_a_refusal_that_is_not_about_the_pair_ends_the_loop(): void
+    {
+        global $db, $user;
+        $s = self::fourPairs();
+        // Drugie pytanie o czas chowa plik z archiwum: następny zapis nie ma z czego policzyć zakresu.
+        $archived = (new EvidenceRegistry($db))->archiveDirectory() . '/' . hash('sha256', $s['content']);
+        $asked = 0;
+        $budget = new TimeBudget(0.0, 30, static function () use (&$asked, $archived): float {
+            if (++$asked === 2) {
+                rename($archived, $archived . '.away');
+            }
+            return (float) $asked;
+        });
+
+        try {
+            $done = self::register()->acceptProposed($s['account'], [$s['evidence']], $budget, ReconcileScreen::ACCEPT_ALL_LIMIT, $user);
+        } finally {
+            rename($archived . '.away', $archived);
+        }
+
+        $this->assertSame(['refusal' => EvidenceRegistry::REFUSED_ARCHIVE_MISMATCH, 'proposed' => 4, 'accepted' => 1, 'refused' => 0, 'invalidated' => 0], $done);
+        $this->assertCount(1, self::decisionRows($s['account']));
+    }
+
+    /** §39.3: zakres, który nie zmieści się w pamięci, jest odmową przed obliczeniem, a nie urwaną stroną. */
+    public function test_wy4_a_scope_too_large_for_the_memory_limit_is_refused_before_the_run(): void
+    {
+        // 5000 wpisów potrzebuje ponad 40 MB, a limit ustawiony na próbę zostawia kilka.
+        $s = self::scenario(array_fill(0, 5000, ['10.00', '2026-01-10']), []);
+        $before = ini_get('memory_limit');
+        // Wolna pamięć po wcześniejszych testach zmieniłaby wynik próby.
+        gc_collect_cycles();
+        gc_mem_caches();
+        $this->assertNotFalse(ini_set('memory_limit', (string) (memory_get_usage(true) + 4 * 1024 * 1024)));
+        try {
+            $outcome = self::register()->result($s['account'], [$s['evidence']]);
+        } finally {
+            ini_set('memory_limit', $before);
+        }
+
+        $this->assertSame(EvidenceRegistry::REFUSED_SCOPE_TOO_LARGE, $outcome->refusal);
+        self::outcome($s);
     }
 
     /** 2D-6, UZG-63: rejestr decyzji nie zmienia tabel finansowych ani innych tabel modułu; bez numeru rachunku. */
