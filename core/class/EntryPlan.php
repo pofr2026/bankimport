@@ -56,10 +56,11 @@ class EntryPlan
      * @param int               $datev        Value-date timestamp (parsed by the glue).
      * @param bool              $splitFees    Whether to break out an embedded same-currency fee.
      * @param string            $feeLabelBase i18n base text for a fee line (e.g. "Bank fee").
+     * @param bool              $cutAnywhere  Cut long texts as earlier versions did, to find their import key.
      * @return array See class docblock for the shape.
      * @throws \InvalidArgumentException a StatementValue code when the amount or its direction is not readable
      */
-    public static function planXmlEntry(\SimpleXMLElement $ntry, int $dateo, int $datev, bool $splitFees, string $feeLabelBase): array
+    public static function planXmlEntry(\SimpleXMLElement $ntry, int $dateo, int $datev, bool $splitFees, string $feeLabelBase, bool $cutAnywhere = false): array
     {
         $datev = self::resolveValueDate($dateo, $datev);
 
@@ -82,8 +83,8 @@ class EntryPlan
         $iban_other = $text['iban'];
         $bank_other = $text['bic'];
 
-        $label = self::limitString($label);
-        $owner_other = self::limitString($owner_other);
+        $label = self::limitString($label, $cutAnywhere);
+        $owner_other = self::limitString($owner_other, $cutAnywhere);
 
         // Private note: the transaction ref only. The counterparty IBAN is deliberately NOT written
         // (D0a): llx_bank.note is plain text that Dolibarr also logs inside the INSERT at debug level.
@@ -108,7 +109,7 @@ class EntryPlan
             // The two lines MUST carry different import keys (ImportKey hashes only the ref when
             // present and ignores the amount), so the fee line's ref is salted.
             $feeRef = ($transactionId !== '') ? self::feeReference($transactionId) : '';
-            $feeLabel = self::buildFeeLabel($feeLabelBase, $label);
+            $feeLabel = self::buildFeeLabel($feeLabelBase, $label, $cutAnywhere);
             $lines = array(
                 array(
                     'amount'     => $split['main_amount'],
@@ -164,13 +165,14 @@ class EntryPlan
      * @param float                     $amount        Signed amount (StatementValue::csvAmount()).
      * @param int                       $dateo         Booking-date timestamp.
      * @param int                       $datev         Value-date timestamp.
+     * @param bool                      $cutAnywhere   See planXmlEntry().
      * @return array See class docblock for the shape.
      */
-    public static function planCsvRow(array $data, array $fieldMapping, float $amount, int $dateo, int $datev): array
+    public static function planCsvRow(array $data, array $fieldMapping, float $amount, int $dateo, int $datev, bool $cutAnywhere = false): array
     {
         $datev = self::resolveValueDate($dateo, $datev);
 
-        $label       = self::limitString($data[$fieldMapping['payment_purpose']]);
+        $label       = self::limitString((string) $data[$fieldMapping['payment_purpose']], $cutAnywhere);
         $ref         = trim($data[$fieldMapping['mandate_reference']]);
         $bank_other  = $data[$fieldMapping['counterparty_bic']];
         $iban_other  = $data[$fieldMapping['counterparty_iban']];
@@ -184,7 +186,8 @@ class EntryPlan
             'dateo'       => $dateo,
             'datev'       => $datev,
             'num_chq'     => $ref,
-            'owner_other' => $owner_other,
+            // The key is made of the whole name, as before; the column holds less.
+            'owner_other' => self::limitString((string) $owner_other, $cutAnywhere),
             'bank_other'  => $bank_other,
             'note'        => self::buildNote($data, $fieldMapping),
             'label'       => $label,
@@ -225,13 +228,13 @@ class EntryPlan
      * Kept identical to the former BankImport::buildFeeLabel(), only the base text is now injected
      * instead of read from $langs here.
      */
-    private static function buildFeeLabel(string $feeLabelBase, string $baseLabel): string
+    private static function buildFeeLabel(string $feeLabelBase, string $baseLabel, bool $cutAnywhere): string
     {
         $text = $feeLabelBase;
         if ($baseLabel !== '') {
             $text .= ': ' . $baseLabel;
         }
-        return self::limitString($text);
+        return self::limitString($text, $cutAnywhere);
     }
 
     /**
@@ -259,14 +262,23 @@ class EntryPlan
     }
 
     /**
-     * Length-limit a (possibly null) string. Moved verbatim from BankImport::limitString().
+     * The first MAX_LABEL bytes of a text, without a character cut in half: the database refuses the
+     * line of such a text. Every other text, also one that was not valid UTF-8 before, stays what it
+     * always was, and so does the import key made of it. (No mbstring: the import does not need it.)
+     *
+     * @param bool $cutAnywhere the cut of earlier versions, which a database that accepts broken texts stored
      */
-    private static function limitString(?string $text, int $length = self::MAX_LABEL, bool $fixed = false): string
+    private static function limitString(string $text, bool $cutAnywhere): string
     {
-        if ($text === null) {
-            return $fixed ? str_repeat(' ', $length) : '';
+        $limited = substr($text, 0, self::MAX_LABEL);
+        if ($cutAnywhere || strlen($text) <= self::MAX_LABEL || !self::isUtf8($text) || self::isUtf8($limited)) {
+            return $limited;
         }
-        $limited = substr($text, 0, $length);
-        return $fixed ? str_pad($limited, $length) : $limited;
+        return (string) preg_replace('/[\xC0-\xFF][\x80-\xBF]*\z/', '', $limited);
+    }
+
+    private static function isUtf8(string $text): bool
+    {
+        return preg_match('//u', $text) === 1;
     }
 }

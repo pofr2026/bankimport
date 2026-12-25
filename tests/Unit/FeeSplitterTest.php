@@ -275,4 +275,32 @@ class FeeSplitterTest extends TestCase
             $this->assertNull(FeeSplitter::extract($ntry), $charges);
         }
     }
+
+    /** N-4: only records of one currency have a sum, and a refund is no cost. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('charges')]
+    public function test_extract_splits_only_charges_that_are_one_cost(string $charges, ?float $fee): void
+    {
+        $split = FeeSplitter::extract($this->makeNtry('<Ntry><Amt Ccy="CHF">100.00</Amt><CdtDbtInd>DBIT</CdtDbtInd>'
+            . '<AcctSvcrRef>R</AcctSvcrRef><Chrgs>' . $charges . '</Chrgs></Ntry>'));
+        $this->assertSame($fee, $split['fee_amount'] ?? null);
+    }
+
+    public static function charges(): array
+    {
+        $record = static fn(string $amount, string $currency, string $direction = ''): string => '<Rcrd><Amt Ccy="' . $currency . '">' . $amount . '</Amt>'
+            . ($direction === '' ? '' : '<CdtDbtInd>' . $direction . '</CdtDbtInd>') . '</Rcrd>';
+        $total = '<TtlChrgsAndTaxAmt Ccy="CHF">1.50</TtlChrgsAndTaxAmt>';
+        return [
+            'two charges'                   => [$record('1.00', 'CHF', 'DBIT') . $record('0.50', 'CHF'), -1.5],
+            'two currencies'                => [$record('1.00', 'CHF') . $record('0.50', 'EUR'), null],
+            'two currencies, other first'   => [$record('0.50', 'EUR') . $record('1.00', 'CHF'), null],
+            'a refund'                      => [$record('1.00', 'CHF', 'CRDT'), null],
+            'a charge and a refund'         => [$record('1.00', 'CHF', 'DBIT') . $record('0.50', 'CHF', 'CRDT'), null],
+            'a total of charges'            => [$total . $record('1.50', 'CHF', 'DBIT'), -1.5],
+            'a total that holds a refund'   => [$total . $record('1.50', 'CHF', 'CRDT'), null],
+            'a refund as in version .02'    => [$total . '<CdtDbtInd>CRDT</CdtDbtInd>', null],
+            'two blocks as in version .02'  => [$total . '</Chrgs><Chrgs><TtlChrgsAndTaxAmt Ccy="EUR">2.00</TtlChrgsAndTaxAmt>', null],
+            'a total beside other currency' => [$total . $record('1.40', 'EUR', 'DBIT'), -1.5],
+        ];
+    }
 }

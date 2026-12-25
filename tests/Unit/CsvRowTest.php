@@ -45,4 +45,18 @@ class CsvRowTest extends TestCase
         $this->assertSame(self::EXPECTED_ROWS, $rows);
         $this->assertSame([], $deprecations);
     }
+
+    /** The file decides when it can: only text that is not UTF-8 leaves the choice to the user. */
+    public function test_a_utf8_file_is_read_as_utf8_whatever_was_chosen(): void
+    {
+        $latin = iconv('UTF-8', 'ISO-8859-1', 'Müller');
+        foreach (['UTF-8', 'utf-8', 'ISO-8859-1', ''] as $chosen) {
+            $this->assertSame('UTF-8', CsvRow::encodingOf("Name\nMüller", $chosen), $chosen);
+            $this->assertSame('UTF-8', CsvRow::encodingOf('ASCII', $chosen), $chosen);
+        }
+        $this->assertSame('ISO-8859-1', CsvRow::encodingOf($latin, 'ISO-8859-1'));
+        $this->assertNull(CsvRow::encodingOf($latin, 'UTF-8'));
+        $this->assertSame(['Müller', 'x'], CsvRow::toUtf8([$latin, 'x'], 'ISO-8859-1'));
+        $this->assertSame(['Müller', 'x'], CsvRow::toUtf8(['Müller', 'x'], 'UTF-8'));
+    }
 }

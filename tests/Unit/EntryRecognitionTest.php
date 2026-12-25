@@ -119,10 +119,22 @@ final class EntryRecognitionTest extends TestCase
     {
         $plan = ['former_keys' => ['formerlyMisread']] + self::plan(['ref' => null, 'amount' => '-12.50']);
         $line = ['id' => 5, 'amount' => -1250.0, 'date' => self::DAY, 'import_key' => 'formerlyMisread', 'num_chq' => ''];
-        $this->assertSame(['verdict' => EntryRecognition::MISREAD, 'line' => 5], (new EntryRecognition())->judge($plan, [$line]));
+        $this->assertSame(['verdict' => EntryRecognition::MISREAD, 'line' => 5, 'fee_line' => 0], (new EntryRecognition())->judge($plan, [$line]));
         // Its amount was corrected by hand.
         $corrected = ['amount' => -12.5] + $line;
-        $this->assertSame(['verdict' => EntryRecognition::DUPLICATE, 'line' => 5], (new EntryRecognition())->judge($plan, [$corrected]));
+        $this->assertSame(['verdict' => EntryRecognition::DUPLICATE, 'line' => 5, 'fee_line' => 0], (new EntryRecognition())->judge($plan, [$corrected]));
+    }
+
+    /** Of two equal rows an earlier version stored one: the other one is a repetition, not a new line. */
+    public function test_a_repeated_row_stored_under_a_former_key_is_not_written(): void
+    {
+        $plan = ['former_keys' => ['formerlyMisread']] + self::plan(['ref' => null]);
+        $line = ['id' => 5, 'amount' => $plan['lines'][0]['amount'], 'date' => self::DAY, 'import_key' => 'formerlyMisread', 'num_chq' => ''];
+        foreach ([[$line, EntryRecognition::DUPLICATE], [['amount' => 77.0] + $line, EntryRecognition::MISREAD]] as [$stored, $first]) {
+            $recognition = new EntryRecognition();
+            $second = $first === EntryRecognition::DUPLICATE ? EntryRecognition::REPEATED : $first;
+            $this->assertSame([$first, $second], [$recognition->judge($plan, [$stored])['verdict'], $recognition->judge($plan, [$stored])['verdict']]);
+        }
     }
 
     public function test_a_former_key_does_not_claim_the_line_of_another_row(): void

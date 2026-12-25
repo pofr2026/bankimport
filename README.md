@@ -52,7 +52,7 @@ Das Modul akzeptiert zwei Eingabeformate. Die Auswahl erfolgt **automatisch** an
 * Feldtrennzeichen ist ein Semikolon ';'.
 * Zeilentrennzeichen ist Zeilenumbruch '\n'.
 * String-Werte können in Anführungszeichen gesetzt werden.
-* Unterstützte Kodierungen: ISO-8859-1, UTF-8
+* Unterstützte Kodierungen: ISO-8859-1, UTF-8 (UTF-8 wird unabhängig von der Wahl erkannt)
 * Buchungstag und Valutadatum in der Form `TT.MM.JJ` (zweistelliges Jahr), Beträge wie `-1.234,56` oder `-1234.56` (eine oder zwei Dezimalstellen, Vorzeichen vorn). Andere Schreibweisen werden nicht geraten: die Zeile wird mit einem Fehler abgelehnt.
 
 ### XML (camt.053, ISO 20022, z. B. Revolut Business)
@@ -68,6 +68,7 @@ Nicht alle Felder werden importiert. Das statische Mapping zu Dolibarr-Feldern:
 
 | CSV Field | Dolibarr Field | Description |
 |-----------|----------------|-------------|
+| 0, 15 | – | Auftragskonto und Währung: Die Vorschau warnt, wenn sie nicht zum gewählten Bankkonto passen |
 | 1 | dateo | Buchungstag |
 | 2 | datev | Valutadatum |
 | 4 | label | Verwendungszweck |
@@ -87,8 +88,9 @@ Mapping pro `<Ntry>` (Transaktion) zu Dolibarr-Feldern. Bei mehreren `<TxDtls>` 
 | XML Path | Dolibarr Field | Description |
 |----------|----------------|-------------|
 | `Ntry/Amt` + `Ntry/CdtDbtInd` | amount | Betrag. `DBIT` ⇒ negativ, `CRDT` ⇒ positiv |
+| `Stmt/Acct/Id`, `Ntry/Amt/@Ccy` | – | Die Vorschau warnt, wenn sie nicht zum gewählten Bankkonto passen |
 | `Ntry/Sts` (Text oder `Cd`) | – | Nur `BOOK` oder ohne Status wird importiert; andere Buchungen werden nur genannt |
-| `Ntry/BookgDt/DtTm` (Fallback `Dt`) | dateo | Buchungstag (ISO-8601, normalisiert auf Mitternacht) |
+| `Ntry/BookgDt/DtTm` (Fallback `Dt`) | dateo | Buchungstag (der Tag, wie ihn die Bank schreibt; ohne `AcctSvcrRef` der Tag in der Zeitzone des Servers) |
 | `Ntry/ValDt/DtTm` (Fallback `Dt`) | datev | Valutadatum |
 | `Ntry/NtryDtls/TxDtls/RmtInf/Ustrd` (Fallback `AddtlTxInf`, dann `Ntry/AddtlNtryInf`) | label | Verwendungszweck |
 | `Ntry/NtryDtls/TxDtls/RltdPties/Dbtr|Cdtr/Nm` (Fallback `InitgPty/Pty/Nm`) | owner_other | Kontrahent (Dbtr bei CRDT, Cdtr bei DBIT) |

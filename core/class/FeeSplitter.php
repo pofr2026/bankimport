@@ -2,6 +2,7 @@
 
 namespace BankImport;
 
+require_once __DIR__ . '/EntryText.php';
 require_once __DIR__ . '/StatementValue.php';
 
 /**
@@ -59,10 +60,11 @@ class FeeSplitter
      * Inspect one <Ntry> and return how to split it, or null to leave it whole.
      *
      * Returns null when ANY of the following holds:
-     *   - the entry has no <Chrgs> block;
+     *   - the entry has no <Chrgs> block, or several (camt.053.001.02);
      *   - the charge resolves to (near) zero or is not readable;
      *   - the charge currency cannot be confirmed equal to the entry currency
-     *     (cross-currency fee — belongs to the other FX leg; see class docblock).
+     *     (cross-currency fee — belongs to the other FX leg; see class docblock);
+     *   - a charge record is a refund (CdtDbtInd CRDT): a fee line is always a cost.
      *
      * Otherwise returns:
      *   [
@@ -77,7 +79,8 @@ class FeeSplitter
      */
     public static function extract(\SimpleXMLElement $ntry): ?array
     {
-        if (!isset($ntry->Chrgs)) {
+        // Up to version .02 the block itself may repeat, one per charge, each with its own direction.
+        if (!isset($ntry->Chrgs) || count($ntry->Chrgs) > 1) {
             return null;
         }
 
@@ -136,13 +139,18 @@ class FeeSplitter
      * (using the itemised records as well would double count). The CAMT.053 schema
      * also allows itemised <Rcrd> charge records with no total; when only those are
      * present we sum their magnitudes so a multi-fee entry is not silently left
-     * unsplit. Currency is taken from the total, or from the first record.
+     * unsplit. Currency is taken from the total, or from the records, which must agree.
      *
      * @return array{0: float, 1: string}|null [magnitude (>= 0), currency]
      * @throws \InvalidArgumentException when a charge amount is not readable
      */
     private static function resolveCharge(\SimpleXMLElement $chrgs): ?array
     {
+        foreach (array($chrgs, ...$chrgs->xpath('Rcrd')) as $charge) {
+            if (trim((string) $charge->CdtDbtInd) === EntryText::CREDIT) {
+                return null; // a refund, or a net of charges and refunds
+            }
+        }
         if (isset($chrgs->TtlChrgsAndTaxAmt)) {
             $total = $chrgs->TtlChrgsAndTaxAmt;
             return [StatementValue::camtAmount($total), (string) $total['Ccy']];
@@ -150,17 +158,19 @@ class FeeSplitter
 
         if (isset($chrgs->Rcrd)) {
             $magnitude = 0.0;
-            $currency = '';
+            $currency = null;
             foreach ($chrgs->Rcrd as $rcrd) {
                 if (!isset($rcrd->Amt)) {
                     continue;
                 }
                 $magnitude += StatementValue::camtAmount($rcrd->Amt);
-                if ($currency === '') {
-                    $currency = (string) $rcrd->Amt['Ccy'];
+                $recordCurrency = (string) $rcrd->Amt['Ccy'];
+                if ($currency !== null && $recordCurrency !== $currency) {
+                    return null; // no single amount in one currency
                 }
+                $currency = $recordCurrency;
             }
-            return [$magnitude, $currency];
+            return [$magnitude, (string) $currency];
         }
 
         return null;

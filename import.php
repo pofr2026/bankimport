@@ -440,10 +440,9 @@ if ($showUploadForm) {
     print '<td>'.$langs->trans("BANKIMPORT_Encoding").'</td>';
     print '<td>';
     print '<select name="encoding">';
-    $encodings = array('ISO-8859-1' => 'ISO-8859-1', 'UTF-8' => 'UTF-8');
-    foreach ($encodings as $key => $label) {
+    foreach (BankImport::CSV_ENCODINGS as $key) {
         $selected = ($encoding == $key) ? 'selected' : '';
-        print '<option value="'.$key.'" '.$selected.'>'.$label.'</option>';
+        print '<option value="'.$key.'" '.$selected.'>'.$key.'</option>';
     }
     print '</select>';
     print '</td>';
