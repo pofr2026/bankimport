@@ -34,6 +34,8 @@ require_once __DIR__ . '/AccountModeStore.php';
 require_once __DIR__ . '/DolibarrLedger.php';
 require_once __DIR__ . '/CsvRow.php';
 require_once __DIR__ . '/StatementValue.php';
+require_once __DIR__ . '/StatementXml.php';
+require_once __DIR__ . '/ReconcileScreen.php';
 require_once __DIR__ . '/Reconcile/CalendarDate.php';
 require_once __DIR__ . '/Reconcile/EntryStatus.php';
 
@@ -44,6 +46,8 @@ use BankImport\Reconcile\AccountModePolicy;
 use BankImport\Reconcile\CalendarDate;
 use BankImport\Reconcile\EntryStatus;
 use BankImport\StatementValue;
+use BankImport\StatementXml;
+use BankImport\ReconcileScreen;
 use BankImport\ImportKey;
 use BankImport\StatementAccount;
 use BankImport\StatementSummary;
@@ -78,7 +82,7 @@ class BankImport extends CommonObject
 
     /**
      * Prefix of the language keys about entries the user should look at (+ EntryRecognition verdict,
-     * NOT_BOOKED, NO_CONTINUITY or StatementAccount problem).
+     * TOO_LONG, NOT_BOOKED, NO_CONTINUITY or StatementAccount problem).
      */
     private const RECOGNIZED_KEY = 'BANKIMPORT_Recognized_';
 
@@ -89,7 +93,14 @@ class BankImport extends CommonObject
     private const NO_CONTINUITY = 'no_continuity';
 
     /** Verdicts that mean an error of the entry; the other ones are normal or worth a notice. */
-    private const RECOGNITION_ERRORS = array(EntryRecognition::CONFLICT, EntryRecognition::MISREAD);
+    private const RECOGNITION_ERRORS = array(EntryRecognition::CONFLICT, EntryRecognition::MISREAD, self::TOO_LONG);
+
+    /** Verdict on a new entry with a value the bank line cannot hold. */
+    public const TOO_LONG = 'too_long';
+
+    /** Characters the columns of llx_bank hold: num_chq and num_releve; banque. */
+    private const MAX_REFERENCE_LENGTH = 50;
+    private const MAX_BANK_LENGTH = 255;
 
     /** StatementValue code of a camt entry => suffix of its ENTRY_ERROR_KEY. */
     private const CAMT_VALUE_ERRORS = array(
@@ -473,7 +484,7 @@ class BankImport extends CommonObject
                         $preview['errors'][] = "Entry $idx: " . $planned['error'];
                         continue;
                     }
-                    $this->appendPreviewRows($preview, $noted, $planned['plan'], $recognition, 'Entry', $idx);
+                    $this->appendPreviewRows($preview, $noted, $planned['plan'], (string) $stmt->Id, $recognition, 'Entry', $idx);
                 }
             }
             if ($idx === 0) {
@@ -514,7 +525,7 @@ class BankImport extends CommonObject
                     $preview['errors'][] = "Row $row: " . $planned['error'];
                     continue;
                 }
-                $this->appendPreviewRows($preview, $noted, $planned['plan'], $recognition, 'Row', $row);
+                $this->appendPreviewRows($preview, $noted, $planned['plan'], '', $recognition, 'Row', $row);
             }
             fclose($handle);
         }
@@ -531,19 +542,20 @@ class BankImport extends CommonObject
      * @param array       $preview Accumulator (by reference).
      * @param array       $noted   Entries worth a notice, see note() (by reference).
      * @param array       $plan    A plan of planXmlNtry() or planCsvRowData().
+     * @param string      $numReleve statement id; '' when the file has none
      * @param EntryRecognition $recognition of this run.
      * @param string      $unit    'Entry' or 'Row', with $number the place in the file.
      * @param int         $number
      * @return void
      */
-    private function appendPreviewRows(&$preview, &$noted, $plan, EntryRecognition $recognition, $unit, $number)
+    private function appendPreviewRows(&$preview, &$noted, $plan, $numReleve, EntryRecognition $recognition, $unit, $number)
     {
         $stored = $this->importedEntries()->linesOf($plan);
         if ($stored === null) {
             $preview['errors'][] = "$unit $number: " . $this->entryErrorText('database');
             return;
         }
-        $found = $recognition->judge($plan, $stored);
+        $found = $this->judge($recognition, $plan, $stored, $numReleve);
         $isNew = ($found['verdict'] === EntryRecognition::NEW);
         if ($isNew) {
             $recognition->planned($plan);
@@ -601,7 +613,7 @@ class BankImport extends CommonObject
      */
     private function note(&$noted, $found, $number)
     {
-        if ($found['verdict'] === EntryRecognition::REPEATED) {
+        if (in_array($found['verdict'], array(EntryRecognition::REPEATED, self::TOO_LONG), true)) {
             $noted[$found['verdict']][] = (string) $number;
         } elseif (!in_array($found['verdict'], array(EntryRecognition::NEW, EntryRecognition::DUPLICATE), true)) {
             $noted[$found['verdict']][] = $number . ' (' . $this->lineText($found['line']) . ')';
@@ -675,7 +687,7 @@ class BankImport extends CommonObject
     {
         global $langs;
         $langs->load('bankimport@bankimport');
-        return $id > 0 ? $langs->trans(self::RECOGNIZED_KEY . 'line', $id) : $langs->trans(self::RECOGNIZED_KEY . 'earlier');
+        return $id > 0 ? $langs->transnoentities(self::RECOGNIZED_KEY . 'line', $id) : $langs->transnoentities(self::RECOGNIZED_KEY . 'earlier');
     }
 
     /**
@@ -761,26 +773,28 @@ class BankImport extends CommonObject
             $error = 'Could not read XML file';
             return null;
         }
+        $refusal = StatementXml::refusal($content);
+        if ($refusal !== null) {
+            $error = $this->unreadableFileText($refusal);
+            return null;
+        }
 
         // Strip the default namespace declaration so SimpleXML element access works without prefixes.
-        $content = preg_replace('/\sxmlns="[^"]+"/', '', $content, 1);
+        $content = preg_replace('/(\s)xmlns="[^"]+"/', '$1', $content, 1);
 
         $prevUseErrors = libxml_use_internal_errors(true);
+        libxml_clear_errors();
         // LIBXML_NONET forbids any network access during parsing. libxml >= 2.9 already
         // disables external-entity expansion by default, so this is defense-in-depth for an
         // uploaded, attacker-influenced file rather than a fix for an active hole.
         $xml = simplexml_load_string($content, 'SimpleXMLElement', LIBXML_NONET);
+        $line = libxml_get_errors()[0]->line ?? 0;
+        libxml_clear_errors();
+        libxml_use_internal_errors($prevUseErrors);
         if ($xml === false) {
-            $errors = libxml_get_errors();
-            $error = 'Invalid XML';
-            if (!empty($errors)) {
-                $error .= ': ' . trim($errors[0]->message);
-            }
-            libxml_clear_errors();
-            libxml_use_internal_errors($prevUseErrors);
+            $error = $this->unreadableFileText('not_well_formed', $line);
             return null;
         }
-        libxml_use_internal_errors($prevUseErrors);
 
         if (!isset($xml->BkToCstmrStmt)) {
             $error = 'Not a CAMT bank statement (missing BkToCstmrStmt)';
@@ -1099,6 +1113,51 @@ class BankImport extends CommonObject
         return $langs->trans(self::ENTRY_ERROR_KEY . $reason);
     }
 
+    /**
+     * What an entry is to the account, for the preview and the import alike.
+     *
+     * @param string $numReleve statement id; '' when the file has none
+     * @return array{verdict: string, line: int} an EntryRecognition verdict or TOO_LONG
+     */
+    private function judge(EntryRecognition $recognition, array $plan, array $stored, $numReleve)
+    {
+        $found = $recognition->judge($plan, $stored);
+        // An entry already in the account stays "already imported", also where the database cut it.
+        if ($found['verdict'] === EntryRecognition::NEW && self::isTooLong($plan, $numReleve)) {
+            $found['verdict'] = self::TOO_LONG;
+        }
+        return $found;
+    }
+
+    /**
+     * A strict database refuses a value its column cannot hold and logs the statement with the bank data
+     * in it; another one cuts the value silently.
+     */
+    private static function isTooLong(array $plan, $numReleve)
+    {
+        // The planner cuts the name and the text; the core trims the bank before it stores it.
+        return dol_strlen($plan['num_chq']) > self::MAX_REFERENCE_LENGTH
+            || dol_strlen($numReleve) > self::MAX_REFERENCE_LENGTH
+            || dol_strlen(trim((string) $plan['bank_other'])) > self::MAX_BANK_LENGTH;
+    }
+
+    /**
+     * Why the whole XML file is not read, in the words of the reconcile screen. Never the text of the
+     * parser, which quotes the file.
+     *
+     * @param string $reason ReconcileScreen::KEY_FILE_ERROR suffix
+     * @param int    $line   line of the file, 0 = unknown
+     */
+    private function unreadableFileText($reason, $line = 0)
+    {
+        global $langs;
+        $langs->load('bankimport@bankimport');
+        $text = $langs->transnoentities(ReconcileScreen::KEY_FILE_ERROR . $reason);
+        return $line > 0
+            ? $langs->trans('BANKIMPORT_FileUnreadableLine', $text, $line)
+            : $langs->trans('BANKIMPORT_FileUnreadable', $text);
+    }
+
     /** What the import already wrote to the configured account. */
     private function importedEntries()
     {
@@ -1173,12 +1232,11 @@ class BankImport extends CommonObject
                 $this->undoTransaction();
                 return $this->entryErrorText('database');
             }
-            $found = $recognition->judge($plan, $stored);
+            $found = $this->judge($recognition, $plan, $stored, (string) $numReleve);
             if ($found['verdict'] !== EntryRecognition::NEW) {
                 $this->undoTransaction();
                 return $found;
             }
-
             $account = new Account($this->db);
             $account->fetch($this->accountid);
 
