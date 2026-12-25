@@ -33,12 +33,9 @@ class ImportKey
      * @param string $owner Counterparty name
      * @param int|float|string $amount Transaction amount, signed. The CALLER is
      *        responsible for normalizing the value to a dot-decimal numeric
-     *        string or PHP float (e.g. via Dolibarr's price2num()) BEFORE
-     *        calling this method. Raw European-format strings such as "100,50"
+     *        string or PHP float (StatementValue) BEFORE calling this method. Raw European-format strings such as "100,50"
      *        will be coerced by (float) to 100.0 and therefore produce a
-     *        different key than the same amount in dot-decimal form. This
-     *        helper deliberately does NOT call price2num() because doing so
-     *        would couple it to Dolibarr; staying pure keeps it unit-testable.
+     *        different key than the same amount in dot-decimal form.
      * @param string $label Payment label / Verwendungszweck
      * @param string $ref Mandate or end-to-end reference
      * @param int $dateo Booking date as a unix timestamp; 0 means "unknown / not provided"

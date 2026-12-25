@@ -161,6 +161,8 @@ if ($action == 'upload') {
                     foreach ($preview['errors'] as $error) {
                         setEventMessages($error, null, 'errors');
                     }
+                    // The whole file waits for its correction, so a statement is never imported in part.
+                    setEventMessages($langs->trans("BANKIMPORT_Preview_Blocked", count($preview['errors'])), null, 'errors');
                 }
             }
         }

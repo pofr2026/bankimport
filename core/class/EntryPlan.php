@@ -6,6 +6,7 @@ require_once __DIR__ . '/FeeSplitter.php';
 require_once __DIR__ . '/EntryText.php';
 require_once __DIR__ . '/ImportKey.php';
 require_once __DIR__ . '/RemittanceRef.php';
+require_once __DIR__ . '/StatementValue.php';
 
 /**
  * Pure planner: turns ONE parsed bank entry into the list of bank line(s) to write,
@@ -19,10 +20,10 @@ require_once __DIR__ . '/RemittanceRef.php';
  * without a live Dolibarr, mirroring FeeSplitter and StatementSummary (see tests/bootstrap.php).
  *
  * What stays OUTSIDE this class (in the Dolibarr glue) and why:
- *   - Date parsing (dol_mktime) and CSV amount parsing (price2num) are Dolibarr functions.
- *     Beyond mere availability, the import_key hashes the booking-date timestamp, so the
- *     glue must keep producing that timestamp exactly as before to stay dedup-compatible
- *     with already-stored rows. The glue parses dates/amount and passes them in.
+ *   - Turning a day into a timestamp (dol_mktime) is a Dolibarr function. Beyond mere
+ *     availability, the import_key hashes the booking-date timestamp, so the glue must keep
+ *     producing that timestamp exactly as before to stay dedup-compatible with already-stored
+ *     rows. The glue reads the dates and the CSV amount (StatementValue) and passes them in.
  *   - The fee line's human label: only the BASE text ("Bank fee") is passed in, composed by
  *     the caller from the lang file. This class stays i18n-agnostic, exactly like FeeSplitter.
  *   - Duplicate detection (isAlreadyImported) and the write (Account::addline) — both DB.
@@ -55,16 +56,14 @@ class EntryPlan
      * @param bool              $splitFees    Whether to break out an embedded same-currency fee.
      * @param string            $feeLabelBase i18n base text for a fee line (e.g. "Bank fee").
      * @return array See class docblock for the shape.
+     * @throws \InvalidArgumentException a StatementValue code when the amount or its direction is not readable
      */
     public static function planXmlEntry(\SimpleXMLElement $ntry, int $dateo, int $datev, bool $splitFees, string $feeLabelBase): array
     {
         $datev = self::resolveValueDate($dateo, $datev);
 
-        $amount = (float) $ntry->Amt;
+        $amount = StatementValue::signedAmount($ntry);
         $cdtDbt = (string) $ntry->CdtDbtInd;
-        if ($cdtDbt === 'DBIT') {
-            $amount = -$amount;
-        }
 
         $transactionId = trim((string) $ntry->AcctSvcrRef);
 
@@ -149,13 +148,13 @@ class EntryPlan
 
     /**
      * Plan a single CSV row (camt.052 v8 export). CSV carries no embedded-fee structure, so the
-     * result is always one non-fee line. The amount is parsed by the glue (price2num) and passed
-     * in; dates likewise. num_chq carries the mandate reference, matching the previous addline()
-     * argument order.
+     * result is always one non-fee line. The amount is read by the glue (StatementValue::csvAmount())
+     * and passed in; dates likewise. num_chq carries the mandate reference, matching the previous
+     * addline() argument order.
      *
      * @param array<int|string, string> $data         Raw CSV row.
      * @param array<string, int>        $fieldMapping  Column-name -> index map (BankImport::$fieldMapping).
-     * @param float                     $amount        Signed amount (already through price2num).
+     * @param float                     $amount        Signed amount (StatementValue::csvAmount()).
      * @param int                       $dateo         Booking-date timestamp.
      * @param int                       $datev         Value-date timestamp.
      * @return array See class docblock for the shape.
@@ -203,8 +202,7 @@ class EntryPlan
 
     /**
      * A missing value date defaults to the booking date: CAMT.053 may omit <ValDt> and a Haspa
-     * CSV may leave the Valutadatum column blank (it reaches the planner as 0 after the glue's
-     * int cast). Shared by both planners so this rule and its rationale have a single home.
+     * CSV may leave the Valutadatum column blank (the glue then passes 0). Shared by both planners so this rule and its rationale have a single home.
      *
      * @param int $dateo Booking-date timestamp (assumed already validated as > 0).
      * @param int $datev Value-date timestamp, or <= 0 when absent.

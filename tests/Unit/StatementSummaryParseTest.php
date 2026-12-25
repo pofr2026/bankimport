@@ -363,4 +363,24 @@ class StatementSummaryParseTest extends TestCase
         $this->assertSame('CHF', $stmt['entries']['dup-ref']['currency']);
         $this->assertSame([], $stmt['unaddressable_entries']);
     }
+
+    /** An unreadable balance is "not declared", never another balance (docs/specs/poprawki-importu.md §2). */
+    public function test_parse_unreadable_balance_or_direction_is_null(): void
+    {
+        $stmt = StatementSummary::parse($this->wrapStmts(<<<'XML'
+            <Stmt>
+              <Id>S-1</Id><Acct><Ccy>CHF</Ccy></Acct>
+              <Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="CHF">1.000,50</Amt><CdtDbtInd>CRDT</CdtDbtInd></Bal>
+              <Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="CHF">10.00</Amt></Bal>
+              <TxsSummry><TtlNtries><NbOfNtries>x1</NbOfNtries></TtlNtries><TtlCdtNtries><Sum>1.000,50</Sum></TtlCdtNtries></TxsSummry>
+              <Ntry><Amt Ccy="CHF">12,50</Amt><CdtDbtInd>CRDT</CdtDbtInd><AcctSvcrRef>R-1</AcctSvcrRef></Ntry>
+            </Stmt>
+            XML))[0];
+
+        $this->assertNull($stmt['opbd']);
+        $this->assertNull($stmt['clbd']);
+        $this->assertNull($stmt['count']);
+        $this->assertNull($stmt['credit_sum']);
+        $this->assertSame(0.0, $stmt['entries']['R-1']['signed'], 'still an expected entry, of unknown amount');
+    }
 }

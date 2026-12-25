@@ -264,4 +264,15 @@ class FeeSplitterTest extends TestCase
         $this->assertEqualsWithDelta(-99.20, $split['main_amount'], self::TOLERANCE);
         $this->assertSame('EUR', $split['fee_currency']);
     }
+
+    /** An unreadable charge is not another fee: the entry stays whole (docs/specs/poprawki-importu.md §2). */
+    public function test_extract_leaves_the_entry_whole_when_a_charge_is_not_readable(): void
+    {
+        foreach (['<TtlChrgsAndTaxAmt Ccy="EUR">1,50</TtlChrgsAndTaxAmt>',
+            '<Rcrd><Amt Ccy="EUR">0.50</Amt></Rcrd><Rcrd><Amt Ccy="EUR">0,30</Amt></Rcrd>'] as $charges) {
+            $ntry = $this->makeNtry('<Ntry><Amt Ccy="EUR">100.00</Amt><CdtDbtInd>DBIT</CdtDbtInd>'
+                . '<AcctSvcrRef>bad-charge</AcctSvcrRef><Chrgs>' . $charges . '</Chrgs></Ntry>');
+            $this->assertNull(FeeSplitter::extract($ntry), $charges);
+        }
+    }
 }

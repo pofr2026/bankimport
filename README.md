@@ -53,6 +53,7 @@ Das Modul akzeptiert zwei Eingabeformate. Die Auswahl erfolgt **automatisch** an
 * Zeilentrennzeichen ist Zeilenumbruch '\n'.
 * String-Werte können in Anführungszeichen gesetzt werden.
 * Unterstützte Kodierungen: ISO-8859-1, UTF-8
+* Buchungstag und Valutadatum in der Form `TT.MM.JJ` (zweistelliges Jahr), Beträge wie `-1.234,56` oder `-1234.56` (eine oder zwei Dezimalstellen, Vorzeichen vorn). Andere Schreibweisen werden nicht geraten: die Zeile wird mit einem Fehler abgelehnt.
 
 ### XML (camt.053, ISO 20022, z. B. Revolut Business)
 

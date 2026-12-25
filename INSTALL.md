@@ -63,7 +63,7 @@ Ein Bankkonto ohne gewählten Modus erlaubt keinen Import. Als Administrator:
 
 Das Modul akzeptiert zwei Dateiformate und erkennt das Format beim Upload automatisch:
 
-- **CSV (camt.052 v8, z. B. Haspa)** — Trennzeichen Semikolon (;), erste Zeile ist der Header (wird übersprungen), Kodierung UTF-8 oder ISO-8859-1
+- **CSV (camt.052 v8, z. B. Haspa)** — Trennzeichen Semikolon (;), erste Zeile ist der Header (wird übersprungen), Kodierung UTF-8 oder ISO-8859-1, Datum `TT.MM.JJ`, Betrag wie `-1.234,56` oder `-1234.56`; andere Schreibweisen lehnt der Import mit einem Fehler ab
 - **XML (camt.053, ISO 20022, z. B. Revolut Business)** — die Kodierung wird der XML-Deklaration entnommen
 
 ### Import durchführen

@@ -18,13 +18,24 @@ final class ImportPage
     /** Upload the camt.053 fixture for preview; returns the preview page. */
     public static function upload(HttpSession $http, int $accountId): string
     {
+        return self::uploadFile($http, $accountId, new \CURLFile(HarnessFixtures::fixturePath(HarnessFixtures::CAMT053_FILE), 'text/xml', 'statement.xml'));
+    }
+
+    /** Upload a statement given as text (built by the test) for preview; returns the preview page. */
+    public static function uploadContent(HttpSession $http, int $accountId, string $content, string $name): string
+    {
+        return self::uploadFile($http, $accountId, new \CURLStringFile($content, $name));
+    }
+
+    private static function uploadFile(HttpSession $http, int $accountId, object $upload): string
+    {
         $form = $http->get(self::PATH);
         return $http->post(self::PATH, [
             'token'     => HttpSession::token($form),
             'action'    => 'upload',
             'accountid' => (string) $accountId,
             'encoding'  => 'UTF-8',
-            'statement' => new \CURLFile(HarnessFixtures::fixturePath(HarnessFixtures::CAMT053_FILE), 'text/xml', 'statement.xml'),
+            'statement' => $upload,
         ]);
     }
 

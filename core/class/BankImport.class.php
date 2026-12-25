@@ -29,10 +29,14 @@ require_once __DIR__ . '/EntryPlan.php';
 require_once __DIR__ . '/IbanPseudonymizer.php';
 require_once __DIR__ . '/AccountModeStore.php';
 require_once __DIR__ . '/CsvRow.php';
+require_once __DIR__ . '/StatementValue.php';
+require_once __DIR__ . '/Reconcile/CalendarDate.php';
 
 use BankImport\AccountModeStore;
 use BankImport\CsvRow;
 use BankImport\Reconcile\AccountModePolicy;
+use BankImport\Reconcile\CalendarDate;
+use BankImport\StatementValue;
 use BankImport\ImportKey;
 use BankImport\StatementSummary;
 use BankImport\StatementContinuity;
@@ -58,6 +62,15 @@ class BankImport extends CommonObject
      * AccountModeStore::read() (a mode other than import, or a problem state).
      */
     public const IMPORT_REFUSED_KEY = 'BANKIMPORT_ImportRefused_';
+
+    /** Prefix of the language keys that explain why one entry or row of a file is not imported. */
+    private const ENTRY_ERROR_KEY = 'BANKIMPORT_EntryError_';
+
+    /** StatementValue code of a camt entry => suffix of its ENTRY_ERROR_KEY. */
+    private const CAMT_VALUE_ERRORS = array(
+        StatementValue::INVALID_AMOUNT => 'camt_amount',
+        StatementValue::INVALID_DIRECTION => 'camt_direction',
+    );
 
     /**
      * @var DoliDB Database handler.
@@ -420,7 +433,12 @@ class BankImport extends CommonObject
                     $preview['errors'][] = "Row $row: " . $this->error;
                     continue;
                 }
-                $this->appendPreviewRows($preview, $this->planCsvRowData($data), $seen);
+                $planned = $this->planCsvRowData($data);
+                if (isset($planned['error'])) {
+                    $preview['errors'][] = "Row $row: " . $planned['error'];
+                    continue;
+                }
+                $this->appendPreviewRows($preview, $planned['plan'], $seen);
             }
             fclose($handle);
         }
@@ -802,22 +820,42 @@ class BankImport extends CommonObject
         // Dates are parsed here, not in EntryPlan: dol_mktime() is Dolibarr-coupled and the
         // import_key hashes the booking timestamp, so this must keep producing it exactly as
         // before to stay dedup-compatible with already-stored rows.
-        $bookDtTm = (string) $ntry->BookgDt->DtTm;
-        if ($bookDtTm === '') $bookDtTm = (string) $ntry->BookgDt->Dt;
-        $valDtTm = (string) $ntry->ValDt->DtTm;
-        if ($valDtTm === '') $valDtTm = (string) $ntry->ValDt->Dt;
+        $bookDtTm = trim((string) $ntry->BookgDt->DtTm);
+        if ($bookDtTm === '') $bookDtTm = trim((string) $ntry->BookgDt->Dt);
+        $valDtTm = trim((string) $ntry->ValDt->DtTm);
+        if ($valDtTm === '') $valDtTm = trim((string) $ntry->ValDt->Dt);
 
         $dateo = $this->parseIsoDate($bookDtTm);
         if (!$dateo) {
-            return array('error' => 'Missing or invalid booking date');
+            return $this->entryError('camt_booking_date');
         }
-        // The value-date fallback (datev defaults to dateo when absent) now lives in EntryPlan,
-        // shared with the CSV path; here we just parse and pass the result through. parseIsoDate()
-        // already returns an int (0 when absent), like $dateo above, so neither needs a cast.
+        // The value-date fallback (datev defaults to dateo when absent) lives in EntryPlan, shared
+        // with the CSV path; only an absent value date may use it, never an unreadable one.
         $datev = $this->parseIsoDate($valDtTm);
+        if (!$datev && $valDtTm !== '') {
+            return $this->entryError('camt_value_date');
+        }
 
-        $plan = EntryPlan::planXmlEntry($ntry, $dateo, $datev, $this->splitFeesEnabled(), $langs->trans('BANKIMPORT_FeeLineLabel'));
+        try {
+            $plan = EntryPlan::planXmlEntry($ntry, $dateo, $datev, $this->splitFeesEnabled(), $langs->trans('BANKIMPORT_FeeLineLabel'));
+        } catch (\InvalidArgumentException $e) {
+            return $this->entryError(self::CAMT_VALUE_ERRORS[$e->getMessage()]);
+        }
         return array('plan' => $plan);
+    }
+
+    /**
+     * The planners' result for an entry or row that cannot be imported. The text names the field and
+     * the expected notation, never the value from the file.
+     *
+     * @param string $reason suffix of ENTRY_ERROR_KEY
+     * @return array{error: string}
+     */
+    private function entryError($reason)
+    {
+        global $langs;
+        $langs->load('bankimport@bankimport');
+        return array('error' => $langs->trans(self::ENTRY_ERROR_KEY . $reason));
     }
 
     /**
@@ -973,12 +1011,15 @@ class BankImport extends CommonObject
      * Parse an ISO-8601 datetime (e.g. "2026-04-28T16:12:03.829Z") into a
      * Dolibarr server-time timestamp at midnight of that day.
      *
+     * strtotime() rolls a day that does not exist over to the next month and understands words
+     * ("tomorrow"), so only an ISO date or date-time of an existing day reaches it.
+     *
      * @param string $dateString ISO-8601 datetime
      * @return int Timestamp (0 if invalid)
      */
     private function parseIsoDate($dateString)
     {
-        if (empty($dateString)) return 0;
+        if (CalendarDate::datePart($dateString) === null) return 0;
         $ts = strtotime($dateString);
         if ($ts === false || $ts <= 0) return 0;
         return dol_mktime(0, 0, 0, (int) date('m', $ts), (int) date('d', $ts), (int) date('Y', $ts));
@@ -1037,49 +1078,52 @@ class BankImport extends CommonObject
      */
     private function processRow($data, $row)
     {
-        return $this->writePlan($this->planCsvRowData($data), null);
+        $planned = $this->planCsvRowData($data);
+        if (isset($planned['error'])) {
+            return $planned['error'];
+        }
+        return $this->writePlan($planned['plan'], null);
     }
 
     /**
-     * Parse the Dolibarr-coupled parts of a CSV row (dates via dol_mktime, amount via price2num)
-     * and build its plan. Shared by the real import and the dry-run preview.
+     * Read the amount and the dates of a CSV row and build its plan. Shared by the real import and
+     * the dry-run preview.
      *
      * @param array $data Validated CSV row.
-     * @return array Plan from EntryPlan::planCsvRow().
+     * @return array{plan?: array, error?: string} Plan from EntryPlan::planCsvRow(), or why the row is refused.
      */
     private function planCsvRowData($data)
     {
-        // parseDate() returns '' for an empty/unparseable date column; cast to int so the typed
-        // planner receives 0 (its value-date fallback then substitutes the booking date) rather
-        // than hitting a TypeError on the int parameter.
-        $dateo = (int) $this->parseDate($data[$this->fieldMapping['booking_date']]);
-        $datev = (int) $this->parseDate($data[$this->fieldMapping['value_date']]);
-        $amount = price2num($data[$this->fieldMapping['amount']]);
+        try {
+            $dateo = $this->parseCsvDate($data[$this->fieldMapping['booking_date']]);
+        } catch (\InvalidArgumentException $e) {
+            return $this->entryError('csv_booking_date');
+        }
+        $valueDate = trim($data[$this->fieldMapping['value_date']]);
+        try {
+            // 0 = absent: the planner substitutes the booking date.
+            $datev = ($valueDate === '') ? 0 : $this->parseCsvDate($valueDate);
+        } catch (\InvalidArgumentException $e) {
+            return $this->entryError('csv_value_date');
+        }
+        try {
+            $amount = StatementValue::csvAmount($data[$this->fieldMapping['amount']]);
+        } catch (\InvalidArgumentException $e) {
+            return $this->entryError('csv_amount');
+        }
 
-        return EntryPlan::planCsvRow($data, $this->fieldMapping, (float) $amount, $dateo, $datev);
+        return array('plan' => EntryPlan::planCsvRow($data, $this->fieldMapping, $amount, $dateo, $datev));
     }
 
     /**
-     * Parse a Haspa CSV date in the fixed DD.MM.YY format into a timestamp.
-     *
-     * The character positions are hardcoded (offsets 0/3/6) because the Haspa camt.052
-     * export always emits a 2-digit year with '.' separators. A file with a 4-digit year
-     * would be misread (e.g. "2024" -> substr gives "20", then the "20" prefix yields
-     * 2020), so this helper is intentionally specific to the documented Haspa layout and
-     * must not be reused for other date formats.
-     *
-     * @param string $dateString Date string in DD.MM.YY
-     * @return int Timestamp
+     * @param string $text Date as written in the CSV file
+     * @return int Timestamp of the day's midnight (Dolibarr server time)
+     * @throws \InvalidArgumentException when the text is not a day in the notation of the file
      */
-    private function parseDate($dateString)
+    private function parseCsvDate($text)
     {
-        $dd = substr($dateString, 0, 2);
-        $mm = substr($dateString, 3, 2);
-        $yyyy = substr($dateString, 6, 2);
-        if (!empty($yyyy)) {
-            $yyyy = '20' . $yyyy;
-        }
-        return dol_mktime(0, 0, 0, $mm, $dd, $yyyy);
+        [$year, $month, $day] = CalendarDate::parts(StatementValue::csvDate($text));
+        return dol_mktime(0, 0, 0, $month, $day, $year);
     }
 
     /**

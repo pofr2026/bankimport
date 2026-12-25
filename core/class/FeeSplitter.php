@@ -2,6 +2,8 @@
 
 namespace BankImport;
 
+require_once __DIR__ . '/StatementValue.php';
+
 /**
  * Pure helper that decides whether a CAMT.053 <Ntry> carrying an embedded fee
  * (<Chrgs>) should be broken out into two bank lines — the principal and the
@@ -58,7 +60,7 @@ class FeeSplitter
      *
      * Returns null when ANY of the following holds:
      *   - the entry has no <Chrgs> block;
-     *   - the charge resolves to (near) zero;
+     *   - the charge resolves to (near) zero or is not readable;
      *   - the charge currency cannot be confirmed equal to the entry currency
      *     (cross-currency fee — belongs to the other FX leg; see class docblock).
      *
@@ -71,6 +73,7 @@ class FeeSplitter
      *
      * @param \SimpleXMLElement $ntry A namespace-stripped CAMT.053 <Ntry> element.
      * @return array{main_amount: float, fee_amount: float, fee_currency: string}|null
+     * @throws \InvalidArgumentException a StatementValue code when the entry's own amount is not readable
      */
     public static function extract(\SimpleXMLElement $ntry): ?array
     {
@@ -90,7 +93,12 @@ class FeeSplitter
             return null;
         }
 
-        $fee = self::resolveCharge($ntry->Chrgs);
+        try {
+            $fee = self::resolveCharge($ntry->Chrgs);
+        } catch (\InvalidArgumentException $e) {
+            // An unreadable charge must not become another fee; the entry's own amount is complete.
+            return null;
+        }
         if ($fee === null) {
             return null;
         }
@@ -109,7 +117,7 @@ class FeeSplitter
             return null;
         }
 
-        $signedAmount = self::signedAmount($ntry);
+        $signedAmount = StatementValue::signedAmount($ntry);
         $feeAmount = -$feeMagnitude;            // a fee is always a cost
         $mainAmount = $signedAmount - $feeAmount; // => signedAmount + feeMagnitude; preserves the invariant
 
@@ -131,12 +139,13 @@ class FeeSplitter
      * unsplit. Currency is taken from the total, or from the first record.
      *
      * @return array{0: float, 1: string}|null [magnitude (>= 0), currency]
+     * @throws \InvalidArgumentException when a charge amount is not readable
      */
     private static function resolveCharge(\SimpleXMLElement $chrgs): ?array
     {
         if (isset($chrgs->TtlChrgsAndTaxAmt)) {
             $total = $chrgs->TtlChrgsAndTaxAmt;
-            return [abs((float) $total), (string) $total['Ccy']];
+            return [StatementValue::camtAmount($total), (string) $total['Ccy']];
         }
 
         if (isset($chrgs->Rcrd)) {
@@ -146,7 +155,7 @@ class FeeSplitter
                 if (!isset($rcrd->Amt)) {
                     continue;
                 }
-                $magnitude += abs((float) $rcrd->Amt);
+                $magnitude += StatementValue::camtAmount($rcrd->Amt);
                 if ($currency === '') {
                     $currency = (string) $rcrd->Amt['Ccy'];
                 }
@@ -155,16 +164,5 @@ class FeeSplitter
         }
 
         return null;
-    }
-
-    /**
-     * Read an <Amt> + <CdtDbtInd> pair into a signed float: CRDT stays positive,
-     * DBIT is negated. Same convention as StatementSummary so the two helpers
-     * agree on sign when their outputs are later compared.
-     */
-    private static function signedAmount(\SimpleXMLElement $ntry): float
-    {
-        $amount = (float) $ntry->Amt;
-        return (string) $ntry->CdtDbtInd === 'DBIT' ? -$amount : $amount;
     }
 }

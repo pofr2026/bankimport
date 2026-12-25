@@ -27,6 +27,31 @@ final class ImportRunner
         }
     }
 
+    /** processFile() of a statement given as text (built by the test). */
+    public static function processContent($db, int $accountId, string $content): array
+    {
+        return self::withFile($content, static fn(string $file): array => self::importer($db, $accountId)->processFile($file));
+    }
+
+    /** buildPreview() of a statement given as text. */
+    public static function previewContent($db, int $accountId, string $content): array
+    {
+        return self::withFile($content, static fn(string $file): array => self::importer($db, $accountId)->buildPreview($file));
+    }
+
+    private static function withFile(string $content, callable $run): array
+    {
+        $file = tempnam(sys_get_temp_dir(), 'bi-import-');
+        if ($file === false || file_put_contents($file, $content) === false) {
+            throw new \RuntimeException('Cannot write a scratch statement');
+        }
+        try {
+            return $run($file);
+        } finally {
+            @unlink($file);
+        }
+    }
+
     /**
      * Plans the first entry of a camt.053 fixture exactly like the import does and hands that
      * plan to writePlan().

@@ -79,6 +79,15 @@ BANKIMPORT_Cancelled=Import abgebrochen — es wurde nichts geschrieben.
 BANKIMPORT_Preview_Expired=Die Vorschau ist abgelaufen oder die hochgeladene Datei ist nicht mehr verfügbar. Bitte erneut hochladen.
 BANKIMPORT_Upload_failed=Die hochgeladene Datei konnte für die Vorschau nicht gespeichert werden.
 BANKIMPORT_Preview_NothingToImport=Nichts zu importieren — die Datei enthält keine verwertbaren Transaktionen (oder alle sind Duplikate).
+BANKIMPORT_Preview_Blocked=Es wurde nichts importiert: %d Zeile(n) oder Buchungen der Datei sind nicht lesbar, siehe die Meldungen oben. Datei korrigieren und erneut hochladen.
+# Why one entry or row is not imported (docs/specs/poprawki-importu.md)
+BANKIMPORT_EntryError_csv_amount=Der Betrag ist nicht lesbar. Erwartet wird z. B. -1.234,56 oder -1234.56 mit einer oder zwei Dezimalstellen; 1.234 ohne Dezimalstellen ist mehrdeutig. Datei korrigieren oder neu exportieren.
+BANKIMPORT_EntryError_csv_booking_date=Der Buchungstag fehlt oder ist kein Tag in der Form TT.MM.JJ (z. B. 05.01.26, zweistelliges Jahr). Datei in dieser Form neu exportieren.
+BANKIMPORT_EntryError_csv_value_date=Das Valutadatum ist kein Tag in der Form TT.MM.JJ (z. B. 05.01.26, zweistelliges Jahr). Datei in dieser Form neu exportieren.
+BANKIMPORT_EntryError_camt_amount=Der Betrag fehlt oder ist nicht lesbar (erwartet wird z. B. 1234.56). Bei der Bank eine korrigierte Datei anfordern.
+BANKIMPORT_EntryError_camt_direction=Gutschrift oder Belastung fehlt oder ist unbekannt (CdtDbtInd muss CRDT oder DBIT sein). Bei der Bank eine korrigierte Datei anfordern.
+BANKIMPORT_EntryError_camt_booking_date=Der Buchungstag fehlt oder ist kein existierender Tag. Bei der Bank eine korrigierte Datei anfordern.
+BANKIMPORT_EntryError_camt_value_date=Das Valutadatum ist kein existierender Tag. Bei der Bank eine korrigierte Datei anfordern.
 # Kontomodus (docs/specs/tryb-uzgadniaj.md §4)
 BANKIMPORT_ImportRefused_unset=Für dieses Bankkonto ist noch kein Modus gewählt, daher wird nichts importiert. Ein Administrator wählt den Modus in der Einrichtung des Moduls BankImport.
 BANKIMPORT_ImportRefused_reconcile=Dieses Bankkonto ist im Modus Abgleichen: BankImport gleicht es nur ab und schreibt nie Bankbuchungen, daher wird der Import abgelehnt.

@@ -6,6 +6,7 @@ namespace BankImport;
 // is self-contained under Dolibarr's runtime, which does not register the module's
 // composer autoloader (BankImport.class.php loads each helper with a flat require).
 require_once __DIR__ . '/Amount.php';
+require_once __DIR__ . '/StatementValue.php';
 
 /**
  * Pure helper that parses the verification-relevant blocks of a CAMT.053 document
@@ -208,19 +209,24 @@ class StatementSummary
     }
 
     /**
-     * Cast an optional SimpleXML child to int, or return null when absent.
+     * Read an optional SimpleXML child as a count, or return null when absent or not a number.
      * Lifts the `isset() ? (int) : null` pattern used six times across
      * extractSummary() into a single readable expression.
      */
     private static function intOrNull(\SimpleXMLElement $parent, string $child): ?int
     {
-        return isset($parent->{$child}) ? (int) $parent->{$child} : null;
+        $text = trim((string) $parent->{$child});
+        return ctype_digit($text) ? (int) $text : null;
     }
 
-    /** Float counterpart of intOrNull(). */
+    /** Unsigned gross sum, null when absent or not readable. */
     private static function floatOrNull(\SimpleXMLElement $parent, string $child): ?float
     {
-        return isset($parent->{$child}) ? (float) $parent->{$child} : null;
+        try {
+            return StatementValue::camtAmount($parent->{$child});
+        } catch (\InvalidArgumentException $e) {
+            return null;
+        }
     }
 
     /**
@@ -239,7 +245,9 @@ class StatementSummary
         $byRef = [];
         $unaddressable = [];
         foreach ($stmt->Ntry as $ntry) {
-            $signed = self::signedAmount($ntry);
+            // An unreadable amount stays an expected entry (the import refused it, so it is missing
+            // from the ledger); its value is unknown and adds nothing to a sum.
+            $signed = self::signedAmount($ntry) ?? 0.0;
             // <Amt> attribute Ccy overrides the Stmt-level currency when present
             // (rare in practice but allowed by the schema).
             $currency = (string) $ntry->Amt['Ccy'];
@@ -265,14 +273,16 @@ class StatementSummary
 
     /**
      * Read an <Amt> + <CdtDbtInd> pair (the standard CAMT.053 way of carrying
-     * a signed monetary value) and return a signed float. CRDT keeps the
-     * positive Amt as-is, DBIT negates it.
+     * a signed monetary value) and return a signed float, or null when it is not
+     * readable: an unreadable balance or total is "not declared", never another amount.
      */
-    private static function signedAmount(\SimpleXMLElement $node): float
+    private static function signedAmount(\SimpleXMLElement $node): ?float
     {
-        $amount = (float) $node->Amt;
-        $direction = (string) $node->CdtDbtInd;
-        return $direction === 'DBIT' ? -$amount : $amount;
+        try {
+            return StatementValue::signedAmount($node);
+        } catch (\InvalidArgumentException $e) {
+            return null;
+        }
     }
 
     /**
