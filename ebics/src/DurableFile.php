@@ -17,13 +17,31 @@ final class DurableFile
     /** Przedrostek plików tymczasowych; pliki z nim nie są paczkami. */
     public const TEMP_PREFIX = '.partial-';
     private const RANDOM_BYTES = 8;
+    /** Nowy plik bez praw dla grupy i innych; szersze prawa nadaje dopiero jawny `chmod`. */
+    private const PRIVATE_UMASK = 0077;
+
+    /**
+     * `fopen()`, przy którym nowy plik od utworzenia ma prawa tylko dla właściciela, także gdy proces
+     * działa z innym umask niż `bin/receive`.
+     *
+     * @return resource|false
+     */
+    public static function openPrivate(string $path, string $mode)
+    {
+        $previous = umask(self::PRIVATE_UMASK);
+        try {
+            return @fopen($path, $mode);
+        } finally {
+            umask($previous);
+        }
+    }
 
     /** @throws ReceiverFailure gdy którykolwiek krok się nie powiódł (plik tymczasowy usunięty) */
     public static function write(string $directory, string $name, string $bytes, int $mode, bool $replace = false): void
     {
         $temp = $directory . '/' . self::TEMP_PREFIX . bin2hex(random_bytes(self::RANDOM_BYTES));
         $target = $directory . '/' . $name;
-        $handle = @fopen($temp, 'xb');
+        $handle = self::openPrivate($temp, 'xb');
         if ($handle === false) {
             throw new ReceiverFailure('durable_write_open_failed');
         }

@@ -11,6 +11,9 @@
 use BankImport\Ebics\ExitCode;
 use BankImport\Ebics\ReceiverApplication;
 
+// Żaden plik odbiornika nie powstaje z prawami dla grupy ani innych; szersze nadaje tylko jawny chmod.
+umask(0077);
+
 require dirname(__DIR__) . '/vendor/autoload.php';
 
 $configFile = ReceiverApplication::configPath(array_slice($argv, 1));

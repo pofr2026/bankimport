@@ -17,7 +17,7 @@ final class RunLock
 
     public function acquire(): bool
     {
-        $handle = @fopen($this->file, 'c');
+        $handle = DurableFile::openPrivate($this->file, 'c');
         if ($handle === false) {
             throw new \RuntimeException('lock_open_failed');
         }

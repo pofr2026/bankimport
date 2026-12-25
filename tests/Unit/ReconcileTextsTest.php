@@ -199,6 +199,18 @@ final class ReconcileTextsTest extends TestCase
         }
     }
 
+    /** Uszkodzony plik archiwum blokuje ponowne wczytanie bez usuwania danych: komunikat wskazuje opisaną procedurę. */
+    public function test_damaged_archive_message_points_to_the_described_procedure(): void
+    {
+        $title = 'Beschädigte Archivdatei';
+        $this->assertStringContainsString('### ' . $title . "\n", (string) file_get_contents(self::ROOT . '/INSTALL.md'));
+        foreach (self::LANGUAGES as $language) {
+            $text = self::texts($language)[ReconcileScreen::KEY_REFUSED . EvidenceRegistry::REFUSED_ARCHIVE_MISMATCH];
+            $this->assertStringContainsString('INSTALL.md', $text, $language);
+            $this->assertStringContainsString($title, $text, $language);
+        }
+    }
+
     public function test_2e5_both_languages_have_the_same_screen_keys(): void
     {
         $screen = static fn(array $texts): array => array_values(array_filter(array_keys($texts), static fn(string $k): bool => strpos($k, 'BANKIMPORT_Reconcile_') === 0));

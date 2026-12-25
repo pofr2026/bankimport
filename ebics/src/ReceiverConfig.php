@@ -27,8 +27,6 @@ final class ReceiverConfig
     private const URL_SCHEME = 'https';
     /** Ukośnik wsteczny, `@`, `#`, odstępy i znaki sterujące w adresie banku. */
     private const URL_FORBIDDEN_CHARACTERS = "\\@# \t\r\n";
-    /** Prawo zapisu dla grupy albo innych (kopii w `incoming/` nie może zmienić nikt poza odbiornikiem). */
-    private const MODE_FOREIGN_WRITE = 0022;
     private const PROFILE_EXTENSION = '.json';
     private const PROFILE_NAME_PATTERN = '/\A[a-z0-9][a-z0-9_-]*\z/';
     private const CREDENTIAL_NAME_PATTERN = '/\A[A-Za-z0-9][A-Za-z0-9_.-]*\z/';
@@ -41,6 +39,8 @@ final class ReceiverConfig
     /** Sekcja `btd` (nadpisania profilu) i jej pola są opcjonalne. */
     private const OPTIONAL_SECTION = 'btd';
     private const DIRECTORIES = ['archive', 'incoming', 'requests'];
+    /** Bez `requests` (pisze tam serwer WWW), dziennika i blokady (mogą leżeć w katalogu systemowym). */
+    private const PROTECTED_DIRECTORIES = ['archive', 'incoming'];
     private const FILES_IN_EXISTING_DIRECTORY = ['journal', 'lock'];
     private const ROLES = [BankKeyVerifier::AUTHENTICATION, BankKeyVerifier::ENCRYPTION];
 
@@ -61,6 +61,9 @@ final class ReceiverConfig
     /** @throws ReceiverFailure odmowa startu z kodem przyczyny */
     public static function load(string $configFile, string $profilesDirectory): self
     {
+        if (is_file($configFile)) {
+            ProtectedPath::checkFile($configFile, 'config');
+        }
         $config = new self(self::readJson($configFile, 'config_unreadable'));
         self::checkSchema($config->config, self::configSchema(), 'config', '');
         $config->checkEnvironment();
@@ -337,7 +340,7 @@ final class ReceiverConfig
             throw new ReceiverFailure('config_value:incoming_mode');
         }
         $this->incomingMode = (int) octdec($this->config['incoming_mode']);
-        if (($this->incomingMode & self::MODE_FOREIGN_WRITE) !== 0) {
+        if (($this->incomingMode & ProtectedPath::FOREIGN_WRITE) !== 0) {
             throw new ReceiverFailure('config_value:incoming_mode');
         }
         foreach ($this->config['paths'] as $key => $path) {
@@ -347,6 +350,9 @@ final class ReceiverConfig
             $directory = in_array($key, self::DIRECTORIES, true) ? $path : dirname($path);
             if (!is_dir($directory)) {
                 throw new ReceiverFailure('path_missing:paths.' . $key);
+            }
+            if (in_array($key, self::PROTECTED_DIRECTORIES, true)) {
+                ProtectedPath::check($directory, 'paths.' . $key);
             }
         }
         $keyring = $this->keyringFile();
@@ -359,6 +365,7 @@ final class ReceiverConfig
         if ((fileperms($keyring) & self::GROUP_AND_OTHER_BITS) !== 0) {
             throw new ReceiverFailure('keyring_permissions_too_open');
         }
+        ProtectedPath::checkFile($keyring, 'keyring.file');
     }
 
     private static function isAbsolute(string $path): bool

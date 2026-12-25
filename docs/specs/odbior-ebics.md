@@ -4,7 +4,7 @@ execution_tier: deep
 
 # Odbiór wyciągów przez EBICS (pakiet D6)
 
-- **Status: zatwierdzona przez właściciela 2026-12-19** (wszystkie rekomendacje E-P1…E-P8 i decyzje z §4 i §9 przyjęte, §14a). Napisana 2026-12-18 w trybie max. Zrobione: D6-0, D6-1, D6-2a, D6-2b, D6-3 (§16–§21); połączenie z bankiem dopiero po W-1…W-3. E-P3 (wersja camt.053) to fakt do potwierdzenia w W-1, nie decyzja.
+- **Status: zatwierdzona przez właściciela 2026-12-19** (wszystkie rekomendacje E-P1…E-P8 i decyzje z §4 i §9 przyjęte, §14a). Napisana 2026-12-18 w trybie max. Zrobione: D6-0, D6-1, D6-2a, D6-2b, D6-3 (§16–§21), obrona odbiornika i ciągłość po okresie (§22, §23); połączenie z bankiem dopiero po W-1…W-3. E-P3 (wersja camt.053) to fakt do potwierdzenia w W-1, nie decyzja.
 - Podstawa: ADR-0003 część G (R4-D4) i karta D6 w `melody-meads-ops`; ADR-0001 pkt 4a (odbiór wyciągów należy do BankImport i nie jest zapisem finansowym); przegląd R4 §6. Przyrost poprzedzający: D3 część 2 (rejestr dowodów, `tryb-uzgadniaj.md` §11, P6).
 - Moduł jest uniwersalny: profil banku (parametry zlecenia, adres serwera, identyfikatory) jest konfiguracją, nie kodem. Pierwszym profilem jest PostFinance (EBICS 3.0, BTD). Wszystkie przykłady są fikcyjne.
 
@@ -282,6 +282,7 @@ Właściciel przyjął wszystkie rekomendacje z §14 oraz dwie decyzje projektow
 
 ## 16. Stan
 
+- 2026-12-25: **Obrona odbiornika (§22) i ciągłość wyciągów po okresie (§23) zrobione** (tryb max, sesja zadaniowa, zlecenie po przeglądzie `a29e490`, obie bramki). Bez zmian schematu, klucza importu, odcisku wyciągu, zależności i wersji. G2-3 z §20.6 zamknięte; do próby S-2 doszła lista §22.6. Dalej D6-4.
 - 2026-12-19: **D6-3 zrobiony** (tryb max, sesja zadaniowa, obie bramki, §21): paczki z `incoming/` kontrolowane i rejestrowane w module, stan paczek w dwóch nowych tabelach (D63-a po analizie Fable [do potwierdzenia]), „Pobierz” tylko jako plik żądania, ponowne przetworzenie, plik rachunku `import` do zwykłego importu, sekcja „Odbiór EBICS” na `reconcile.php`, uprawnienie `ebics_fetch`. Dalej D6-4.
 - 2026-12-19: D3 część 2 przyrost 2C zrobiony (`tryb-uzgadniaj.md` §29): rejestr dowodów `EvidenceRegistry::ingest()` z kanałem `ebics`, źródła na poziomie wyciągu (W-5; §7.4 poprawiony). D6-3 odblokowany w zakresie rejestru dowodów; powiązanie pliku z kontenerem paczki dokłada D6-3.
 - 2026-12-19: **D6-2b zaimplementowany** (tryb max, wykonawca): adapter biblioteki, strażnik odpowiedzi (podpis, jeden segment, tylko pobranie), weryfikacja kluczy banku, lista zleceń, konfiguracja JSON z kontrolami startu, profil pierwszego banku (start odrzucony do W-1), polecenie `ebics/bin/receive`; zestaw `ebics/phpunit.xml` 57 testów na PHP 8.5; bramka 1 (§20.5); bramka 2 do uruchomienia. Dalej: D6-3 po D3 cz. 2; D6-4 po W-1…W-3.
@@ -493,7 +494,7 @@ Co porównuje `BankKeyVerifier` (ustalone w źródłach biblioteki 3.2.1): dla E
 
 Plik konfiguracyjny odbiornika to JSON (poza katalogiem WWW, właściciel użytkownik odbiornika), profil banku to JSON w `ebics/profiles/<nazwa>.json`. Klucze pliku konfiguracyjnego: `environment` (`production` | `test`), `profile` (nazwa profilu), `bank` (`url`, `host_id`, `partner_id`, `user_id`), `btd` (opcjonalnie: nadpisania parametrów profilu), `bank_key_digests` (`authentication`, `encryption`), `keyring` (`file`, `password_credential`), `paths` (`archive`, `journal`, `lock`, `incoming`, `requests`), `incoming_mode` (ósemkowo, np. `"0640"`), `max_packages_per_run`, `http` (`timeout_seconds`, `connect_timeout_seconds`). Nieznany klucz, brak klucza, zły typ, pusta wartość → odmowa startu z kodem i ścieżką klucza (bez wartości). Hasło do pliku kluczy: plik poświadczenia `password_credential` w katalogu `$CREDENTIALS_DIRECTORY` (mechanizm poświadczeń usługi systemd, E-P8), nigdy w pliku konfiguracyjnym.
 
-Kontrole startu (każda kończy się kodem `ExitCode::START_REFUSED` bez żadnego żądania do banku): `environment = test` (odbiornik ma zawsze klucze, więc w środowisku testowym nie startuje wcale, §8.5, W-4); adres banku nie `https` albo z danymi logowania; host adresu spoza `allowed_hosts` profilu (pusta lista = każdy host odrzucony); profil nieznany albo bez kompletu parametrów BTD po nałożeniu nadpisań; wersja EBICS profilu inna niż 3.0; wzorzec skrótu klucza banku w złym formacie; brak katalogów z `paths`; brak pliku kluczy albo plik dostępny dla grupy lub innych (§8.1); brak poświadczenia z hasłem.
+Kontrole startu (każda kończy się kodem `ExitCode::START_REFUSED` bez żadnego żądania do banku): `environment = test` (odbiornik ma zawsze klucze, więc w środowisku testowym nie startuje wcale, §8.5, W-4); adres banku nie `https` albo z danymi logowania; host adresu spoza `allowed_hosts` profilu (pusta lista = każdy host odrzucony); profil nieznany albo bez kompletu parametrów BTD po nałożeniu nadpisań; wersja EBICS profilu inna niż 3.0; wzorzec skrótu klucza banku w złym formacie; brak katalogów z `paths`; brak pliku kluczy albo plik dostępny dla grupy lub innych (§8.1); zapis dla grupy lub innych albo dowiązanie w ścieżkach z §22.3; brak poświadczenia z hasłem.
 
 Profil pierwszego banku (`ebics/profiles/postfinance.json`): EBICS 3.0, usługa EOP, zakres CH, komunikat camt.053, kontener ZIP, **bez wersji komunikatu** (E-P3: 04 czy 08 potwierdza W-1, administrator wpisuje ją w `btd.message_version`) i z **pustą listą hostów** (adres serwera zna dopiero list banku; host dopisuje się w przeglądzie zmiany profilu). Do tego czasu start jest odrzucany.
 
@@ -580,7 +581,7 @@ Otwarte: zgłoszenie błędu wielu segmentów autorowi biblioteki (§19 w. 2, po
 | --- | --- | --- | --- |
 | G2-1 | średnia | `FileKeyringManager::loadKeyring()` niczego nie odszyfrowuje: złe hasło przechodziło start i każdy przebieg harmonogramu kończył się kodem 1 zamiast 78 | poprawione z Red: start sprawdza klucz prywatny podpisu hasłem (`CryptService::checkPrivateKey`) → `keyring_password_wrong`, kod 78; brak klucza → `keyring_incomplete` |
 | G2-2 | średnia | brak testów podpisu w `body`, podwójnego, w obcej przestrzeni nazw | dopisane (3, charakterystyka — strażnik już odrzucał); atrapa banku: `signaturePlacement` |
-| G2-3 | niska | biblioteka przyjmuje `DigestValue` obejmujący tylko `header`; gdyby bank podpisywał tylko nagłówek, `DataEncryptionInfo` i `ReturnCode` w `body` nie byłyby uwierzytelnione | **otwarte, do S-2**: sprawdzić, co podpisuje bank (H005 wymaga `authenticate="true"` także w `body`); jeśli tylko nagłówek — strażnik liczy skrót sam. Twierdzenie w §20.5 zawężone |
+| G2-3 | niska | biblioteka przyjmuje `DigestValue` obejmujący tylko `header`; gdyby bank podpisywał tylko nagłówek, `DataEncryptionInfo` i `ReturnCode` w `body` nie byłyby uwierzytelnione | **zamknięte w §22** (podpis samego `header` odrzucany: `response_body_unsigned`); wcześniej: otwarte, do S-2: sprawdzić, co podpisuje bank (H005 wymaga `authenticate="true"` także w `body`); jeśli tylko nagłówek — strażnik liczy skrót sam. Twierdzenie w §20.5 zawężone |
 | G2-4 | niska | inny wyjątek niż `ReceiverFailure` przy starcie szedł do domyślnej obsługi PHP (komunikat i ślad stosu na stderr) | poprawione: odmowa startu z klasą i własnym kodem; test (charakterystyka) |
 | G2-5 | niska | `incoming_mode` dopuszczał zapis dla grupy i innych | poprawione z Red: `mode & 0022` → odmowa |
 | G2-6 | niska | adres banku: port dowolny, `HTTPS://` odrzucane, brak testów sztuczek | poprawione z Red: tylko port domyślny, schemat bez rozróżniania wielkości liter, odrzucane `\`, `@`, `#`, odstępy; testy (port, kropka na końcu, `\@`, `#@`, wielkie litery) |
@@ -765,3 +766,85 @@ Znalezisko w testach (poprawione): dwa testy tworzyły paczkę o tej samej treś
 ### 21.11 Następny krok
 
 D6-4 (nadzorowany, po W-1…W-3): instalacja odbiornika na serwerze (użytkownik, katalogi i ich właściciele — reszta EB-20, jednostka timera, poświadczenie hasła), zadanie harmonogramu Dolibarra albo wyzwolenie przetwarzania po przekazaniu (D63-g), sprzątanie pozostałości w `requests/`, pola konfiguracji na stronie ustawień (D63-c), próba S-2 (EB-26). Do decyzji właściciela: D63-a…j.
+
+## 22. Obrona odbiornika po przeglądzie (2026-12-25, tryb max, `deep`)
+
+Zlecenie właściciela z 2026-12-24 po przeglądzie `a29e490`. Odbiornik nie był jeszcze używany z bankiem; wszystkie próby na atrapie. Każde zgłoszenie potwierdzone najpierw testem Red.
+
+### 22.1 Podpis i budowa odpowiedzi (E-1)
+
+`DownloadResponseGuard` wymaga dokładnej budowy H005, zanim odpowiedź zobaczy biblioteka; inaczej `response_unsigned`:
+
+- korzeń `ebicsResponse` ma dokładnie `header`, `AuthSignature`, `body` w tej kolejności i nigdzie w dokumencie nie ma drugiego takiego elementu;
+- jeden `ReturnCode` w `body`, najwyżej jeden `DataTransfer`, w nim po jednym `DataEncryptionInfo` i `OrderData`;
+- `header`, `DataEncryptionInfo` i `ReturnCode` w `body` mają `authenticate="true"`; atrybutu `authenticate` nie ma nigdzie indziej poza `TimestampBankParameter`;
+- bez `DOCTYPE`.
+
+Sprawdzone z definicją `ebics_response_H005.xsd`: znacznik uwierzytelnienia mają `header`, `body/DataTransfer/DataEncryptionInfo` (tylko inicjalizacja), `body/ReturnCode` i opcjonalny `body/TimestampBankParameter`. `OrderData` nie jest podpisane w samym H005; chroni je klucz transakcji z podpisanego `DataEncryptionInfo`.
+
+Podpis, który nie obejmuje `body`, jest odrzucany: `response_body_unsigned` (zamyka G2-3 z §20.6).
+
+### 22.2 Kopie, pliki i dziennik (E-3, E-4, drobne)
+
+- `Spool::hasCopy()` porównuje skrót: uszkodzona kopia w `incoming/` jest naprawiana z archiwum w następnym przebiegu.
+- `bin/receive` zaczyna od `umask(0077)`; `DurableFile::openPrivate()` tworzy plik tymczasowy, blokadę i dziennik tylko dla właściciela także przy innym umask. Szersze prawa nadaje dopiero jawny `chmod`.
+- Wiersz dziennika urwany (np. brak miejsca) nie skleja się z następnym: przed nowym wierszem powstaje koniec wiersza, a urwany zostaje jako ślad.
+- Odpowiedź 011001 na pozytywne potwierdzenie: `receipt_not_accepted`, w dzienniku `ack_uncertain` zamiast `acknowledged`; paczka jest w archiwum, a ponowne pobranie rozpozna ją jako `duplicate_bytes`. Ekran modułu pokazuje przyczynę jako ostatni błąd (`ReceiptJournalView`).
+- Paczka ponad 10 MB Base64: `package_too_large` przed zapisem i bez potwierdzenia. Praktyczna granica jest niższa: tylko jeden segment, zwykle do 1 MB Base64 (S-2). Limit 50 MB dotyczy modułu (treść rozpakowana), opisane w `INSTALL.md`.
+- Wyzerowany plik w archiwum modułu: nic nie jest usuwane ani nadpisywane; jaśniejszy komunikat `archive_mismatch` i procedura w `INSTALL.md`.
+
+### 22.3 Prawa plików (E-5)
+
+Start jest odrzucany kodem `path_writable_by_others:<klucz>` albo `path_is_link:<klucz>`, gdy grupa lub inni mogą pisać do pliku konfiguracji, poświadczenia, pliku kluczy, katalogu któregokolwiek z nich, archiwum albo `incoming/`, lub gdy któraś z tych ścieżek jest dowiązaniem. Poświadczenie z hasłem czytelne dla wszystkich: `path_readable_by_others:<klucz>`. Odczyt dla grupy jest dozwolony, bo serwer WWW czyta `incoming/`; `requests/` jest poza kontrolą, bo serwer WWW tam pisze. Poprawna instalacja z podziałem użytkowników startuje (test); tabela praw w `INSTALL.md`.
+
+### 22.4 Decyzje sesji [do potwierdzenia]
+
+- **D22-a** Osobny kod `response_body_unsigned`, żeby w próbie z bankiem odróżnić bank podpisujący za mało od odpowiedzi o innej budowie.
+- **D22-b** `TimestampBankParameter` może być podpisany albo nie: odbiornik go nie używa, a biblioteka dopuszcza oba warianty.
+- **D22-c** 011001 daje `ack_uncertain`, nie nowe zdarzenie dziennika (moduł i liczniki bez zmian).
+- **D22-d** Nowy (także pusty) dziennik ma prawa z `incoming_mode` (czyta go moduł); istniejący zachowuje swoje.
+- **D22-e** Dziennik, blokada i `requests/` poza kontrolą praw; nie są też sprawdzane właściciel ani katalogi nadrzędne. Odrzucone: kontrola całej ścieżki, bo odmawiałaby poprawnym instalacjom w katalogach systemowych.
+
+### 22.5 Dowody
+
+Część testów strażnika jest prowadzona poza repozytorium.
+
+Red (odbiornik, przed zmianą strażnika): `Tests: 84, Errors: 4, Failures: 14`. Red E-4, E-5: 98 testów, 12 porażek. Red E-3, E-4 i dziennika w `tests/Unit/Ebics`: 25 testów, 1 błąd, 3 porażki. Test procedury wyzerowanego pliku był zielony od razu (charakterystyka).
+
+Mutacje: 19, wyłapane 16. Niewyłapane: warunki pozycji `header` i `AuthSignature` w korzeniu (każdy z osobna wynika z pozostałych warunków) oraz `openPrivate` w `DurableFile::write()` (stan przejściowy, nieobserwowalny po zapisie; sama `openPrivate` ma test).
+
+### 22.6 Do sprawdzenia w próbie S-2
+
+1. Które elementy odpowiedzi mają `authenticate="true"` i czy skrót obejmuje `body`, także w odpowiedzi na potwierdzenie. Odmowa `response_unsigned` albo `response_body_unsigned` przy prawdziwym banku oznacza zatrzymanie próby i analizę, nie złagodzenie strażnika.
+2. Czy bank wysyła `TimestampBankParameter` i czy go podpisuje.
+3. Czy odpowiedzi błędów i „brak danych” są podpisane (D62b-f).
+4. Kod odpowiedzi na pozytywne i negatywne potwierdzenie (011000, 011001).
+5. Rozmiar paczki dziennej i liczba segmentów (odbiornik przyjmuje jeden).
+6. Czy kontrola praw przepuszcza prawdziwe katalogi i poświadczenie dostarczone przez systemd (przy `DynamicUser=yes` katalog stanu usługi jest dowiązaniem).
+
+## 23. Ciągłość wyciągów po okresie (E-2, 2026-12-25, tryb max, `deep`)
+
+Bank może co roku numerować wyciągi od 1. Łańcuch układany po numerze zgłaszał wtedy fałszywą przerwę albo ukrywał prawdziwą.
+
+- `StatementContinuity::order()` jest jedną definicją kolejności: początek okresu, koniec okresu, numer przy tym samym okresie.
+- Gdy choć jeden wyciąg waluty nie ma okresu, cały łańcuch tej waluty idzie po numerze jak dotąd (mieszanie obu porządków nie byłoby przechodnie). Inne waluty bez wpływu.
+- `StatementChecks::continuity()` i `EvidenceRegistry::continuity()` podają okres (`FrToDt`; kolumny `date_from`, `date_to` już istnieją). Pierwszy zarejestrowany wyciąg na styku z trybem `import` to pierwszy w czasie, nie ten o najniższym numerze.
+- **Ograniczenie:** tabela trybu `import` (`llx_bankimport_statement`) nie ma dat, więc ciągłość importu i wybór poprzednika na styku `import → reconcile` nadal idą po numerze. Przejście na tryb `reconcile` dokładnie na przełomie roku może nie znaleźć poprzednika. Zmiana wymaga schematu i osobnej zgody.
+
+Red: 4 porażki jednostkowe i 2 integracyjne (`*_yearly_restart*`), w tym fałszywa przerwa i przeoczona luka. Mutacje: 8 z 8 wyłapanych.
+
+## 24. Bramki §22 i §23
+
+Bramka 1 (sesja): bez zgłoszeń. Bramka 2: (jeden recenzent Opus, tylko odczyt, diff od `a29e490`): 0 wysokich, 2 średnie, 5 niskich, 4 informacyjne.
+
+| Zgłoszenie | Waga | Status |
+| --- | --- | --- |
+| Zakres opisu i testów strażnika | średnia | poprawione: opisana jest wymagana budowa odpowiedzi; część testów strażnika jest prowadzona poza repozytorium (decyzja sesji głównej, `AGENTS.md`) |
+| Limit 10 MB mylący, praktycznie jeden segment | średnia | poprawione w `INSTALL.md`, tekstach i §22.2 |
+| Dziennik zostawał z prawami 0600 po nieudanym pierwszym zapisie | niska | poprawione z Red: pusty plik jest nowym dziennikiem, prawa przed zapisem |
+| Przyczyna przy `ack_uncertain` nie była pokazywana na ekranie | niska | poprawione z Red |
+| Poświadczenie z hasłem czytelne dla wszystkich przechodziło start | niska | poprawione z Red |
+| Tabela praw bez blokady i poświadczenia, test z innymi prawami katalogu | niska | poprawione |
+| Pozostałe | niska, info | przekazane sesji głównej albo dopisane do §22.6 |
+
+Recenzent czytał diff od `a29e490`, którego pierwsza część była już zatwierdzona lokalnie.

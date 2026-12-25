@@ -90,6 +90,87 @@ class ReceiverApplicationTest extends TestCase
         $this->assertSame('', $this->stderr());
     }
 
+    /** E-5: poświadczenie, które może zmienić ktoś inny, albo dowiązanie zamiast niego: odmowa startu. */
+    public function test_e5_replaceable_credential_refuses_start(): void
+    {
+        $credential = $this->setup->credentials . '/' . ReceiverSetup::CREDENTIAL;
+        chmod($credential, 0620);
+        $this->assertSame(ExitCode::START_REFUSED, $this->receive());
+        chmod($credential, 0600);
+
+        chmod($this->setup->credentials, 0770);
+        $this->assertSame(ExitCode::START_REFUSED, $this->receive());
+        chmod($this->setup->credentials, 0500);
+
+        // Prawa od systemd: katalog i plik tylko do odczytu, także dla grupy (ACL usługi).
+        chmod($credential, 0440);
+        $this->assertSame(ExitCode::OK, $this->receive());
+
+        chmod($this->setup->credentials, 0700);
+        rename($credential, $credential . '-real');
+        symlink($credential . '-real', $credential);
+        $this->assertSame(ExitCode::START_REFUSED, $this->receive());
+
+        $this->assertSame(
+            "start_refused: path_writable_by_others:keyring.password_credential\n"
+            . "start_refused: path_writable_by_others:keyring.password_credential\n"
+            . "start_refused: path_is_link:keyring.password_credential\n",
+            $this->stderr()
+        );
+    }
+
+    /** Bramka 2, N4: hasło do kluczy czytelne dla wszystkich to odmowa startu. */
+    public function test_e5_credential_readable_by_everyone_refuses_start(): void
+    {
+        chmod($this->setup->credentials . '/' . ReceiverSetup::CREDENTIAL, 0444);
+
+        $this->assertSame(ExitCode::START_REFUSED, $this->receive());
+
+        $this->assertSame("start_refused: path_readable_by_others:keyring.password_credential\n", $this->stderr());
+        $this->assertSame([], $this->bank->requests);
+    }
+
+    /** E-4: pliki odbiornika są prywatne, a dziennik i kopia dla modułu mają tryb z konfiguracji, przy każdym umask. */
+    public function test_e4_file_modes_do_not_depend_on_the_umask(): void
+    {
+        $this->bank->packages = [FictitiousPackage::zip('E4')];
+        $previous = umask(0);
+        try {
+            $this->assertSame(ExitCode::OK, $this->receive());
+        } finally {
+            umask($previous);
+        }
+
+        clearstatcache();
+        $mode = static fn(string $path): int => fileperms($path) & 0777;
+        $this->assertSame(0600, $mode($this->setup->ws->lockFile));
+        $this->assertSame(0640, $mode($this->setup->ws->journalFile), 'incoming_mode: moduł czyta dziennik');
+        $this->assertSame(0600, $mode(glob($this->setup->ws->archive . '/*.zip')[0]));
+        $this->assertSame(0640, $mode(glob($this->setup->ws->incoming . '/*.zip')[0]));
+    }
+
+    /** E-4: polecenie zawęża umask, zanim załaduje cokolwiek, co tworzy pliki (kontrakt źródła: start z bankiem jest poza testami). */
+    public function test_e4_command_restricts_the_umask_first(): void
+    {
+        $source = (string) file_get_contents(dirname(__DIR__, 2) . '/bin/receive');
+        $this->assertMatchesRegularExpression('/^umask\(0077\);$/m', $source);
+        $this->assertLessThan(strpos($source, "\nrequire "), strpos($source, "\numask(0077);"));
+    }
+
+    /** 011001 na pozytywne potwierdzenie: paczka zostaje, ale dziennik i kod wyjścia mówią o niepewności. */
+    public function test_receipt_skipped_by_the_bank_is_journaled_as_uncertain(): void
+    {
+        $package = FictitiousPackage::zip('SKIPPED');
+        $this->bank->packages = [$package];
+        $this->bank->receiptReturnCode = FakeEbicsBank::CODE_SKIPPED;
+
+        $this->assertSame(ExitCode::UNCERTAIN, $this->receive());
+
+        $this->assertNull($this->journalEntry(ReceiptJournal::ACKNOWLEDGED));
+        $this->assertSame('receipt_not_accepted', $this->journalEntry(ReceiptJournal::ACK_UNCERTAIN)['reason'] ?? null);
+        $this->assertFileExists($this->setup->ws->incoming . '/' . PackageArchive::fileName(hash('sha256', $package)));
+    }
+
     public function test_b15_no_data_exits_ok(): void
     {
         $this->assertSame(ExitCode::OK, $this->receive());

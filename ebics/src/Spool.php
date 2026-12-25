@@ -14,9 +14,11 @@ final class Spool
     {
     }
 
+    /** Czy `incoming/` ma kopię o treści paczki; uszkodzona się nie liczy, więc przebieg ją naprawi. */
     public function hasCopy(StoredPackage $package): bool
     {
-        return is_file($this->incoming . '/' . basename($package->path()));
+        $copy = $this->copyPath($package);
+        return is_file($copy) && PackageArchive::hashOfFile($copy) === $package->sha256();
     }
 
     /**
@@ -25,9 +27,7 @@ final class Spool
      */
     public function handOver(StoredPackage $package): void
     {
-        $name = basename($package->path());
-        $copy = $this->incoming . '/' . $name;
-        if (is_file($copy) && PackageArchive::hashOfFile($copy) === $package->sha256()) {
+        if ($this->hasCopy($package)) {
             return;
         }
         $bytes = @file_get_contents($package->path());
@@ -37,7 +37,12 @@ final class Spool
         if (PackageArchive::hashOf($bytes) !== $package->sha256()) {
             throw new ReceiverFailure('archive_content_mismatch');
         }
-        DurableFile::write($this->incoming, $name, $bytes, $this->incomingMode, true);
+        DurableFile::write($this->incoming, basename($this->copyPath($package)), $bytes, $this->incomingMode, true);
+    }
+
+    private function copyPath(StoredPackage $package): string
+    {
+        return $this->incoming . '/' . basename($package->path());
     }
 
     public function removeLeftovers(): int

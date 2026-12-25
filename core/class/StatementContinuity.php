@@ -36,19 +36,19 @@ class StatementContinuity
      * Each currency forms its OWN independent chain: a multi-currency Revolut
      * account emits one <Stmt> per currency, and a CHF closing balance has no
      * relationship to a EUR opening balance. We therefore group by currency,
-     * order each group by its electronic sequence number, then compare every
-     * adjacent pair.
+     * order each group (see order()), then compare every adjacent pair.
      *
      * Statements are NOT assumed to arrive in order — they may be imported (and
-     * thus stored) in any sequence — so each currency chain is sorted by 'seq'
-     * before the adjacency walk.
+     * thus stored) in any sequence — so each currency chain is sorted before the
+     * adjacency walk.
      *
      * Each gap record is presentation-free (no prose, no locale): the UI layer
      * owns wording and translation. 'from_id'/'to_id' carry the statement
      * identifiers (num_releve) the rest of Dolibarr shows; 'from_seq'/'to_seq'
      * carry the chain-order keys.
      *
-     * @param list<array{seq: string, currency: string, opbd: float, clbd: float, id: string}> $statements
+     * @param list<array{seq: string, currency: string, opbd: float, clbd: float, id: string,
+     *                   from?: ?string, to?: ?string}> $statements
      * @return list<array{currency: string, from_seq: string, to_seq: string,
      *                     from_id: string, to_id: string,
      *                     expected_opbd: float, actual_opbd: float}>
@@ -63,10 +63,7 @@ class StatementContinuity
 
         $gaps = [];
         foreach ($byCurrency as $currency => $chain) {
-            usort(
-                $chain,
-                static fn(array $a, array $b): int => self::seqOrder($a['seq']) <=> self::seqOrder($b['seq'])
-            );
+            $chain = self::order($chain);
 
             for ($i = 1, $n = count($chain); $i < $n; $i++) {
                 $prev = $chain[$i - 1];
@@ -91,6 +88,32 @@ class StatementContinuity
         }
 
         return $gaps;
+    }
+
+    /**
+     * One currency chain in the order of time: by statement period ('from', then 'to', ISO dates),
+     * the sequence number deciding between statements of the same period. The number alone does not
+     * order a chain, because a bank may restart it at 1 every year.
+     *
+     * When any link has no period (null or absent, as in the import table, which stores no dates)
+     * the whole chain keeps the order of the numbers: mixing both orders would not be transitive.
+     * An empty string is a known "before every period" (EvidenceRegistry's import-mode predecessor).
+     *
+     * @template T of array{seq: string, from?: ?string, to?: ?string}
+     * @param list<T> $chain links of one currency, in any order
+     * @return list<T>
+     */
+    public static function order(array $chain): array
+    {
+        $dated = true;
+        foreach ($chain as $link) {
+            $dated = $dated && isset($link['from'], $link['to']);
+        }
+        $key = static fn(array $link): array => $dated
+            ? [$link['from'], $link['to'], self::seqOrder($link['seq'])]
+            : [self::seqOrder($link['seq'])];
+        usort($chain, static fn(array $a, array $b): int => $key($a) <=> $key($b));
+        return $chain;
     }
 
     /**

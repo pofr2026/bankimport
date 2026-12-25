@@ -83,7 +83,11 @@ final class ReceiverApplication
     private function loadKeyring(ReceiverConfig $config): Keyring
     {
         $credential = $this->credentialsDirectory === null ? null : $this->credentialsDirectory . '/' . $config->passwordCredential();
-        $password = $credential !== null && is_file($credential) ? @file_get_contents($credential) : false;
+        $password = false;
+        if ($credential !== null && is_file($credential)) {
+            ProtectedPath::checkSecretFile($credential, 'keyring.password_credential');
+            $password = @file_get_contents($credential);
+        }
         $password = $password === false ? '' : rtrim($password, self::CREDENTIAL_TRAILING);
         if ($password === '') {
             throw new ReceiverFailure('keyring_password_missing');
@@ -133,7 +137,7 @@ final class ReceiverApplication
         return new Receiver(
             $transport,
             new PackageArchive($config->archiveDirectory()),
-            new ReceiptJournal($config->journalFile(), static fn(): string => (new \DateTimeImmutable())->format(DATE_ATOM), bin2hex(random_bytes(self::RUN_ID_BYTES))),
+            new ReceiptJournal($config->journalFile(), static fn(): string => (new \DateTimeImmutable())->format(DATE_ATOM), bin2hex(random_bytes(self::RUN_ID_BYTES)), $config->incomingMode()),
             new RunLock($config->lockFile()),
             new Spool($config->incomingDirectory(), $config->requestsDirectory(), $config->incomingMode()),
             $config->maxPackagesPerRun()

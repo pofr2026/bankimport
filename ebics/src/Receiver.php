@@ -53,9 +53,10 @@ final class Receiver
     }
 
     /**
-     * Archiwum jest źródłem prawdy (§5): paczka, która jest w archiwum, a nie ma jej w `incoming/`
-     * (przerwanie między potwierdzeniem a przekazaniem, błąd przekazania), trafia tam teraz.
-     * Moduł nie usuwa plików z `incoming/` (D62-e), więc brak kopii zawsze oznacza zaległość.
+     * Archiwum jest źródłem prawdy (§5): paczka, która jest w archiwum, a w `incoming/` jej nie ma
+     * albo ma inną treść (przerwanie między potwierdzeniem a przekazaniem, błąd przekazania,
+     * uszkodzona kopia), trafia tam teraz. Moduł nie usuwa plików z `incoming/` (D62-e), więc brak
+     * kopii zawsze oznacza zaległość. Skrót kopii liczony jest co przebieg (raz dziennie i na żądanie).
      */
     private function recoverHandovers(RunReport $report): void
     {

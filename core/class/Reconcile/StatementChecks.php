@@ -135,6 +135,8 @@ final class StatementChecks
                 'opening'  => $statement->openingBalanceMinor,
                 'closing'  => $statement->closingBalanceMinor,
                 'id'       => $statement->statementId,
+                'from'     => $statement->dateFrom,
+                'to'       => $statement->dateTo,
             ];
         }
         return self::continuityOfChain($chain);
@@ -142,10 +144,11 @@ final class StatementChecks
 
     /**
      * Ciągłość ogniw łańcucha już w postaci wierszy (np. nagłówki z rejestru wyciągów, 2C, P12):
-     * kwoty w jednostkach minimalnych, kolejność dowolna. Jedna droga do StatementContinuity
+     * kwoty w jednostkach minimalnych, kolejność dowolna (układa ją StatementContinuity::order()). Jedna droga do StatementContinuity
      * dla wyciągów z pliku i z bazy.
      *
-     * @param list<array{seq: string, currency: string, opening: int, closing: int, id: string}> $chain
+     * @param list<array{seq: string, currency: string, opening: int, closing: int, id: string,
+     *                   from?: ?string, to?: ?string}> $chain
      * @return list<array{check: string, stmt: ?string, status: string, ref: ?string,
      *                    expected: mixed, actual: mixed, detail: string}>
      */
@@ -161,6 +164,8 @@ final class StatementChecks
                 'opbd'     => $link['opening'] / $unit,
                 'clbd'     => $link['closing'] / $unit,
                 'id'       => $link['id'],
+                'from'     => $link['from'] ?? null,
+                'to'       => $link['to'] ?? null,
             ];
             $perCurrency[$link['currency']] = ($perCurrency[$link['currency']] ?? 0) + 1;
         }

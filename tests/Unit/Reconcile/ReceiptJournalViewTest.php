@@ -72,6 +72,18 @@ final class ReceiptJournalViewTest extends TestCase
         $this->assertSame(['stored' => null, 'uncertain' => null, 'failed' => null], array_intersect_key($view['lastRun'], ['stored' => 0, 'uncertain' => 0, 'failed' => 0]));
     }
 
+    /** Bramka 2, N2: niepewne potwierdzenie z kodem przyczyny jest pokazywane z tym kodem. */
+    public function test_uncertain_acknowledgement_with_a_reason_is_the_last_failure(): void
+    {
+        $view = ReceiptJournalView::read(
+            self::line('2026-03-03T06:00:01+01:00', ReceiptJournalView::ACK_UNCERTAIN, ['sha256' => self::SHA_A, 'reason' => 'receipt_not_accepted']),
+            false
+        );
+
+        $this->assertSame(['event' => ReceiptJournalView::ACK_UNCERTAIN, 'time' => '2026-03-03T06:00:01+01:00', 'reason' => 'receipt_not_accepted'], $view['lastFailure']);
+        $this->assertSame(ReceiptJournalView::ACK_UNCERTAIN, $view['packages'][self::SHA_A]['receipt']);
+    }
+
     public function test_d63_13_broken_lines_and_a_cut_first_line_are_skipped(): void
     {
         $journal = 'e":"stored","sha256":"' . self::SHA_A . "\"}\n"

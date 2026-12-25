@@ -322,6 +322,23 @@ class StatementChecksTest extends TestCase
         $this->assertSame(['skipped'], array_column(StatementChecks::continuity([]), 'status'));
     }
 
+    /** E-2: bank numeruje wyciągi od 1 co roku; łańcuch idzie po okresie wyciągu. */
+    public function test_continuity_follows_the_statement_period_when_numbers_restart(): void
+    {
+        $december = self::statement(['id' => 'DEC', 'seq' => '250', 'from' => '2026-12-31', 'to' => '2026-12-31', 'opening' => '100.00', 'entries' => []]);
+        $january = self::statement(['id' => 'JAN', 'seq' => '1', 'from' => '2027-01-02', 'to' => '2027-01-02', 'opening' => '100.00', 'entries' => [['amount' => '50.00', 'cd' => 'CRDT', 'bookingDate' => '2027-01-02']]]);
+        $february = self::statement(['id' => 'FEB', 'seq' => '2', 'from' => '2027-01-03', 'to' => '2027-01-03', 'opening' => '140.00', 'entries' => []]);
+
+        $this->assertSame(['ok'], array_column(StatementChecks::continuity([$january, $december]), 'status'));
+        $this->assertSame(
+            [['stmt' => 'FEB', 'detail' => 'from_stmt=JAN', 'expected' => 15000, 'actual' => 14000]],
+            array_map(
+                static fn(array $record): array => ['stmt' => $record['stmt'], 'detail' => $record['detail'], 'expected' => $record['expected'], 'actual' => $record['actual']],
+                StatementChecks::continuity([$february, $january, $december])
+            )
+        );
+    }
+
     public function test_2c5_continuity_of_stored_chain_rows_matches_continuity_of_statements(): void
     {
         // Wiersze łańcucha z rejestru (2C, P12): kwoty w jednostkach minimalnych, ten sam wynik

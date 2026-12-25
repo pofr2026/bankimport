@@ -10,6 +10,7 @@ use EbicsApi\Ebics\Models\Crypt\KeyPair;
 use EbicsApi\Ebics\Models\Http\Request;
 use EbicsApi\Ebics\Models\Http\Response;
 use EbicsApi\Ebics\Services\CryptService;
+use EbicsApi\Ebics\Services\HttpClient;
 use EbicsApi\Ebics\Services\Processor\AESEncryptor;
 use EbicsApi\Ebics\Services\TransactionKeyResolver;
 
@@ -19,9 +20,10 @@ use EbicsApi\Ebics\Services\TransactionKeyResolver;
  * kluczem uwierzytelnienia banku (X002) jak w pomocniku testów biblioteki (`SigningHttpClient`).
  *
  * Każda inicjalizacja wydaje następną paczkę z kolejki; pusta kolejka = 090005 (brak danych).
- * Zapisuje każde żądanie (faza, treść), więc test widzi, co wyszło do „banku”.
+ * Zapisuje każde żądanie (faza, treść), więc test widzi, co wyszło do „banku”. Odpowiedź czyta
+ * z tekstu ta sama funkcja biblioteki co w kliencie cURL (`createResponse`), z jej flagami i limitami.
  */
-final class FakeEbicsBank implements HttpClientInterface
+final class FakeEbicsBank extends HttpClient implements HttpClientInterface
 {
     public const NS = DownloadResponseGuard::NAMESPACE_H005;
     public const PHASE_INITIALISATION = 'Initialisation';
@@ -29,6 +31,8 @@ final class FakeEbicsBank implements HttpClientInterface
     public const PHASE_RECEIPT = 'Receipt';
     public const CODE_OK = '000000';
     public const CODE_DONE = '011000';
+    /** EBICS_DOWNLOAD_POSTPROCESS_SKIPPED: bank zachowuje dane (zwykła odpowiedź na potwierdzenie negatywne). */
+    public const CODE_SKIPPED = '011001';
     public const CODE_NO_DATA = '090005';
     /** Tekst odpowiedzi banku: nie może trafić do dziennika ani na stderr (EB-21). */
     public const REPORT_TEXT_SECRET = 'tajny-tekst-banku';
@@ -55,6 +59,14 @@ final class FakeEbicsBank implements HttpClientInterface
     public const SIGNATURE_TWICE = 'twice';
     public const SIGNATURE_FOREIGN_NAMESPACE = 'foreign';
     private const FOREIGN_NAMESPACE = 'urn:example:not-ebics';
+    /** Bank niezgodny z H005: skrót obejmuje tylko `header`. */
+    public bool $signHeaderOnly = false;
+    /** `TimestampBankParameter` w odpowiedzi inicjalizacji (H005: opcjonalny, z `authenticate`). */
+    public bool $timestamp = false;
+    /** @var (\Closure(Response): void)|null zmiana odpowiedzi inicjalizacji po podpisaniu */
+    public ?\Closure $afterSigning = null;
+    /** Tekst między deklaracją XML a korzeniem odpowiedzi (np. DOCTYPE). */
+    public string $prolog = '';
 
     private AESEncryptor $aes;
     private ?string $transactionId = null;
@@ -83,10 +95,10 @@ final class FakeEbicsBank implements HttpClientInterface
                 return $this->finish($phase, $this->header($phase, '', self::CODE_NO_DATA) . '<body><ReturnCode authenticate="true">' . self::CODE_OK . '</ReturnCode></body>');
             }
             $this->startTransaction($package);
-            return $this->segmentResponse($phase, 1);
+            return $this->finish($phase, $this->segment($phase, 1));
         }
         if ($phase === self::PHASE_TRANSFER) {
-            return $this->segmentResponse($phase, (int) self::firstValue($request, 'SegmentNumber'));
+            return $this->finish($phase, $this->segment($phase, (int) self::firstValue($request, 'SegmentNumber')));
         }
         if ($phase === self::PHASE_RECEIPT) {
             $static = '<TransactionID>' . $this->transactionId . '</TransactionID>';
@@ -128,7 +140,7 @@ final class FakeEbicsBank implements HttpClientInterface
         $this->segments = str_split($encoded, (int) ceil(strlen($encoded) / $this->numSegments));
     }
 
-    private function segmentResponse(string $phase, int $number): Response
+    private function segment(string $phase, int $number): string
     {
         $last = $phase === self::PHASE_INITIALISATION && $this->declaredLastSegment !== null
             ? $this->declaredLastSegment
@@ -137,12 +149,13 @@ final class FakeEbicsBank implements HttpClientInterface
             . ($phase === self::PHASE_INITIALISATION ? '<NumSegments>' . $this->numSegments . '</NumSegments>' : '');
         $mutable = '<SegmentNumber lastSegment="' . ($last ? 'true' : 'false') . '">' . $number . '</SegmentNumber>';
         $key = base64_encode($this->crypt->encryptTransactionKey($this->userEncryptionPublicKey, $this->transactionKey));
-        return $this->finish($phase, $this->header($phase, $static, self::CODE_OK, $mutable)
+        return $this->header($phase, $static, self::CODE_OK, $mutable)
             . '<body><DataTransfer><DataEncryptionInfo authenticate="true"><EncryptionPubKeyDigest Version="E002" '
             . 'Algorithm="http://www.w3.org/2001/04/xmlenc#sha256">AAAA</EncryptionPubKeyDigest>'
             . '<TransactionKey>' . $key . '</TransactionKey></DataEncryptionInfo>'
             . '<OrderData>' . ($this->segments[$number - 1] ?? '') . '</OrderData></DataTransfer>'
-            . '<ReturnCode authenticate="true">' . self::CODE_OK . '</ReturnCode></body>');
+            . '<ReturnCode authenticate="true">' . self::CODE_OK . '</ReturnCode>'
+            . ($this->timestamp ? '<TimestampBankParameter authenticate="true">2026-01-01T00:00:00Z</TimestampBankParameter>' : '') . '</body>';
     }
 
     private function header(string $phase, string $static, string $code, string $mutable = ''): string
@@ -153,11 +166,15 @@ final class FakeEbicsBank implements HttpClientInterface
             . '</mutable></header>';
     }
 
+    private static function envelope(string $inner): string
+    {
+        return '<ebicsResponse xmlns="' . self::NS . '" xmlns:ds="' . self::XMLDSIG_NS . '" Version="H005" Revision="1">' . $inner . '</ebicsResponse>';
+    }
+
     private function finish(string $phase, string $inner): Response
     {
         $response = new Response();
-        $response->loadXML('<?xml version="1.0" encoding="UTF-8"?><ebicsResponse xmlns="' . self::NS . '" '
-            . 'xmlns:ds="' . self::XMLDSIG_NS . '" Version="H005" Revision="1">' . $inner . '</ebicsResponse>');
+        $response->loadXML(self::envelope($inner), LIBXML_PARSEHUGE);
         if (!in_array($phase, $this->unsignedPhases, true)) {
             $this->sign($response);
         }
@@ -167,7 +184,10 @@ final class FakeEbicsBank implements HttpClientInterface
                 $node->nodeValue = 'zmienione po podpisie';
             }
         }
-        return $response;
+        if ($this->afterSigning !== null && $phase === self::PHASE_INITIALISATION) {
+            ($this->afterSigning)($response);
+        }
+        return $this->createResponse('<?xml version="1.0" encoding="UTF-8"?>' . $this->prolog . $response->saveXML($response->documentElement));
     }
 
     /** Podpis X002 nad elementami `authenticate="true"`, w miejscu wymaganym przez H005 (po `header`). */
@@ -176,7 +196,7 @@ final class FakeEbicsBank implements HttpClientInterface
         $root = $response->documentElement;
         $xpath = new \DOMXPath($response);
         $authenticated = '';
-        foreach ($xpath->query("//*[@authenticate='true']") as $node) {
+        foreach ($xpath->query($this->signHeaderOnly ? "/*/*[local-name()='header']" : "//*[@authenticate='true']") as $node) {
             if (!self::hasAuthenticatedAncestor($node)) {
                 $authenticated .= $node->C14N(false, false);
             }
@@ -213,7 +233,7 @@ final class FakeEbicsBank implements HttpClientInterface
         );
         $signature->appendChild($response->createElementNS($ds, 'ds:SignatureValue', base64_encode($value)));
         $this->misplace($response, $signature);
-        $response->loadXML((string) $response->saveXML());
+        $response->loadXML((string) $response->saveXML(), LIBXML_PARSEHUGE);
     }
 
     /** Przenosi albo dubluje podpis według $signaturePlacement (przypadki negatywne strażnika). */

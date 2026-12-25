@@ -21,10 +21,13 @@ final class ReceiverSetup
     ];
     public const MESSAGE_VERSION = '08';
     public const KEYRING_MODE = 0600;
+    /** Konfiguracja i poświadczenie: zapis tylko dla właściciela, niezależnie od umask procesu testów. */
+    public const PRIVATE_MODE = 0600;
 
     public ReceiverWorkspace $ws;
     public string $profiles;
     public string $credentials;
+    public string $keys;
     public string $keyringFile;
     public string $configFile;
 
@@ -41,7 +44,10 @@ final class ReceiverSetup
             'allowed_hosts' => [EbicsTestKeys::HOST],
         ]);
         file_put_contents($this->credentials . '/' . self::CREDENTIAL, EbicsTestKeys::USER_PASSWORD);
-        $this->keyringFile = $this->ws->root . '/keyring.json';
+        chmod($this->credentials . '/' . self::CREDENTIAL, self::PRIVATE_MODE);
+        $this->keys = $this->ws->root . '/keys';
+        mkdir($this->keys, 0700);
+        $this->keyringFile = $this->keys . '/keyring.json';
         file_put_contents($this->keyringFile, json_encode(EbicsTestKeys::get()->keyringData(), JSON_THROW_ON_ERROR));
         chmod($this->keyringFile, self::KEYRING_MODE);
         $this->configFile = $this->ws->root . '/receiver.json';
@@ -80,6 +86,7 @@ final class ReceiverSetup
     public function writeConfig(array $config): void
     {
         file_put_contents($this->configFile, json_encode($config, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
+        chmod($this->configFile, self::PRIVATE_MODE);
     }
 
     /** @param array<string, mixed> $profile */

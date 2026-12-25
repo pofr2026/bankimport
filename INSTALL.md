@@ -101,6 +101,31 @@ Der EBICS-Empfänger (Verzeichnis `ebics/`) ist ein eigener Prozess mit eigenem 
 
 Auf **Bank** → **Kontoauszüge abgleichen** zeigt der Abschnitt **EBICS-Empfang** die Schaltfläche **Abholen** (legt nur eine Anforderung für den nächsten Lauf des Empfängers ab), die empfangenen Pakete mit Zustand und Grund, **Empfangene Pakete verarbeiten** und **Erneut verarbeiten** (liest die lokale Kopie, ohne Bank). Ein Paket wird nur vollständig übernommen, wenn jede Datei lesbar ist, jeder Auszug zu einem zugeordneten Konto in passender Währung gehört und keine blockierende Prüfung fehlschlägt. Auszüge eines Kontos im Modus **Import** werden nie automatisch gebucht: die Datei wird zum Herunterladen angeboten und mit dem normalen Import (mit Vorschau) eingelesen. Benötigt die PHP-Erweiterung `zip`.
 
+Zugriffsrechte des Empfängers: Er startet nicht (Exit-Code 78, Grund `path_writable_by_others:…` oder `path_is_link:…`), wenn das Passwort-Credential für alle lesbar ist (`path_readable_by_others:…`), wenn Gruppe oder andere Benutzer in das Verzeichnis der Schlüsseldatei, in das Archiv, in `incoming/`, in die Konfigurationsdatei, in das Passwort-Credential oder in deren Verzeichnisse schreiben dürfen, oder wenn einer dieser Pfade ein symbolischer Link ist. Passende Aufteilung (Beispiel: Empfänger als Benutzer `ebics`, Webserver in der Gruppe `www-data`):
+
+| Pfad | Eigentümer:Gruppe | Rechte |
+| --- | --- | --- |
+| Schlüsselverzeichnis, Schlüsseldatei | `ebics:ebics` | `0700`, `0600` |
+| Archiv | `ebics:ebics` | `0700` |
+| `incoming/` | `ebics:www-data` | `2750` (setgid: neue Kopien gehören der Gruppe des Webservers), `incoming_mode` `0640` |
+| `requests/` | `ebics:www-data` | `2770` (hier schreibt der Webserver) |
+| Verzeichnis des Journals | `ebics:www-data` | `2750`; ein neues (leeres) Journal erhält `incoming_mode`, ein bestehendes behält seine Rechte |
+| Verzeichnis der Sperrdatei (`paths.lock`) | `ebics:ebics` | `0700`; muss vorhanden und für `ebics` beschreibbar sein, z. B. dasselbe Verzeichnis wie das Journal |
+| Passwort-Credential | von systemd bereitgestellt (`LoadCredential`) | `0400` oder `0440`, nicht für alle lesbar |
+| Konfigurationsdatei und ihr Verzeichnis | `ebics:ebics` oder `root:ebics` | `0640`, `0750` |
+
+Grösse: Der Empfänger verarbeitet nur Pakete in einem Segment. EBICS-Segmente sind üblicherweise höchstens 1 MB gross (Base64, etwa 0,75 MB als ZIP-Datei); ein Paket in mehreren Segmenten wird abgelehnt (`multi_segment_unsupported`). Unabhängig davon ist bei 10 MB in der Übertragung Schluss (`package_too_large`). Die Grenze von 50 MB oben gilt für das Modul (entpackter Inhalt) und erweitert die des Empfängers nicht. Ein grösseres Paket wird mit Grund abgelehnt und nicht quittiert; die Bank behält die Daten.
+
+### Beschädigte Archivdatei
+
+Das Modul bewahrt jede geladene Datei für Konten im Modus **Abgleichen** unverändert unter ihrem SHA-256-Namen auf (`documents/bankimport/evidence/<sha256>`, bei weiteren Entitäten im Verzeichnis der Entität). Ist eine solche Datei leer oder verändert (z. B. nach einem Stromausfall), lehnt das Modul das Laden, Neuaufbauen und Abgleichen mit dieser Datei ab. Es überschreibt und löscht sie nie. So stellen Sie sie wieder her:
+
+1. Lesen Sie den Namen der Datei im Dolibarr-Protokoll (`EvidenceRegistry archive: …`) und prüfen Sie sie: `sha256sum <Datei>` muss den Dateinamen ergeben.
+2. Gibt es eine Sicherung, deren `sha256sum` dem Namen entspricht: verschieben Sie die beschädigte Datei an einen Ort ausserhalb des Archivs (nicht löschen) und legen Sie die Sicherung unter demselben Namen ab, lesbar und schreibbar für den Webserver.
+3. Ohne Sicherung: verschieben Sie die beschädigte Datei ebenso und laden Sie **dieselbe** Originaldatei der Bank noch einmal (Datei hochladen, bei einem EBICS-Paket **Erneut verarbeiten** oder, wenn das Paket schon vollständig verarbeitet ist, die XML-Datei aus der ZIP-Datei in `incoming/` hochladen). Das Modul archiviert sie neu; Auszüge und Entscheidungen bleiben erhalten, es entstehen keine Duplikate. Eine neu erzeugte Datei der Bank mit anderem Inhalt ersetzt die beschädigte nicht.
+
+Beim Archiv des Empfängers (Grund `archive_content_mismatch`) gilt dasselbe mit dem Dateinamen `<sha256>.zip`: Eine unversehrte Kopie liegt meist noch in `incoming/`. Eine beschädigte Kopie in `incoming/` müssen Sie nicht reparieren, der Empfänger ersetzt sie beim nächsten Lauf aus seinem Archiv.
+
 ### Import-Ergebnisse
 
 Das Modul zeigt folgende Informationen an:
