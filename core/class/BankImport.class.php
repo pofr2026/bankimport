@@ -26,6 +26,7 @@ require_once __DIR__ . '/StatementContinuity.php';
 require_once __DIR__ . '/StoredStatements.php';
 require_once __DIR__ . '/FeeSplitter.php';
 require_once __DIR__ . '/EntryPlan.php';
+require_once __DIR__ . '/ImportedEntries.php';
 require_once __DIR__ . '/IbanPseudonymizer.php';
 require_once __DIR__ . '/AccountModeStore.php';
 require_once __DIR__ . '/CsvRow.php';
@@ -43,6 +44,7 @@ use BankImport\StatementContinuity;
 use BankImport\StoredStatements;
 use BankImport\FeeSplitter;
 use BankImport\EntryPlan;
+use BankImport\ImportedEntries;
 use BankImport\IbanPseudonymizer;
 
 /**
@@ -298,6 +300,13 @@ class BankImport extends CommonObject
             return $result;
         }
 
+        // Once for the file, before the balances of its statements would be written into it.
+        if ($this->insideTransaction()) {
+            $this->error = $this->entryErrorText('open_transaction');
+            $result['errors'][] = $this->error;
+            return $result;
+        }
+
         if ($this->detectFormat($filename) === 'xml') {
             return $this->processFileXml($filename, $result);
         }
@@ -412,7 +421,9 @@ class BankImport extends CommonObject
                         $preview['errors'][] = "Entry $idx: " . $planned['error'];
                         continue;
                     }
-                    $this->appendPreviewRows($preview, $planned['plan'], $seen);
+                    if (!$this->appendPreviewRows($preview, $planned['plan'], $seen)) {
+                        $preview['errors'][] = "Entry $idx: " . $this->entryErrorText('database');
+                    }
                 }
             }
             if ($idx === 0) {
@@ -438,7 +449,9 @@ class BankImport extends CommonObject
                     $preview['errors'][] = "Row $row: " . $planned['error'];
                     continue;
                 }
-                $this->appendPreviewRows($preview, $planned['plan'], $seen);
+                if (!$this->appendPreviewRows($preview, $planned['plan'], $seen)) {
+                    $preview['errors'][] = "Row $row: " . $this->entryErrorText('database');
+                }
             }
             fclose($handle);
         }
@@ -456,12 +469,15 @@ class BankImport extends CommonObject
      * @param array $preview Accumulator (by reference).
      * @param array $plan    A plan from EntryPlan.
      * @param array $seen    Principal keys already planned in this file (by reference).
-     * @return void
+     * @return bool False when the database could not say whether the entry is already imported.
      */
     private function appendPreviewRows(&$preview, $plan, &$seen)
     {
         $principalKey = $plan['lines'][0]['import_key'];
-        $duplicate = isset($seen[$principalKey]) || $this->isAlreadyImported($principalKey);
+        $duplicate = isset($seen[$principalKey]) ? true : $this->importedEntries()->has($principalKey);
+        if ($duplicate === null) {
+            return false;
+        }
         $seen[$principalKey] = true;
 
         if ($plan['is_split']) {
@@ -483,6 +499,7 @@ class BankImport extends CommonObject
                 $preview['new']++;
             }
         }
+        return true;
     }
 
     /**
@@ -740,8 +757,12 @@ class BankImport extends CommonObject
         // without it, an INSERT that fails after a successful DELETE would lose the
         // statement's previously stored balances and tear a hole in the very chain
         // this method exists to protect. On any failure we roll back and leave the
-        // prior row untouched.
-        $this->db->begin();
+        // prior row untouched. The lock of the account keeps two imports from deadlocking
+        // on the gap both would lock with a DELETE that finds nothing.
+        if (!$this->db->begin() || !$this->importedEntries()->lock()) {
+            $this->undoTransaction();
+            return;
+        }
 
         $del = "DELETE FROM " . $table
             . " WHERE fk_account = " . $accountId
@@ -749,7 +770,7 @@ class BankImport extends CommonObject
             . " AND electronic_seq_nb = '" . $this->db->escape($seq) . "'";
         if (!$this->db->query($del)) {
             dol_syslog(__CLASS__ . '::persistStatementBalances delete ' . $this->db->lasterror(), LOG_ERR);
-            $this->db->rollback();
+            $this->undoTransaction();
             return;
         }
 
@@ -767,11 +788,14 @@ class BankImport extends CommonObject
             . "'" . $this->db->idate(dol_now()) . "')";
         if (!$this->db->query($sql)) {
             dol_syslog(__CLASS__ . '::persistStatementBalances insert ' . $this->db->lasterror(), LOG_ERR);
-            $this->db->rollback();
+            $this->undoTransaction();
             return;
         }
 
-        $this->db->commit();
+        if (!$this->db->commit()) {
+            dol_syslog(__CLASS__ . '::persistStatementBalances commit ' . $this->db->lasterror(), LOG_ERR);
+            $this->undoTransaction();
+        }
     }
 
     /**
@@ -853,16 +877,53 @@ class BankImport extends CommonObject
      */
     private function entryError($reason)
     {
+        return array('error' => $this->entryErrorText($reason));
+    }
+
+    /**
+     * @param string $reason suffix of ENTRY_ERROR_KEY
+     * @return string
+     */
+    private function entryErrorText($reason)
+    {
         global $langs;
         $langs->load('bankimport@bankimport');
-        return array('error' => $langs->trans(self::ENTRY_ERROR_KEY . $reason));
+        return $langs->trans(self::ENTRY_ERROR_KEY . $reason);
+    }
+
+    /** What the import already wrote to the configured account. */
+    private function importedEntries()
+    {
+        return new ImportedEntries($this->db, (int) $this->accountid);
+    }
+
+    /** @return bool Whether the caller has a transaction open on this connection. */
+    private function insideTransaction()
+    {
+        return !empty($this->db->transaction_opened);
+    }
+
+    /**
+     * Ends the module's own transaction without its writes. Dolibarr counts nested levels and only the
+     * rollback of the outermost one reaches the database, so an error inside a core call that left its
+     * level open needs more than one.
+     *
+     * @return void
+     */
+    private function undoTransaction()
+    {
+        while ($this->insideTransaction()) {
+            $this->db->rollback();
+        }
     }
 
     /**
      * Write a planned entry (one line, or principal + fee) to llx_bank atomically, after a
-     * per-account duplicate check on the principal line's key. Shared by the XML and CSV
-     * import paths (and therefore by the post-preview commit, which re-parses and re-plans);
-     * the dry-run preview builds the same plan via EntryPlan but never calls this.
+     * per-account duplicate check on the principal line's key, made in the same transaction under
+     * the lock of the account: of two imports of one file, the second sees what the first wrote.
+     * Shared by the XML and CSV import paths (and therefore by the post-preview commit, which
+     * re-parses and re-plans); the dry-run preview builds the same plan via EntryPlan but never
+     * calls this.
      *
      * @param array $plan A plan from EntryPlan::planXmlEntry()/planCsvRow().
      * @param string|null $numReleve Statement id for num_releve scoping (XML); null for CSV.
@@ -880,18 +941,30 @@ class BankImport extends CommonObject
             return $refusal;
         }
 
-        // Dedup on the principal (first) line. Both lines are written atomically below, so the
-        // principal key's presence means the whole entry was already imported. This keeps
-        // re-imports idempotent even if the split setting is toggled: a split principal is keyed
-        // by the bare ref hash (identical to the unsplit single line), and ref-less entries are
-        // never split, so their amount-composite key is stable across both modes.
-        if ($this->isAlreadyImported($plan['lines'][0]['import_key'])) {
-            return 'skipped';
+        // Inside an open transaction the duplicate check could read a snapshot older than the lock,
+        // and Dolibarr's nested rollback would not undo the lines.
+        if ($this->insideTransaction()) {
+            return $this->entryErrorText('open_transaction');
         }
 
         $principalBankId = 0;
-        $this->db->begin();
+        // Without a transaction every statement would be committed alone.
+        if (!$this->db->begin()) {
+            return $this->entryErrorText('database');
+        }
         try {
+            // Dedup on the principal (first) line. Both lines are written atomically below, so the
+            // principal key's presence means the whole entry was already imported. This keeps
+            // re-imports idempotent even if the split setting is toggled: a split principal is keyed
+            // by the bare ref hash (identical to the unsplit single line), and ref-less entries are
+            // never split, so their amount-composite key is stable across both modes.
+            $entries = $this->importedEntries();
+            $imported = $entries->lock() ? $entries->has($plan['lines'][0]['import_key']) : null;
+            if ($imported !== false) {
+                $this->undoTransaction();
+                return $imported ? 'skipped' : $this->entryErrorText('database');
+            }
+
             $account = new Account($this->db);
             $account->fetch($this->accountid);
 
@@ -914,10 +987,17 @@ class BankImport extends CommonObject
                 );
 
                 if ($bankline_id <= 0) {
-                    $this->db->rollback();
-                    return $account->error ?: 'Unknown error while inserting bank line';
+                    // The text of the database may quote a value of the file: for the log only.
+                    dol_syslog(__METHOD__ . ' addline: ' . $account->error, LOG_ERR);
+                    $this->undoTransaction();
+                    return $this->entryErrorText('database');
                 }
-                $this->updateImportKey($bankline_id, $line['import_key']);
+                // A line without its key would be written again by the next import. After an error that
+                // ended the transaction (deadlock, 1020) a further line would even be written alone.
+                if (!$this->updateImportKey($bankline_id, $line['import_key'])) {
+                    $this->undoTransaction();
+                    return $this->entryErrorText('database');
+                }
 
                 // The matching keys describe the principal transaction, not a derived fee line.
                 if (empty($line['is_fee'])) {
@@ -925,10 +1005,14 @@ class BankImport extends CommonObject
                 }
             }
 
-            $this->db->commit();
-        } catch (Exception $e) {
-            $this->db->rollback();
-            return $e->getMessage();
+            if (!$this->db->commit()) {
+                $this->undoTransaction();
+                return $this->entryErrorText('database');
+            }
+        } catch (\Throwable $e) {
+            dol_syslog(__METHOD__ . ' ' . get_class($e) . ': ' . $e->getMessage(), LOG_ERR);
+            $this->undoTransaction();
+            return $this->entryErrorText('database');
         }
 
         // Keystone (spec §3): persist the principal line's matching keys AFTER commit and OUTSIDE the
@@ -1124,32 +1208,6 @@ class BankImport extends CommonObject
     {
         [$year, $month, $day] = CalendarDate::parts(StatementValue::csvDate($text));
         return dol_mktime(0, 0, 0, $month, $day, $year);
-    }
-
-    /**
-     * Check if a transaction is already imported INTO THE TARGET ACCOUNT.
-     *
-     * The account scope is essential: a Revolut FX swap between the user's own
-     * accounts (e.g. "Main EUR -> Main CHF") emits the SAME AcctSvcrRef on both
-     * legs — the debit in the EUR account and the credit in the CHF account.
-     * Both legs are legitimate, distinct bank lines that must each import into
-     * their respective account. Without the fk_account filter the second leg
-     * would collide with the first on import_key and be silently dropped,
-     * losing one side of every cross-account FX swap.
-     *
-     * @param string $import_key Import key
-     * @return bool True if already imported into this account
-     */
-    private function isAlreadyImported($import_key)
-    {
-        $sql = "SELECT rowid FROM " . MAIN_DB_PREFIX . "bank"
-            . " WHERE import_key = '" . $this->db->escape($import_key) . "'"
-            . " AND fk_account = " . ((int) $this->accountid);
-        $resql = $this->db->query($sql);
-        if ($resql) {
-            return $this->db->num_rows($resql) > 0;
-        }
-        return false;
     }
 
     /**

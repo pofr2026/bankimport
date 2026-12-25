@@ -19,6 +19,7 @@ Granice każdej poprawki:
 | Przyrost | Treść | Status |
 | --- | --- | --- |
 | 1 | odczyt kwot i dat według zapisu pliku (§2) | zrobiony 2026-12-25 |
+| 2 | jeden zapis wpisu przy równoczesnym imporcie i błędzie bazy (§3) | zrobiony 2026-12-25 |
 
 ## 2. Kwoty i daty według zapisu pliku
 
@@ -65,3 +66,42 @@ Kontrole: `vendor/bin/phpunit` 852 testy (9 pomijanych bez schematów ISO 20022)
 | G2PI1-11 | info | nieczytelny wpis ma w kontroli po imporcie kwotę 0 | nieosiągalne z ekranu (PI-e) |
 | G2PI1-12 | info | wielkość pierwszej litery komunikatów | poprawione |
 | G2PI1-13 | info | kody `CRDT` i `DBIT` także w innych klasach | zostaje: kody normy |
+
+## 3. Jeden zapis wpisu: równoczesny import i błędy bazy
+
+Kontrola duplikatu stała przed transakcją zapisu, więc dwa równoczesne zatwierdzenia tego samego pliku mogły obie strony przepuścić, a błąd zapytania znaczył „nie ma”. Teraz `writePlan()` zaczyna transakcję, blokuje wiersz rachunku (`SELECT … FOR UPDATE`), dopiero potem pyta o klucz i zapisuje. Odczyt i blokada: `core/class/ImportedEntries.php`, ze wspólnym `RegisterSql::lockAccount()`.
+
+### 3.1 Kryteria
+
+| Id | Kryterium | Dowód |
+| --- | --- | --- |
+| PI-7 | dwa równoczesne zatwierdzenia tego samego pliku (camt.053, CSV) zapisują każdy wpis raz; drugie mówi „już zaimportowane” | `ConcurrentImportTest::test_two_simultaneous_imports_…` (dwie sesje HTTP, wyścig wymuszony blokadą) |
+| PI-8 | brak odpowiedzi bazy na początek i koniec transakcji, blokadę, kontrolę duplikatu, zapis linii albo jej klucza to błąd wpisu i brak linii, także przy wpisie z osobną linią opłaty | `::test_an_entry_is_written_completely_or_not_at_all` (sześć awarii), `::test_a_split_entry_is_not_written_in_part` |
+| PI-9 | import wywołany w otwartej transakcji odmawia raz dla całego pliku i nie zapisuje też sald wyciągu | `::test_an_import_inside_an_open_transaction_is_refused` |
+
+Red (przed poprawką): w obu formatach każda linia zapisana dwa razy; przy błędzie kontroli duplikatu linia zapisana; w otwartej transakcji import przyjęty.
+
+### 3.2 Blokady i transakcje
+
+- **Kolejność blokad:** rejestry trybu `reconcile` i zmiana trybu rachunku też zaczynają od tego samego wiersza `llx_bank_account`, a import nie sięga po żadną ich tabelę przed blokadą, więc nie ma dwóch kolejności, które dałyby zakleszczenie.
+- **MariaDB z `innodb_snapshot_isolation` (domyślnie od 11.6):** pierwszym poleceniem transakcji jest odczyt z blokadą, więc migawka powstaje po czekaniu i widzi zapis poprzednika; błąd 1020 nie ma z czego powstać. Pełny zestaw zielony na 11.8. Gdyby silnik mimo to zakończył transakcję (1020, zakleszczenie), każdy następny krok sprawdza wynik i kończy wpis błędem, zanim powstanie linia bez klucza albo sama opłata.
+- **Zagnieżdżenie:** w otwartej transakcji odczyt mógłby pochodzić ze starej migawki, a zagnieżdżony `rollback()` Dolibarra nie cofa linii. Odmowa jak w rejestrach `reconcile`.
+- Blokada trwa tyle co zapis jednego wpisu; drugi import czeka, nie odmawia.
+- **PI-g: tryb rachunku nadal jest czytany raz na żądanie (2A-8), nie ponownie pod blokadą.** Import, który już trwa, gdy ktoś przestawia rachunek na `reconcile`, dokończy plik, tak jak dotąd. Zmiana tej zatwierdzonej reguły nie należy do zgłoszeń tej zgody; zgłoszone właścicielowi.
+
+### 3.3 Kontrole i bramki
+
+Kontrole: `vendor/bin/phpunit` 852 testy (9 pomijanych bez schematów ISO 20022); pełne integracyjne na harnessach 24.0.4 z MariaDB 11.4 i 24.0.2 z MariaDB 11.8: po 167 zielonych; `php -l` na PHP 8.0 czysto. Bramka 1 (sesja): klucz importu, schemat i tryb `reconcile` nietknięte. Bramka 2 (jeden recenzent Opus, tylko odczyt): 0 wysokich, 2 średnie, 9 niskich, 3 informacyjne.
+
+| Id | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2PI2-1 | średnie | błąd `BEGIN` omijał ochronę (każde polecenie osobno) | poprawione, test |
+| G2PI2-2 | średnie | tryb rachunku nie jest sprawdzany ponownie pod blokadą | zostaje (PI-g), do decyzji właściciela |
+| G2PI2-3 | niskie | zapis sald wyciągu mógł się zakleszczyć, `COMMIT` bez kontroli | poprawione: ta sama blokada i kontrola wyniku |
+| G2PI2-4 | niskie | odmowa w otwartej transakcji dopiero przy wpisie, salda i tak zapisane | poprawione: raz przed plikiem, test także dla CAMT |
+| G2PI2-5 | niskie | wyjątek wewnątrz rdzenia mógł zostawić otwartą transakcję | poprawione (`undoTransaction()`, `\Throwable`) |
+| G2PI2-6 | niskie | błąd zapisu linii pokazywał tekst bazy | poprawione: tekst tylko w logu, test |
+| G2PI2-7 | niskie | „popraw plik” także przy błędzie bazy | poprawione: neutralny komunikat |
+| G2PI2-8…10 | niskie | luki w testach (drugi import „już zaimportowane”, wpis z opłatą, błąd HTTP) | poprawione |
+| G2PI2-11…13 | niskie, info | opisy i dokumenty stanu | poprawione |
+| G2PI2-14 | info | przekroczony czas blokady czeka przy każdym wpisie osobno | zostaje: wymaga wiersza rachunku trzymanego dłużej niż limit bazy |

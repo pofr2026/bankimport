@@ -28,15 +28,15 @@ final class ImportRunner
     }
 
     /** processFile() of a statement given as text (built by the test). */
-    public static function processContent($db, int $accountId, string $content): array
+    public static function processContent($db, int $accountId, string $content, bool $splitFees = false): array
     {
-        return self::withFile($content, static fn(string $file): array => self::importer($db, $accountId)->processFile($file));
+        return self::withFile($content, static fn(string $file): array => self::importer($db, $accountId, $splitFees)->processFile($file));
     }
 
     /** buildPreview() of a statement given as text. */
-    public static function previewContent($db, int $accountId, string $content): array
+    public static function previewContent($db, int $accountId, string $content, bool $splitFees = false): array
     {
-        return self::withFile($content, static fn(string $file): array => self::importer($db, $accountId)->buildPreview($file));
+        return self::withFile($content, static fn(string $file): array => self::importer($db, $accountId, $splitFees)->buildPreview($file));
     }
 
     private static function withFile(string $content, callable $run): array
@@ -77,16 +77,16 @@ final class ImportRunner
     }
 
     /**
-     * Fee splitting off explicitly: the expected line counts must not depend on the
+     * Fee splitting set explicitly: the expected line counts must not depend on the
      * BANKIMPORT_SPLIT_FEES default of the harness instance.
      *
      * @param \DoliDB $db
      */
-    public static function importer($db, int $accountId): \BankImport
+    public static function importer($db, int $accountId, bool $splitFees = false): \BankImport
     {
         $import = new \BankImport($db);
         $import->setAccountId($accountId);
-        $import->setSplitFees(false);
+        $import->setSplitFees($splitFees);
         return $import;
     }
 

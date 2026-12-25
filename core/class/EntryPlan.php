@@ -26,7 +26,7 @@ require_once __DIR__ . '/StatementValue.php';
  *     rows. The glue reads the dates and the CSV amount (StatementValue) and passes them in.
  *   - The fee line's human label: only the BASE text ("Bank fee") is passed in, composed by
  *     the caller from the lang file. This class stays i18n-agnostic, exactly like FeeSplitter.
- *   - Duplicate detection (isAlreadyImported) and the write (Account::addline) — both DB.
+ *   - Duplicate detection (ImportedEntries) and the write (Account::addline) — both DB.
  *
  * Plan shape (returned by both planners):
  *   [

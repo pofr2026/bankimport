@@ -20,7 +20,8 @@ namespace BankImport\Tests\Support;
  *   amount, cd (CRDT|DBIT), status (domyślnie BOOK), bookingDate, bookingDateTime,
  *   valueDate, ref (AcctSvcrRef), ntryRef, currency, reversal, batch (Btch/NbOfTxs),
  *   omit (lista: 'Amt', 'CdtDbtInd', 'Sts', 'BookgDt'), details, additionalInfo (AddtlNtryInf),
- *   bkTxCd (surowa zawartość bloku BkTxCd; null = bez bloku; domyślnie PMNT/RCDT/OTHR).
+ *   bkTxCd (surowa zawartość bloku BkTxCd; null = bez bloku; domyślnie PMNT/RCDT/OTHR),
+ *   charges (surowa zawartość bloku Chrgs).
  * Szczegół:
  *   amount (null = bez Amt), cd, currency, ref, e2e, txId, uetr (tylko wersja 08).
  *   rmtInf (surowa zawartość bloku RmtInf, np. `<Strd>…</Strd>`; dopisywana po CdtDbtInd),
@@ -244,6 +245,7 @@ final class CamtFixtureBuilder
         if ($bankTransactionCode !== null) {
             $xml .= '        <BkTxCd>' . $bankTransactionCode . "</BkTxCd>\n";
         }
+        $xml .= self::optionalLine('Chrgs', $e['charges'] ?? null);
 
         $details = $e['details'] ?? [];
         if ($details !== [] || isset($e['batch'])) {

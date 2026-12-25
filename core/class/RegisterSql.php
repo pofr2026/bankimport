@@ -3,8 +3,8 @@
 namespace BankImport;
 
 /**
- * SQL helpers shared by the reconcile-mode registers (EvidenceRegistry, DecisionRegister;
- * docs/specs/tryb-uzgadniaj.md §29, §30). The using class holds Dolibarr's database handler in
+ * SQL helpers shared by the module's own readers and registers (docs/specs/tryb-uzgadniaj.md §29,
+ * §30; the EBICS inbox; the import, docs/specs/poprawki-importu.md §3). The using class holds Dolibarr's database handler in
  * `$this->db`. Errors are logged with the database message only: never a file's content or an
  * account number (UZG-63).
  */

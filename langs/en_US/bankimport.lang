@@ -79,7 +79,7 @@ BANKIMPORT_Cancelled=Import cancelled — nothing was written.
 BANKIMPORT_Preview_Expired=The preview expired or the uploaded file is no longer available. Please upload again.
 BANKIMPORT_Upload_failed=Could not store the uploaded file for preview.
 BANKIMPORT_Preview_NothingToImport=Nothing to import — the file has no usable transactions (or all are duplicates).
-BANKIMPORT_Preview_Blocked=Nothing was imported: the file has %d row(s) or entries that cannot be read, see the messages above. Correct the file and upload it again.
+BANKIMPORT_Preview_Blocked=Nothing was imported: %d row(s) or entries of the file cannot be imported, see the messages above. Resolve their cause and upload the file again.
 # Why one entry or row is not imported (docs/specs/poprawki-importu.md)
 BANKIMPORT_EntryError_csv_amount=The amount is not readable. Expected is e.g. -1.234,56 or -1234.56 with one or two decimals; 1.234 without decimals is ambiguous. Correct the file or export it again.
 BANKIMPORT_EntryError_csv_booking_date=The booking date is missing or not a day in the form DD.MM.YY (e.g. 05.01.26, two-digit year). Export the file again in this form.
@@ -88,6 +88,8 @@ BANKIMPORT_EntryError_camt_amount=The amount is missing or not readable (expecte
 BANKIMPORT_EntryError_camt_direction=credit or debit is missing or unknown (CdtDbtInd must be CRDT or DBIT). Ask the bank for a corrected file.
 BANKIMPORT_EntryError_camt_booking_date=The booking date is missing or not an existing day. Ask the bank for a corrected file.
 BANKIMPORT_EntryError_camt_value_date=The value date is not an existing day. Ask the bank for a corrected file.
+BANKIMPORT_EntryError_database=The database did not answer or could not save, for example because another import into this bank account was still running. Nothing was written for this entry. Import the file again; if this repeats, the cause is in the Dolibarr log.
+BANKIMPORT_EntryError_open_transaction=The import was called inside an open database transaction, so nothing was written. Import the file on the import page.
 # Account mode (docs/specs/tryb-uzgadniaj.md §4)
 BANKIMPORT_ImportRefused_unset=No mode has been chosen for this bank account yet, so nothing is imported. An administrator chooses the mode in the BankImport module setup.
 BANKIMPORT_ImportRefused_reconcile=This bank account is in reconcile mode: BankImport only reconciles it and never writes bank lines, so the import is refused.
