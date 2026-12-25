@@ -2598,7 +2598,8 @@ Jeden recenzent Opus, tylko odczyt, na niezatwierdzonym diffie: 0 wysokich, 2 ś
 | `positions[]` | §35 | lista | pozycje banku przeliczenia (plik, wyciąg, wpis, szczegół) |
 | `.bankIdentity`, `.level` | §35 | string | tożsamość `EntryIdentity`; `entry`/`detail` |
 | `.amountMinor`, `.currency`, `.bookingDate` | §35 | int, string, string | kwota ze znakiem w jednostkach minimalnych; data księgowania wpisu |
-| `.counterpartyName`, `.remittanceText` | §35 | string | z pliku, tylko w pamięci (W-7) |
+| `.counterpartyName` | §35 | string | kontrahent pozycji według kierunku (`Dbtr\|Cdtr/Pty/Nm` albo `Nm`), bez niego zlecający (`InitgPty/Pty/Nm`), inaczej pusta; wpis paczki: pierwszy z jej szczegółów (§41); tylko w pamięci (W-7) |
+| `.remittanceText` | §35 | string | z pliku, tylko w pamięci (W-7) |
 | `.counterpartyAccount` | §35 | ?{iban, otherId} | `RltdPties/{Dbtr\|Cdtr}Acct/Id` według kierunku; wpis: wspólny szczegółów, które go podają |
 | `.bankTransactionCode` | §35 | ?{domain, family, subFamily, proprietary, proprietaryIssuer} | `BkTxCd`; szczegół bez własnego: kod wpisu |
 | `.ledgerLineIds`, `.pairState` | §35 | list<int>, ?string | linie pary; `proposed`/`confirmed`/null |
@@ -2940,3 +2941,39 @@ Zlecenie sesji głównej po niezależnym przeglądzie `a81f02e`. **Status: zrobi
 - Red: ekran pokazywał „nie do sprawdzenia” przy oczekiwanym 510,00 i znalezionym 700,00.
 
 Bramki, wspólne z `poprawki-importu.md` §9: tam w §9.5.
+
+## 41. Nazwa kontrahenta z plików w wersji .08 (2026-12-25, `deep`)
+
+Decyzja sesji głównej (do wglądu właściciela, `AGENTS.md`), po takiej samej poprawce importu (`poprawki-importu.md` §11). **Status: zrobione 2026-12-25, obie bramki.**
+
+W wersji .08 nazwa kontrahenta stoi o poziom głębiej (`Dbtr|Cdtr/Pty/Nm`). Ekran uzgadniania i kontrakt odczytu jej tam nie czytały i podawały zlecającego albo nic.
+
+### 41.1 Kryteria i rozwiązanie
+
+| Kryterium | Dowód |
+| --- | --- |
+| 41-1: pozycja z pliku .08 ma nazwę kontrahenta według kierunku; każdy szczegół paczki własną; zlecającego tylko wtedy, gdy plik nie ma nazwy kontrahenta w `Pty/Nm` ani `Nm` | `EntryDescriptionTest::test_41_version_08_names_the_party_of_every_detail`, `EntryTextTest::test_41_…`, `ReconcileReadApiTest::test_h2w1_8_positions_…` (fasada i ekran) |
+| 41-2: nazwa o niczym nie rozstrzyga: tożsamości, odcisk wyciągu, `detailHash`, pary i reszta kontraktu są takie same dla plików różniących się tylko nazwami | `EntryDescriptionTest::test_41_no_identity_hash_or_pair_depends_…` |
+| 41-3: import bez zmian (nazwa z `ofDetail()` jest częścią klucza bez referencji) | `EntryTextTest::test_41_…`, `EntryTextImportInvarianceTest`; nazwa zapisywana z `partyOf()`: `EntryPlanTest::test_the_other_party_of_version_08_is_stored_for_an_entry_with_a_reference` |
+
+- **Rozwiązanie:** `EntryText::partyOfDetail()` czyta kontrahenta jednego szczegółu w obu wersjach; używa jej `CamtParser` i, przez `partyOf()`, import. `ofDetail()` zostaje bez zmian.
+- **Kontrakt `read-1`:** postać i numer wersji bez zmian. Pole `counterpartyName` znaczy to samo co dotąd (kontrahent, w braku zlecający), poprawiona jest tylko wartość dla plików .08. Wpis paczki nadal ma nazwę pierwszego szczegółu, który ją podaje.
+- **Zapisane dane:** nazwa jest tylko w pamięci (W-7), więc wczytane pliki, decyzje i pary nie wymagają niczego.
+- Porównanie z kodem `43a871b` na plikach XML z testów (62 pozycje, 33 pary): wszystko poza nazwami identyczne, a nazwy różnią się tylko w dwóch plikach .08 z `Pty/Nm`.
+- Rachunek i bank kontrahenta, referencje, tytuł płatności i status wpisu kod czyta w postaci obu wersji (bez zmiany; położenie pól nie było porównane ze schematem ISO, bo nie ma go w repozytorium).
+
+Red (przed poprawką): 2 testy jednostkowe; każda pozycja .08 miała nazwę zlecającego.
+
+### 41.2 Kontrole i bramki
+
+Kontrole: `vendor/bin/phpunit` 1131 testów (9 pomijanych bez schematów ISO 20022); pełne integracyjne na harnessach 24.0.4 z MariaDB 11.4 i 24.0.2 z MariaDB 11.8: po 295 zielonych; `upgrade.sh` z `v0.0.18` i `43a871b` zielony; `php -l` na PHP 8.0 czysto. Bramka 1 (sesja): zapis, klucz importu, schemat, postać kontraktu i dopasowanie bez zmian. Bramka 2 (jeden recenzent Opus, tylko odczyt): 0 krytycznych, wysokich i średnich, 7 niskich, 3 informacyjne. Mutacje po bramce (kierunek wpisu zamiast szczegółu, nazwa w `toArray()`) wyłapane.
+
+| Id | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2-41-1 | niskie | brak testu nazwy szczegółu o innym kierunku niż wpis | dopisany (`CounterpartyHintsTest`) |
+| G2-41-2, 3 | niskie | zbędny komentarz i luźne porównanie w teście 41-2 | poprawione, `assertSame` |
+| G2-41-4 | niskie | opis pola `counterpartyName` nieścisły | poprawiony, z podanymi miejscami w pliku (kontrakt, model, §36.10) |
+| G2-41-5 | niskie | porównanie z `43a871b` pominęło pliki z rachunkiem `Othr/Id` | powtórzone z nimi, wynik w §41.1 |
+| G2-41-6, 7 | niskie | dowód 41-3 bez testu `partyOf()`, opis buildera bez nowych kluczy | poprawione |
+| G2-41-8, 9 | info | dwie uwagi o dawnym zachowaniu, niezależne od tej zmiany | przekazane sesji głównej |
+| G2-41-10 | info | status wpisany przed końcem bramek | uzupełnione |

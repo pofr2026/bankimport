@@ -56,7 +56,7 @@ final class ReconcileReadApiTest extends TestCase
                     'bkTxCd' => '<Prtry><Cd>' . self::PROPRIETARY . '</Cd><Issr>' . self::ISSUER . '</Issr></Prtry>',
                     'details' => [['amount' => '100.00', 'cd' => 'CRDT', 'debtor' => 'Fikcja Kunde AG', 'debtorIban' => self::PAYER_IBAN]]],
                 ['amount' => '40.00', 'cd' => 'CRDT', 'bookingDate' => '2026-03-12', 'ref' => 'H2-' . $account . '-1',
-                    'additionalInfo' => self::ADDITIONAL_INFO, 'details' => [['amount' => '40.00', 'cd' => 'CRDT', 'debtor' => 'Fikcja Zweite GmbH', 'debtorOtherId' => self::OTHER_ID]]],
+                    'additionalInfo' => self::ADDITIONAL_INFO, 'details' => [['amount' => '40.00', 'cd' => 'CRDT', 'initiator' => 'Fikcja Auftrag AG', 'debtorParty' => 'Fikcja Zweite GmbH', 'debtorOtherId' => self::OTHER_ID]]],
             ],
         ])->toXml();
         $ingest = (new EvidenceRegistry($db))->ingest($account, $content, EvidenceRegistry::CHANNEL_UPLOAD, $user);
@@ -113,11 +113,15 @@ final class ReconcileReadApiTest extends TestCase
         $this->assertSame(['Fikcja Kunde AG', [$s['line']], 'proposed'], [$paid['counterpartyName'], $paid['ledgerLineIds'], $paid['pairState']]);
         $open = self::byAmount($result, 4000);
         $this->assertSame([['iban' => null, 'otherId' => self::OTHER_ID], [], null], [$open['counterpartyAccount'], $open['ledgerLineIds'], $open['pairState']]);
+        $this->assertSame('Fikcja Zweite GmbH', $open['counterpartyName'], 'version .08 (§41)');
         $this->assertSame('PMNT', $open['bankTransactionCode']['domain'], 'the builder default code');
         $this->assertSame($result, self::api()->positions($s['account'], [$s['evidence']]), 'the scope given explicitly');
         $this->assertSame($result, self::api()->positions($s['account'], []), 'an empty scope means every file');
         $this->assertSame([], $instance->changesInsideTheModule(InstanceSnapshot::capture($db)), 'the facade writes nothing in the module');
         $this->assertSame([], $instance->changesOutsideTheModule(InstanceSnapshot::capture($db)), 'nor outside it');
+        $page = ReconcilePage::view(HttpSession::loginAsHarnessAdmin(), $s['account']);
+        $this->assertStringContainsString('Fikcja Zweite GmbH', $page);
+        $this->assertStringNotContainsString('Fikcja Auftrag AG', $page);
 
         $decision = (new DecisionRegister($db))->record($s['account'], [$s['evidence']], PriorAssignment::TYPE_ACCEPT, [$paid['bankIdentity']], [$s['line']], '', $user);
         $this->assertNull($decision['refusal']);

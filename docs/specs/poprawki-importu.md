@@ -424,7 +424,7 @@ W wersji .08 nazwa stoi o poziom głębiej (`Dbtr|Cdtr/Pty/Nm`). Import jej tam 
 - **PI-aj: kilku kontrahentów w jednym wpisie** (paczka): linia ma nazwę pierwszego, jak dotąd w wersji .04.
 - **Znane ograniczenia:** dla linii zapisanej przez dawną wersję z pliku .08 innego kontrahenta z osobnego pliku nie da się poznać. To samo dotyczy nowej linii, gdy jej kontrahent jest zlecającym drugiej operacji: dawniej była tam uwaga, bo w linii stał zlecający pierwszej. Z samej linii nie widać, która wersja ją zapisała, więc to cena PI-47.
 - Gdy bank poda tę samą operację raz z kontrahentem, a raz tylko ze zlecającym, ponowny import może dać uwagę „inny kontrahent”. Nic nie jest wtedy zapisywane.
-- Tryb `reconcile` i kontrakt `read-1` czytają nazwę jak dotąd (`EntryText::ofDetail()`); jej zmiana tam wymaga osobnej decyzji.
+- Ta zmiana nie dotyczy trybu `reconcile` ani kontraktu `read-1`; nazwę poprawiono tam osobno (`tryb-uzgadniaj.md` §41).
 
 Red (przed poprawką): 3 przypadki `EntryPlanTest` i 2 testy integracyjne (zapisana nazwa zlecającego zamiast kontrahenta). PI-46 i PI-47 pilnują stanu dotychczasowego; bez `former_owner` test PI-47 ze zlecającym jest czerwony.
 

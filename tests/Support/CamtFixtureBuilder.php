@@ -25,7 +25,7 @@ namespace BankImport\Tests\Support;
  * Szczegół:
  *   amount (null = bez Amt), cd, currency, ref, e2e, txId, uetr (tylko wersja 08).
  *   rmtInf (surowa zawartość bloku RmtInf, np. `<Strd>…</Strd>`; dopisywana po CdtDbtInd),
- *   debtor, creditor (nazwa w RltdPties), debtorIban, creditorIban (IBAN kontrahenta, §31),
+ *   debtor, creditor (nazwa w RltdPties), debtorParty, creditorParty, initiator (nazwa w `Pty/Nm`), debtorIban, creditorIban (IBAN kontrahenta, §31),
  *   debtorOtherId, creditorOtherId (rachunek kontrahenta w `Othr/Id`, §35), bkTxCd (surowa zawartość
  *   bloku BkTxCd szczegółu, §35).
  */
@@ -281,10 +281,10 @@ final class CamtFixtureBuilder
         $xml .= self::optional('BkTxCd', $d['bkTxCd'] ?? null);
         // Where version .08 puts the names: one level deeper than .04.
         $parties = isset($d['initiator']) ? '<InitgPty><Pty><Nm>' . htmlspecialchars($d['initiator'], ENT_XML1) . '</Nm></Pty></InitgPty>' : '';
-        if (isset($d['creditorParty'])) {
-            $parties .= '<Cdtr><Pty><Nm>' . htmlspecialchars($d['creditorParty'], ENT_XML1) . '</Nm></Pty></Cdtr>';
-        }
         foreach (['Dbtr' => 'debtor', 'Cdtr' => 'creditor'] as $tag => $key) {
+            if (isset($d[$key . 'Party'])) {
+                $parties .= '<' . $tag . '><Pty><Nm>' . htmlspecialchars($d[$key . 'Party'], ENT_XML1) . '</Nm></Pty></' . $tag . '>';
+            }
             if (isset($d[$key])) {
                 $parties .= '<' . $tag . '><Nm>' . htmlspecialchars($d[$key], ENT_XML1) . '</Nm></' . $tag . '>';
             }

@@ -93,6 +93,11 @@ final class CounterpartyHintsTest extends TestCase
         $this->assertSame(['iban' => self::SUPPLIER_IBAN, 'otherId' => null], self::account($s->entries[1]->details[0]->counterpartyAccount));
         $this->assertSame(['iban' => self::SUPPLIER_IBAN, 'otherId' => null], self::account($s->entries[2]->details[0]->counterpartyAccount));
         $this->assertSame(['iban' => self::SUPPLIER_IBAN, 'otherId' => null], self::account($s->entries[3]->details[0]->counterpartyAccount));
+        $this->assertSame(
+            ['Fikcja Zahler AG', 'Fikcja Empfänger AG', 'Fikcja Empfänger AG', 'Fikcja Empfänger AG'],
+            array_map(static fn($entry): string => $entry->details[0]->counterpartyName, $s->entries),
+            'the name follows the same direction (§41)'
+        );
     }
 
     public function test_h2w1_1_other_id_and_canonical_iban(): void

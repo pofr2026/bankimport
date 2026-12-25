@@ -8,10 +8,9 @@ namespace BankImport;
  *
  * One implementation for both paths: the import plan (EntryPlan::planXmlEntry(), whose label, owner,
  * IBAN and BIC feed the written line and the import key; the owner of an entry with a reference comes
- * from partyOf()) and the reconcile parser, which keeps the
- * name and the text (to describe bank positions on the result screen, W-7) and the counterparty
- * account, IBAN or `Othr/Id` (for the read contract of other modules, W1, §35), in memory only; the
- * BIC never enters the reconcile model.
+ * from partyOf()) and the reconcile parser, which keeps the name (from partyOfDetail() first, §41) and
+ * the text (to describe bank positions, W-7) and the counterparty account, IBAN or `Othr/Id` (for the
+ * read contract of other modules, W1, §35), in memory only; the BIC never enters the reconcile model.
  *
  * Every field is best-effort: a missing block yields '' (real files omit what does not apply).
  */
@@ -96,13 +95,22 @@ final class EntryText
      */
     public static function partyOf(\SimpleXMLElement $ntry): string
     {
-        $party = self::partyTag((string) $ntry->CdtDbtInd);
         foreach (isset($ntry->NtryDtls->TxDtls) ? $ntry->NtryDtls->TxDtls : [] as $tx) {
-            foreach ([['Pty', 'Nm'], ['Nm']] as $path) {
-                $name = self::xmlText($tx, ['RltdPties', $party, ...$path]);
-                if ($name !== '') {
-                    return $name;
-                }
+            $name = self::partyOfDetail($tx, (string) $ntry->CdtDbtInd);
+            if ($name !== '') {
+                return $name;
+            }
+        }
+        return '';
+    }
+
+    /** Name of the other party of one detail, where version .08 has it (`Pty/Nm`) or earlier ones (`Nm`); '' without one. */
+    public static function partyOfDetail(\SimpleXMLElement $tx, string $creditDebit): string
+    {
+        foreach ([['Pty', 'Nm'], ['Nm']] as $path) {
+            $name = self::xmlText($tx, ['RltdPties', self::partyTag($creditDebit), ...$path]);
+            if ($name !== '') {
+                return $name;
             }
         }
         return '';

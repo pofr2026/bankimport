@@ -416,6 +416,8 @@ final class CamtParser
         // Nazwa, tytuł i rachunek kontrahenta: jedyna implementacja to EntryText (W-7, W1). Tylko
         // w pamięci (poza toArray()); BIC kontrahenta nie wchodzi do modelu.
         $text = EntryText::ofDetail($simpleDetail, (string) $creditDebit);
+        // Kontrahent tego szczegółu także z wersji .08 (§41); bez niego nazwa z ofDetail(), czyli zlecający.
+        $party = EntryText::partyOfDetail($simpleDetail, (string) $creditDebit);
 
         return new CanonicalDetail(
             $index,
@@ -428,7 +430,7 @@ final class CamtParser
             $keys['structured_ref'],
             $keys['structured_ref_type'],
             $keys['invoice_ref_token'],
-            $text['name'],
+            $party !== '' ? $party : $text['name'],
             $text['text'],
             CounterpartyAccount::fromFile($text['iban'], $text['otherId']),
             $this->bankTransactionCode($detail)

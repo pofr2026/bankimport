@@ -56,6 +56,10 @@ final class ReadContract
     private const G3_FIELDS = ['valueDate', 'reversal', 'additionalInfo', 'structuredRef', 'structuredRefType', 'invoiceRefToken', 'endToEndId'];
 
     /**
+     * `counterpartyName`: the other party of the position, the debtor of a credit or the creditor of a debit
+     * (`Pty/Nm` or `Nm`), else the initiating party (`InitgPty/Pty/Nm`), else ''. A detail of a batch has its own;
+     * the entry has the first one of its details. A text to show, no identity: it decides neither a pair nor any key.
+     *
      * @param list<array{id: int, user: int, note: ?string, date: string}> $history wiersze historii rejestru
      *        (DecisionRegister::history()) dla daty, użytkownika i notatki decyzji; bez nich te pola są null
      * @return array{contractVersion: int, refusal: ?string, positions: list<array{

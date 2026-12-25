@@ -6,7 +6,9 @@ use BankImport\Reconcile\BankPositions;
 use BankImport\Reconcile\CamtParser;
 use BankImport\Reconcile\CanonicalHash;
 use BankImport\Reconcile\EntryIdentity;
+use BankImport\Reconcile\ReadContract;
 use BankImport\Reconcile\ReconcileService;
+use BankImport\Reconcile\StatementFingerprint;
 use BankImport\Reconcile\LedgerAccount;
 use BankImport\Tests\Support\CamtFixtureBuilder;
 use BankImport\Tests\Support\InMemoryLedger;
@@ -90,6 +92,77 @@ final class EntryDescriptionTest extends TestCase
         $this->assertSame(['name' => 'Fikcja Versicherung AG', 'text' => 'Lastschrift ohne Verwendungszweck'], $positions->description($identities[2]['entry']));
         $this->assertSame('Fikcja Leerzeichen', $positions->description($identities[3]['entry'])['name']);
         $this->assertNull($positions->description('unknown'));
+    }
+
+    /**
+     * Version .08 with the names one level deeper: a payment, a batch of two parties and an entry whose bank names
+     * only the initiating party; the lines of the first two are in Dolibarr. $names replaces the names.
+     *
+     * @param array<string, string> $names
+     */
+    private static function file08(array $names = []): string
+    {
+        $party = static fn(string $name, string $key = 'creditorParty'): array => ['initiator' => $names['Fikcja Zleceniodawca'] ?? 'Fikcja Zleceniodawca', $key => $names[$name] ?? $name];
+        $debit = static fn(string $amount, array $o): array => $o + ['amount' => $amount, 'cd' => 'DBIT'];
+        return (new CamtFixtureBuilder())->statement(['id' => 'STMT-08', 'seq' => '1', 'from' => '2026-01-01', 'to' => '2026-01-31', 'opening' => '1000.00', 'entries' => [
+            $debit('100.00', ['ref' => 'P-1', 'bookingDate' => '2026-01-15', 'details' => [$debit('100.00', $party('Fikcja Odbiorca AG') + ['e2e' => 'E2E-1', 'creditorIban' => CamtFixtureBuilder::OTHER_IBAN])]]),
+            $debit('50.00', ['ref' => 'P-2', 'bookingDate' => '2026-01-16', 'batch' => 2, 'details' => [
+                $debit('20.00', $party('Fikcja Pierwszy AG')), $debit('30.00', $party('Fikcja Drugi GmbH')),
+            ]]),
+            ['amount' => '7.00', 'cd' => 'CRDT', 'ref' => 'P-3', 'bookingDate' => '2026-01-17', 'details' => [['amount' => '7.00', 'cd' => 'CRDT'] + $party('Fikcja Wpłacający', 'debtorParty')]],
+            $debit('3.00', ['ref' => 'P-4', 'bookingDate' => '2026-01-18', 'details' => [$debit('3.00', array_slice($party(''), 0, 1))]]),
+        ]])->toXml();
+    }
+
+    private static function outcome08(string $file): \BankImport\Reconcile\ReconcileOutcome
+    {
+        $account = new LedgerAccount(B::ENTITY, B::ACCOUNT_ID, B::CURRENCY, CamtFixtureBuilder::IBAN, null);
+        return ReconcileService::run($account, new InMemoryLedger([B::line(11, -10000, '2026-01-15'), B::line(12, -3000, '2026-01-16')], 100000), [$file], []);
+    }
+
+    /** §41: every detail has its own party, also in a batch; only without one the initiating party. */
+    public function test_41_version_08_names_the_party_of_every_detail(): void
+    {
+        $outcome = self::outcome08(self::file08());
+        $names = array_map(static fn(array $p): array => [$p['level'], $p['amountMinor'], $p['counterpartyName']], ReadContract::of($outcome)['positions']);
+
+        $this->assertSame([
+            ['entry', -10000, 'Fikcja Odbiorca AG'],
+            ['entry', -5000, 'Fikcja Pierwszy AG'],
+            ['detail', -2000, 'Fikcja Pierwszy AG'],
+            ['detail', -3000, 'Fikcja Drugi GmbH'],
+            ['entry', 700, 'Fikcja Wpłacający'],
+            ['entry', -300, 'Fikcja Zleceniodawca'],
+        ], $names);
+    }
+
+    /** §41: the names decide nothing: identities, hashes, pairs and the rest of the contract stay. */
+    public function test_41_no_identity_hash_or_pair_depends_on_the_names_of_version_08(): void
+    {
+        $files = [self::file08(), self::file08(['Fikcja Zleceniodawca' => 'Fikcja X', 'Fikcja Odbiorca AG' => 'Fikcja Drugi GmbH', 'Fikcja Pierwszy AG' => 'Fikcja Y', 'Fikcja Drugi GmbH' => 'Fikcja Odbiorca AG', 'Fikcja Wpłacający' => 'Fikcja Z'])];
+        $seen = [];
+        foreach ($files as $file) {
+            $statement = CamtParser::parse($file)->document->statements[0];
+            $fingerprint = StatementFingerprint::of('1', $statement);
+            $outcome = self::outcome08($file);
+            $this->assertStringNotContainsString('Fikcja', (string) json_encode([$statement->toArray(), $outcome->toArray()], JSON_UNESCAPED_UNICODE));
+            $contract = ReadContract::of($outcome);
+            $names = array_column($contract['positions'], 'counterpartyName');
+            foreach (array_keys($contract['positions']) as $i) {
+                unset($contract['positions'][$i]['counterpartyName']);
+            }
+            $seen[] = [
+                'names' => $names,
+                'rest'  => [
+                    EntryIdentity::forStatement('1', $statement), $fingerprint->periodKey, $fingerprint->content, CanonicalHash::of($statement->toArray()),
+                    array_map(static fn($detail): string => BankPositions::detailHash($detail), $statement->entries[1]->details),
+                    $outcome->match->toArray(), $outcome->toArray(), $contract,
+                ],
+            ];
+        }
+        $this->assertCount(2, $outcome->match->pairs, 'the payment and one detail of the batch');
+        $this->assertNotSame($seen[0]['names'], $seen[1]['names']);
+        $this->assertSame($seen[0]['rest'], $seen[1]['rest']);
     }
 
     public function test_2e8_outcome_has_no_account_number_in_statement_ids(): void

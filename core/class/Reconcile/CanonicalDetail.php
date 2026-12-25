@@ -21,8 +21,9 @@ require_once __DIR__ . '/BankTransactionCode.php';
  * @property-read ?string $structuredRef     z `RemittanceRef::parseTxDtls()` (§12.5)
  * @property-read ?string $structuredRefType z `RemittanceRef::parseTxDtls()` (§12.5)
  * @property-read ?string $invoiceRefToken   z `RemittanceRef::parseTxDtls()` (§12.5)
- * @property-read string  $counterpartyName  z `EntryText::ofDetail()`; tylko w pamięci, do opisu pozycji
- *                                           na ekranie (W-7, §31), poza toArray() i zrzutem obiektu
+ * @property-read string  $counterpartyName  nazwa kontrahenta szczegółu (`Pty/Nm` albo `Nm`), a bez niej zlecający
+ *                                           (`InitgPty/Pty/Nm`, §41); tylko w pamięci, do opisu pozycji
+ *                                           (W-7, §31), poza toArray() i zrzutem obiektu
  * @property-read string  $remittanceText    jak wyżej: tytuł płatności (`Ustrd`, inaczej `AddtlTxInf`)
  * @property-read ?CounterpartyAccount $counterpartyAccount rachunek kontrahenta (strona według kierunku, jak
  *                                           nazwa); tylko w pamięci, dla fasady odczytu (W1, §35), poza

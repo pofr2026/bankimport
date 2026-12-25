@@ -33,6 +33,19 @@ final class EntryTextTest extends TestCase
         );
     }
 
+    /** Version .08: the party has its name in `Pty`; ofDetail() leaves it to partyOfDetail(), because its name is in import keys. */
+    public function test_41_the_party_of_a_detail_is_read_where_each_version_has_it(): void
+    {
+        $names = static fn(string $parties): array => array_map(
+            static fn(string $direction): string => EntryText::partyOfDetail(self::tx('<RltdPties>' . $parties . '</RltdPties>'), $direction),
+            [EntryText::CREDIT, 'DBIT']
+        );
+        $this->assertSame(['Fikcja D', 'Fikcja C'], $names('<Dbtr><Pty><Nm> Fikcja D </Nm></Pty></Dbtr><Cdtr><Pty><Nm>Fikcja C</Nm></Pty></Cdtr>'));
+        $this->assertSame(['Fikcja D', 'Fikcja C'], $names('<Dbtr><Nm>Fikcja D</Nm></Dbtr><Cdtr><Nm>Fikcja C</Nm></Cdtr>'));
+        $this->assertSame(['', ''], $names('<InitgPty><Pty><Nm>Fikcja I</Nm></Pty></InitgPty>'));
+        $this->assertSame('Fikcja I', EntryText::ofDetail(self::tx('<RltdPties><InitgPty><Pty><Nm>Fikcja I</Nm></Pty></InitgPty><Cdtr><Pty><Nm>Fikcja C</Nm></Pty></Cdtr></RltdPties>'), 'DBIT')['name']);
+    }
+
     public function test_2e7_debit_reads_the_creditor_and_falls_back(): void
     {
         $tx = self::tx('<RltdPties><InitgPty><Pty><Nm>Fikcja Auftraggeber</Nm></Pty></InitgPty></RltdPties>'
