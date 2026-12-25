@@ -2,6 +2,7 @@
 
 namespace BankImport\Reconcile;
 
+require_once __DIR__ . '/EntryStatus.php';
 require_once __DIR__ . '/../EntryText.php';
 require_once __DIR__ . '/ImmutableProperties.php';
 require_once __DIR__ . '/CanonicalDetail.php';
@@ -37,7 +38,7 @@ final class CanonicalEntry
     public const DEBIT  = 'DBIT';
 
     /** Jedyny status wpisu, który bierze udział w saldzie księgowym i w parowaniu (R7). */
-    public const STATUS_BOOKED = 'BOOK';
+    public const STATUS_BOOKED = EntryStatus::BOOKED;
 
     private int $entryIndex;
     private ?string $ntryRef;

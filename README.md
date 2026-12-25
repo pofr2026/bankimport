@@ -78,6 +78,7 @@ Nicht alle Felder werden importiert. Das statische Mapping zu Dolibarr-Feldern:
 | 12 | iban_other | Kontonummer/IBAN (Gegenpartei) |
 | 13 | bank_other | BIC (Gegenpartei) |
 | 14 | amount | Betrag |
+| 16 | – | Info: Zeilen mit „vorgemerkt“ werden nicht importiert, nur genannt |
 
 ### XML Field Mapping (camt.053)
 
@@ -86,6 +87,7 @@ Mapping pro `<Ntry>` (Transaktion) zu Dolibarr-Feldern. Bei mehreren `<TxDtls>` 
 | XML Path | Dolibarr Field | Description |
 |----------|----------------|-------------|
 | `Ntry/Amt` + `Ntry/CdtDbtInd` | amount | Betrag. `DBIT` ⇒ negativ, `CRDT` ⇒ positiv |
+| `Ntry/Sts` (Text oder `Cd`) | – | Nur `BOOK` oder ohne Status wird importiert; andere Buchungen werden nur genannt |
 | `Ntry/BookgDt/DtTm` (Fallback `Dt`) | dateo | Buchungstag (ISO-8601, normalisiert auf Mitternacht) |
 | `Ntry/ValDt/DtTm` (Fallback `Dt`) | datev | Valutadatum |
 | `Ntry/NtryDtls/TxDtls/RmtInf/Ustrd` (Fallback `AddtlTxInf`, dann `Ntry/AddtlNtryInf`) | label | Verwendungszweck |

@@ -16,6 +16,7 @@ class CsvRow
     private const DELIMITER = ';';
     private const ENCLOSURE = '"';
     private const ESCAPE = '\\';
+    private const PENDING = 'vorgemerkt';
 
     /**
      * @param resource $handle Open file handle positioned at the next row.
@@ -24,5 +25,16 @@ class CsvRow
     public static function read($handle)
     {
         return fgetcsv($handle, 0, self::DELIMITER, self::ENCLOSURE, self::ESCAPE);
+    }
+
+    /**
+     * Whether the bank marks the row as not booked yet (`Umsatz vorgemerkt` in the column `Info`).
+     * A row without that column is taken as booked, as before.
+     *
+     * @param string $info the column `Info`, '' when the row has none
+     */
+    public static function isNotBooked(string $info): bool
+    {
+        return stripos($info, self::PENDING) !== false;
     }
 }

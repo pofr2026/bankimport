@@ -33,11 +33,13 @@ require_once __DIR__ . '/AccountModeStore.php';
 require_once __DIR__ . '/CsvRow.php';
 require_once __DIR__ . '/StatementValue.php';
 require_once __DIR__ . '/Reconcile/CalendarDate.php';
+require_once __DIR__ . '/Reconcile/EntryStatus.php';
 
 use BankImport\AccountModeStore;
 use BankImport\CsvRow;
 use BankImport\Reconcile\AccountModePolicy;
 use BankImport\Reconcile\CalendarDate;
+use BankImport\Reconcile\EntryStatus;
 use BankImport\StatementValue;
 use BankImport\ImportKey;
 use BankImport\StatementSummary;
@@ -70,8 +72,11 @@ class BankImport extends CommonObject
     /** Prefix of the language keys that explain why one entry or row of a file is not imported. */
     private const ENTRY_ERROR_KEY = 'BANKIMPORT_EntryError_';
 
-    /** Prefix of the language keys about an entry that is not written (+ EntryRecognition verdict). */
+    /** Prefix of the language keys about an entry that is not written (+ EntryRecognition verdict or NOT_BOOKED). */
     private const RECOGNIZED_KEY = 'BANKIMPORT_Recognized_';
+
+    /** Reason of note() for an entry the bank has not booked yet, next to the EntryRecognition verdicts. */
+    private const NOT_BOOKED = 'not_booked';
 
     /** Verdicts that mean an error of the entry; the other ones are normal or worth a notice. */
     private const RECOGNITION_ERRORS = array(EntryRecognition::CONFLICT, EntryRecognition::MISREAD);
@@ -133,7 +138,8 @@ class BankImport extends CommonObject
         'counterparty_name' => 11,
         'counterparty_iban' => 12,
         'counterparty_bic' => 13,
-        'amount' => 14
+        'amount' => 14,
+        'info' => 16
     );
 
     /**
@@ -368,6 +374,11 @@ class BankImport extends CommonObject
             // Convert encoding if needed
             $data = $this->convertEncoding($data);
 
+            if ($this->isCsvRowNotBooked($data)) {
+                $this->noteNotBooked($noted, $this->validateRow($data, $row) ? $this->planCsvRowData($data) : array(), $row);
+                continue;
+            }
+
             // Validate data
             if (!$this->validateRow($data, $row)) {
                 $result['errors'][] = "Row $row: " . $this->error;
@@ -424,6 +435,10 @@ class BankImport extends CommonObject
             foreach ($xml->BkToCstmrStmt->Stmt as $stmt) {
                 foreach ($stmt->Ntry as $ntry) {
                     $idx++;
+                    if (EntryStatus::isNotBooked($ntry)) {
+                        $this->noteNotBooked($noted, $this->planXmlNtry($ntry), $idx);
+                        continue;
+                    }
                     $planned = $this->planXmlNtry($ntry);
                     if (isset($planned['error'])) {
                         $preview['errors'][] = "Entry $idx: " . $planned['error'];
@@ -446,6 +461,10 @@ class BankImport extends CommonObject
                 $row++;
                 if ($row == 1) continue; // header
                 $data = $this->convertEncoding($data);
+                if ($this->isCsvRowNotBooked($data)) {
+                    $this->noteNotBooked($noted, $this->validateRow($data, $row) ? $this->planCsvRowData($data) : array(), $row);
+                    continue;
+                }
                 if (!$this->validateRow($data, $row)) {
                     $preview['errors'][] = "Row $row: " . $this->error;
                     continue;
@@ -550,9 +569,27 @@ class BankImport extends CommonObject
     }
 
     /**
+     * Notes an entry the bank has not booked yet, with the line that already stands for it: an earlier
+     * version imported such entries too.
+     *
+     * @param array<string, list<string>> $noted   see note()
+     * @param array                       $planned result of planXmlNtry() or planCsvRowData(); no plan: no line
+     * @param int                         $number  place in the file
+     * @return void
+     */
+    private function noteNotBooked(&$noted, $planned, $number)
+    {
+        $stored = isset($planned['plan']) ? $this->importedEntries()->linesOf($planned['plan']) : null;
+        // Judged on its own: it must not take the line of a booked entry of the file.
+        $found = $stored ? (new EntryRecognition())->judge($planned['plan'], $stored) : null;
+        $isStored = $found !== null && $found['verdict'] === EntryRecognition::DUPLICATE;
+        $noted[self::NOT_BOOKED][] = $number . ($isStored ? ' (' . $this->lineText($found['line']) . ')' : '');
+    }
+
+    /**
      * Texts about the noted entries: errors for those that need the user, notices for the other ones.
      *
-     * @param array<string, list<string>> $noted see note()
+     * @param array<string, list<string>> $noted see note(), also NOT_BOOKED
      * @return array{errors: list<string>, notices: list<string>}
      */
     private function notedTexts($noted)
@@ -614,6 +651,10 @@ class BankImport extends CommonObject
             $numReleve = (string) $stmt->Id;
             foreach ($stmt->Ntry as $ntry) {
                 $idx++;
+                if (EntryStatus::isNotBooked($ntry)) {
+                    $this->noteNotBooked($noted, $this->planXmlNtry($ntry), $idx);
+                    continue;
+                }
                 $this->countResult($result, $noted, $this->processXmlEntry($ntry, $recognition, $numReleve), 'Entry', $idx);
             }
         }
@@ -1217,6 +1258,15 @@ class BankImport extends CommonObject
             }
         }
         return $data;
+    }
+
+    /**
+     * @param array $data Row data
+     * @return bool Whether the bank has not booked the row yet (CsvRow::isNotBooked())
+     */
+    private function isCsvRowNotBooked($data)
+    {
+        return CsvRow::isNotBooked((string) ($data[$this->fieldMapping['info']] ?? ''));
     }
 
     /**
