@@ -276,7 +276,7 @@ class FeeSplitterTest extends TestCase
         }
     }
 
-    /** N-4: only records of one currency have a sum, and a refund is no cost. */
+    /** N-4: only records of one currency have a sum, a refund is no cost, and a charge outside the amount is not in it. */
     #[\PHPUnit\Framework\Attributes\DataProvider('charges')]
     public function test_extract_splits_only_charges_that_are_one_cost(string $charges, ?float $fee): void
     {
@@ -285,10 +285,19 @@ class FeeSplitterTest extends TestCase
         $this->assertSame($fee, $split['fee_amount'] ?? null);
     }
 
+    /** The key of an entry with the placeholder "0" as reference is made of the main line: it must stay the same. */
+    public function test_a_charge_not_in_the_amount_is_still_split_without_a_real_reference(): void
+    {
+        $split = FeeSplitter::extract($this->makeNtry('<Ntry><Amt Ccy="CHF">100.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><AcctSvcrRef>0</AcctSvcrRef>'
+            . '<Chrgs><Rcrd><Amt Ccy="CHF">1.50</Amt><ChrgInclInd>false</ChrgInclInd></Rcrd></Chrgs></Ntry>'));
+        $this->assertSame([-98.5, -1.5], [$split['main_amount'], $split['fee_amount']]);
+    }
+
     public static function charges(): array
     {
-        $record = static fn(string $amount, string $currency, string $direction = ''): string => '<Rcrd><Amt Ccy="' . $currency . '">' . $amount . '</Amt>'
-            . ($direction === '' ? '' : '<CdtDbtInd>' . $direction . '</CdtDbtInd>') . '</Rcrd>';
+        $record = static fn(string $amount, string $currency, string $direction = '', string $included = ''): string => '<Rcrd><Amt Ccy="' . $currency . '">' . $amount . '</Amt>'
+            . ($direction === '' ? '' : '<CdtDbtInd>' . $direction . '</CdtDbtInd>')
+            . ($included === '' ? '' : '<ChrgInclInd>' . $included . '</ChrgInclInd>') . '</Rcrd>';
         $total = '<TtlChrgsAndTaxAmt Ccy="CHF">1.50</TtlChrgsAndTaxAmt>';
         return [
             'two charges'                   => [$record('1.00', 'CHF', 'DBIT') . $record('0.50', 'CHF'), -1.5],
@@ -300,6 +309,12 @@ class FeeSplitterTest extends TestCase
             'a total that holds a refund'   => [$total . $record('1.50', 'CHF', 'CRDT'), null],
             'a refund as in version .02'    => [$total . '<CdtDbtInd>CRDT</CdtDbtInd>', null],
             'two blocks as in version .02'  => [$total . '</Chrgs><Chrgs><TtlChrgsAndTaxAmt Ccy="EUR">2.00</TtlChrgsAndTaxAmt>', null],
+            'a charge not in the amount'    => [$record('1.50', 'CHF', 'DBIT', 'false'), null],
+            'the same, written as 0'        => [$record('1.50', 'CHF', 'DBIT', '0'), null],
+            'one of two not in the amount'  => [$record('1.00', 'CHF', 'DBIT', 'true') . $record('0.50', 'CHF', 'DBIT', 'false'), null],
+            'a total that is not in it'     => [$total . $record('1.50', 'CHF', 'DBIT', 'false'), null],
+            'neither true nor false'        => [$record('1.50', 'CHF', 'DBIT', 'False'), null],
+            'a charge in the amount'        => [$record('1.50', 'CHF', 'DBIT', 'true'), -1.5],
             'a total beside other currency' => [$total . $record('1.40', 'EUR', 'DBIT'), -1.5],
         ];
     }
