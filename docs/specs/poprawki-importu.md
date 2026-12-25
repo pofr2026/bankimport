@@ -25,6 +25,7 @@ Granice każdej poprawki:
 | 5 | teksty, kodowanie, dzień i opłaty (§6), rachunek i kontrole wyciągu (§7) | zrobiony 2026-12-25 |
 | 6 | znane linie rachunku czytane raz (§8) | zrobiony 2026-12-25 |
 | 7 | inny kontrahent pod tą samą referencją, zwrot opłaty (§9) | zrobiony 2026-12-25 |
+| 8 | wpis z referencją zastępczą „0” przy innym ustawieniu podziału opłat (§10) | zrobiony 2026-12-25 |
 
 ## 2. Kwoty i daty według zapisu pliku
 
@@ -123,7 +124,7 @@ Klucz wpisu z `AcctSvcrRef` powstaje z samej referencji, a banki nadają jedną 
 | `other_party` | linia z tą samą referencją, kwotą i dniem ma wyraźnie innego kontrahenta (§9) | informacja z danymi obu operacji |
 | `changed` | wolna linia z importu ma inną kwotę w tym samym kierunku i dniu albo tę samą kwotę innego dnia | informacja z numerem linii, obie możliwości: zmiana ręczna albo inna operacja |
 | `conflict` | pozostałe wpisy z tą referencją | błąd z numerem linii, reszta pliku importowana |
-| `misread` | wiersz CSV zapisany dawniej z kwotą źle odczytaną (§2) | błąd z numerem linii |
+| `misread` | linia zapisana dla tego wpisu ma inną kwotę: wiersz CSV źle odczytany dawniej (§2) albo wpis podzielony bez swojej linii opłaty (§10) | błąd z numerem linii |
 
 ### 4.1 Kryteria
 
@@ -260,7 +261,7 @@ Kontrole: `vendor/bin/phpunit` 950 testów (9 pomijanych bez schematów ISO 2002
 | G2PI5-11 | niskie | ten sam wpis w dwóch wyciągach jednego pliku | bez zmiany, PI-w |
 | G2PI5-12 | niskie | nazwa w CSV nie była cięta | poprawione, klucz z pełnej nazwy jak dotąd, test |
 | G2PI5-13…16 | niskie, info | komentarze, zbędny plan, nieudany odczyt pliku, stała rdzenia | poprawione |
-| G2PI5-17 | info | opłata z `ChrgInclInd` = `false` jest dzielona jak wliczona | poprawione osobno 2026-12-25: `Amt` jej nie zawiera, więc wpis zostaje cały; kwota i klucz wpisu bez zmian; test Red. Wpis z referencją zastępczą „0” jest dzielony jak dotąd, bo jego klucz powstaje z kwoty linii głównej (z tego samego powodu przełączenie podziału opłat daje mu inny klucz: stan dawny, bez zmiany). Linie już podzielone zostają, ponowny import je rozpoznaje |
+| G2PI5-17 | info | opłata z `ChrgInclInd` = `false` jest dzielona jak wliczona | poprawione osobno 2026-12-25: `Amt` jej nie zawiera, więc wpis zostaje cały; kwota i klucz wpisu bez zmian; test Red. Wpis z referencją zastępczą „0” jest dzielony jak dotąd, bo jego klucz powstaje z kwoty linii głównej (z tego samego powodu przełączenie podziału opłat daje mu inny klucz: poprawione w §10). Linie już podzielone zostają, ponowny import je rozpoznaje |
 
 ## 8. Znane linie rachunku czytane raz
 
@@ -358,7 +359,7 @@ Kontrole na scalonym drzewie (`7aeba2c` i ta zmiana): `vendor/bin/phpunit` 1103 
 | G2PI7-1 | wysokie | nazwa kontrahenta w wersji .08 nie była czytana do rozpoznania | poprawione w obrębie pliku (`EntryText::partyOf()`), testy; porównanie z linią używa nazwy, którą import zapisał, reszta zgłoszona sesji głównej do decyzji właściciela |
 | G2PI7-2 | średnie | linia wpisana ręcznie z inną pisownią nazwy daje uwagę, a teksty nie mówiły o nazwie | teksty i dziennik zmian proszą o nazwę jak w pliku, §9.2 |
 | G2PI7-3 | średnie | linia bez nazwy trafiała do niewłaściwego wpisu, właściwy dostawał fałszywą uwagę | poprawione, PI-ad, testy |
-| G2PI7-4 | średnie | wpis z zastępczym „0” przy zmianie ustawienia podziału opłat | stan dawny (G2PI5-17), poza zleceniem, zgłoszone sesji głównej |
+| G2PI7-4 | średnie | wpis z zastępczym „0” przy zmianie ustawienia podziału opłat | poprawione w przyroście 8, §10 |
 | G2PI7-5 | niskie | próg ucięcia liczony bez znaków przestankowych | poprawione, test |
 | G2PI7-6 | niskie | „tak jak w `v0.0.18`” za mocne dla opłat niezgodnych ze schematem | brak waluty w pierwszym rekordzie poprawiony, zdanie w §9.3 zawężone |
 | G2PI7-7 | niskie | nieścisłe komentarze `FeeSplitter` | poprawione |
@@ -368,3 +369,37 @@ Kontrole na scalonym drzewie (`7aeba2c` i ta zmiana): `vendor/bin/phpunit` 1103 
 | G2PI7-11 | info | rdzeń drukuje nazwę i numer linii bez kodowania | rozwiązane osobno (`obrona-stron.md` §6) |
 
 Przy scaleniu: porównanie nazw stosuje `BankLineText::name()`, bo „A<B” jest zapisywane jako „AB”; test Red `::test_a_name_with_markup_…`.
+
+## 10. Referencja zastępcza „0” i zmiana podziału opłat
+
+Zlecenie sesji głównej z 2026-12-25 (zgłoszenie G2PI7-4), w granicach zgody właściciela z 2026-12-24.
+
+Klucz wpisu z zastępczym „0” powstaje z kwoty linii głównej, więc z podziałem opłat jest inny niż bez niego. Wpis zapisany z podziałem i wczytany ponownie bez podziału nie był rozpoznawany i dostawał drugą linię; tak samo działało `v0.0.18`, tam w obu kierunkach.
+
+| Id | Kryterium | Dowód |
+| --- | --- | --- |
+| PI-41 | wpis z „0” jest rozpoznany przy każdym ustawieniu podziału, w obu kierunkach, w podglądzie i imporcie, także powtórzony w pliku; inny wpis tego samego dnia i kwoty jest zapisywany | `ImportRecognizesEntriesTest::test_an_entry_with_a_placeholder_reference_…`, `ImportReadsLinesOnceTest::test_a_fee_line_in_the_next_portion_…` |
+| PI-42 | cały wpis 198,00 i wpis 200,00 z opłatą 2,00 o tych samych danych mają wspólny klucz, ale nie są uznawane za siebie przy żadnym ustawieniu: błąd z numerami linii, bez drugiego zapisu i bez cichego pominięcia | `::test_an_entry_with_the_key_of_another_ones_main_line_…`, `EntryRecognitionTest::test_an_entry_with_a_placeholder_reference_…` |
+| PI-43 | plik zapisany przez `v0.0.18` z podziałem opłat daje po aktualizacji same pominięcia także bez podziału | `UpgradeTest` (`upgrade.sh`) |
+
+- **PI-ae: plan zna klucze obu ustawień** (`former_keys`) i wie, które należą do linii głównej z oddzieloną opłatą (`split_keys`). Klucz importu i zapisywane dane są bez zmian. Wpisy z prawdziwą referencją, bez referencji i CSV idą dotychczasową drogą.
+- **PI-af: o rozpoznaniu decyduje linia opłaty zapisana tuż po linii głównej.** Wszystkie linie opłat wpisów z „0” mają ten sam klucz, więc sam klucz nie wskazuje pary. Pod kluczem podzielonym suma obu linii musi dać kwotę wpisu, pod kluczem całym nie może być opłaty. Co nie pasuje, jest nazwane (`misread`).
+- **Skutki, zawsze widoczne, nigdy drugi zapis:** błąd daje też zmieniona albo usunięta linia opłaty, osierocona opłata za linią całego wpisu i linie przeplecione dwoma równoczesnymi importami `v0.0.18` (bez blokady). Gdy zapisany jest tylko jeden z dwóch wpisów o wspólnym kluczu, drugi może dostać błąd zależnie od kolejności w pliku. Linii wpisanej ręcznie dla wpisu z „0” import nie rozpozna, bo nie ma ona referencji.
+- Tekst `misread` podaje też numer linii opłaty i każe usuwać obie, żeby po poprawieniu nie została sama opłata.
+
+Red (przed poprawką): 3 testy integracyjne; `upgrade.sh v0.0.18` z drugim ustawieniem podziału: 3 z 7 wpisów zapisane drugi raz. Po bramce 2: 10 przypadków jednostkowych i 3 testy integracyjne.
+
+### 10.1 Kontrole i bramki
+
+Kontrole: `vendor/bin/phpunit` 1114 testów (9 pomijanych bez schematów ISO 20022); pełne integracyjne na harnessach 24.0.4 z MariaDB 11.4 i 24.0.2 z MariaDB 11.8: po 289 zielonych; `upgrade.sh` z `v0.0.18` i `76ea6d6` zielony; `php -l` na PHP 8.0 czysto. Bramka 1 (sesja): klucz importu, schemat i zapisywane dane bez zmian. Bramka 2 (jeden recenzent Opus, tylko odczyt): 0 wysokich, 3 średnie, 6 niskich, 3 informacyjne. Poprawki po bramce sprawdziła sesja testami Red.
+
+| Id | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2PI8-1 | średnie | bieżący klucz decydował sam, bez linii opłaty: możliwy drugi zapis i ciche pominięcie wpisów o wspólnym kluczu | poprawione: jedna reguła `judgePlaceholder()` dla wszystkich kluczy, testy |
+| G2PI8-2 | średnie | rada w tekście `misread` zostawiała samą linię opłaty | poprawione: numer obu linii, test |
+| G2PI8-3 | średnie | osierocona opłata za linią całego wpisu daje `misread` | zostaje, widoczne i opisane wyżej; tekst wskazuje osieroconą linię |
+| G2PI8-4 | niskie | wynik zależny od kolejności wpisów | zostaje, opisane wyżej |
+| G2PI8-5, 6 | niskie | kontrola po imporcie gubiła opłatę z innego wyciągu, test tego nie widział | poprawione, test z innym wyciągiem |
+| G2PI8-7, 8 | niskie | niepełny tekst, nieścisłe komentarze i odsyłacz | poprawione |
+| G2PI8-9 | niskie | brak testu podglądu i granicy porcji | dopisane |
+| G2PI8-10…12 | info | koszt przy wielu opłatach, zbędne plany, długie wiersze | poprawione |

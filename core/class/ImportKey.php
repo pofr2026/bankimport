@@ -27,6 +27,9 @@ class ImportKey
      */
     public const KEY_LENGTH = 14;
 
+    /** What banks write as reference when they have none; see isReference(). */
+    public const PLACEHOLDER = '0';
+
     /**
      * @param string|null $transactionId Bank-provided transaction ID (e.g. CAMT.053 AcctSvcrRef)
      * @param string $iban Counterparty IBAN

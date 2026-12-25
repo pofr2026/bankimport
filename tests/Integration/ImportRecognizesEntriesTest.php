@@ -192,6 +192,64 @@ final class ImportRecognizesEntriesTest extends TestCase
         }
     }
 
+    /** The key of an entry with the placeholder "0" is made of the amount of its main line, so the fee setting changes it. */
+    #[DataProvider('feeSettings')]
+    public function test_an_entry_with_a_placeholder_reference_is_recognized_under_the_other_fee_setting(bool $splitFirst): void
+    {
+        global $db;
+        [$alfa, $beta] = [self::withFee('Alfa Beispiel AG'), self::withFee('Beta Muster GmbH')];
+        $stored = $splitFirst ? [-198.0, -2.0] : [-200.0];
+        $this->assertSame([1, 0, [], []], self::outcome($this->importWithFees($splitFirst, $alfa)));
+        $this->assertSame($stored, $this->amounts());
+
+        $again = $this->importWithFees(!$splitFirst, $alfa, $alfa);
+        $this->assertSame([0, 1, [], [self::text('repeated', 1, '2')]], self::outcome($again));
+        $this->assertSame($stored, $this->amounts());
+
+        // Another entry of the same day and amount is another transaction.
+        $this->assertSame([1, 1, [], []], self::outcome($this->importWithFees(!$splitFirst, $beta, $alfa)));
+        $xml = str_replace('STMT-1', 'STMT-2', self::camt($alfa, $beta));
+        $this->assertSame(['duplicate'], array_values(array_unique(array_column(ImportRunner::previewContent($db, $this->accountId, $xml, $splitFirst)['rows'], 'status'))));
+        $both = ImportRunner::processContent($db, $this->accountId, $xml, $splitFirst);
+        $this->assertSame([0, 2, [], []], self::outcome($both));
+        // The check of this other statement knows the fee line only from the recognition.
+        $this->assertSame('ok', array_column($both['verification'], 'status', 'check')['debit_sum']);
+        $this->assertSame([...$stored, ...($splitFirst ? [-200.0] : [-198.0, -2.0])], $this->amounts());
+    }
+
+    public static function feeSettings(): array
+    {
+        return ['split first' => [true], 'whole first' => [false]];
+    }
+
+    /**
+     * A whole entry of 198.00 has the key of the main line of 200.00 with a fee of 2.00. Only the fee line written with
+     * it tells them apart: where it does not, the entry is named, neither dropped nor written a second time.
+     */
+    #[DataProvider('feeSettings')]
+    public function test_an_entry_with_the_key_of_another_ones_main_line_is_named(bool $split): void
+    {
+        global $db;
+        $fee = self::withFee('Alfa Beispiel AG');
+        $whole = ['amount' => '198.00', 'charges' => null] + $fee;
+
+        // The whole one is stored; the fee line that follows belongs to the entry of another party.
+        $this->importWithFees(true, $whole, self::withFee('Beta Muster GmbH'));
+        $lines = ImportedLines::ofAccount($db, $this->accountId);
+        $this->assertSame([-198.0, -198.0, -2.0], array_column($lines, 'amount'));
+        $error = self::text('misread', 1, '1 (' . self::text('line', $lines[0]['id']) . ')');
+        $this->assertSame([$error], ImportRunner::previewContent($db, $this->accountId, self::camt($fee), $split)['conflicts']);
+        $this->assertSame([0, 0, [$error], []], self::outcome($this->importWithFees($split, $fee)));
+
+        // The one with the fee is stored, split: the whole one is not taken for it, and it is not written again.
+        $this->setUp();
+        $this->importWithFees(true, $fee);
+        $lines = ImportedLines::ofAccount($db, $this->accountId);
+        $error = self::text('misread', 1, '1 (' . self::text('line', $lines[0]['id']) . ', ' . self::text('line', $lines[1]['id']) . ')');
+        $this->assertSame([0, 1, [$error], []], self::outcome($this->importWithFees($split, $whole, $fee)));
+        $this->assertSame([-198.0, -2.0], $this->amounts());
+    }
+
     public function test_identical_rows_of_one_file_are_named_as_repeated(): void
     {
         global $db;
@@ -261,6 +319,17 @@ final class ImportRecognizesEntriesTest extends TestCase
     private static function to(string $name): array
     {
         return self::PAYMENT + ['bookingDate' => '2026-01-15', 'details' => [['creditor' => $name]]];
+    }
+
+    /** A payment of 200.00 with the placeholder "0" as reference that holds a fee of 2.00. */
+    private static function withFee(string $name): array
+    {
+        return ['ref' => '0', 'amount' => '200.00', 'charges' => '<Rcrd><Amt Ccy="EUR">2.00</Amt><CdtDbtInd>DBIT</CdtDbtInd></Rcrd>'] + self::to($name);
+    }
+
+    private function importWithFees(bool $split, array ...$entries): array
+    {
+        return ImportRunner::processContent($GLOBALS['db'], $this->accountId, self::camt(...$entries), $split);
     }
 
     /** @return array{0: int, 1: int, 2: list<string>, 3: list<string>} */

@@ -104,6 +104,9 @@ final class UpgradeTest extends TestCase
             $this->assertSame([], $result['errors'], $seed['fixture']);
             $this->assertSame(0, $result['success'], $seed['fixture']);
             $this->assertSame($seed['imported'], $result['skipped'], $seed['fixture']);
+            // Also with the other setting for fees (docs/specs/poprawki-importu.md §10).
+            $other = ImportRunner::processFixture($db, (int) $id, $seed['fixture'], !$seed['split_fees']);
+            $this->assertSame([[], 0, $seed['imported']], [$other['errors'], $other['success'], $other['skipped']], $seed['fixture']);
         }
         $this->assertSame([], $seeded->diff(FinancialSnapshot::capture($db)), 'after re-import');
 

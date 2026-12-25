@@ -38,6 +38,8 @@ final class ImportedEntries
     private array $idsByKey = array();
     /** @var array<string, string> the same by number (cheque/transfer number) in the form of BankLineText::reference() */
     private array $idsByNumber = array();
+    /** @var array<int, int> rowid of the fee line by that of the line before it, for entries with the placeholder "0" as reference */
+    private array $nextFees = array();
 
     /** @param \DoliDB $db */
     public function __construct($db, int $accountId)
@@ -62,7 +64,8 @@ final class ImportedEntries
      * a bank reference, with that reference as their number (EntryRecognition decides).
      *
      * @param array $plan plan as described in EntryRecognition
-     * @return list<array{id: int, amount: float, date: string, import_key: string, num_chq: string, owner: string}>|null
+     * @return list<array{id: int, amount: float, date: string, import_key: string, num_chq: string, owner: string,
+     *         next_fee?: array{id: int, amount: float}}>|null
      *         oldest first; null when the database did not answer
      */
     public function linesOf(array $plan): ?array
@@ -78,22 +81,59 @@ final class ImportedEntries
         if ($ids === array()) {
             return array();
         }
+        $lines = $this->readLines(array_unique(explode(',', implode(',', $ids))));
+        if ($lines === null) {
+            return null;
+        }
+        $fees = array();
+        foreach (array_keys($lines) as $id) {
+            if (isset($this->nextFees[$id])) {
+                $fees[$id] = $this->nextFees[$id];
+            }
+        }
+        $feeLines = $fees === array() ? array() : $this->readLines($fees);
+        if ($feeLines === null) {
+            return null;
+        }
+        foreach ($fees as $id => $fee) {
+            // Read again like every line: a fee line deleted or changed since is none, or another amount.
+            if (isset($feeLines[$fee])) {
+                $lines[$id]['next_fee'] = array('id' => $fee, 'amount' => $feeLines[$fee]['amount']);
+            }
+        }
+        return array_values($lines);
+    }
+
+    /**
+     * @param array<int|string> $ids
+     * @return array<int, array<string, mixed>>|null lines by rowid, oldest first; null when the database did not answer
+     */
+    private function readLines(array $ids): ?array
+    {
         $rows = $this->select('SELECT rowid, amount, dateo, import_key, num_chq, emetteur FROM ' . MAIN_DB_PREFIX . 'bank'
-            . ' WHERE fk_account = ' . $this->accountId . ' AND rowid IN (' . implode(',', array_unique($ids)) . ')'
+            . ' WHERE fk_account = ' . $this->accountId . ' AND rowid IN (' . implode(',', $ids) . ')'
             . ' ORDER BY rowid');
-        return $rows === null ? null : array_map(static fn(object $row): array => array(
-            'id' => (int) $row->rowid,
-            'amount' => (float) $row->amount,
-            'date' => (string) $row->dateo,
-            'import_key' => (string) $row->import_key,
-            'num_chq' => (string) $row->num_chq,
-            'owner' => (string) $row->emetteur,
-        ), $rows);
+        if ($rows === null) {
+            return null;
+        }
+        $lines = array();
+        foreach ($rows as $row) {
+            $lines[(int) $row->rowid] = array(
+                'id' => (int) $row->rowid,
+                'amount' => (float) $row->amount,
+                'date' => (string) $row->dateo,
+                'import_key' => (string) $row->import_key,
+                'num_chq' => (string) $row->num_chq,
+                'owner' => (string) $row->emetteur,
+            );
+        }
+        return $lines;
     }
 
     /** Adds the lines written since the last call to the keys. @return bool false when the database did not answer */
     private function readNewLines(): bool
     {
+        $feeKey = EntryRecognition::placeholderFeeKey();
         do {
             $rows = $this->select('SELECT rowid, import_key, num_chq FROM ' . MAIN_DB_PREFIX . 'bank'
                 . ' WHERE fk_account = ' . $this->accountId . ' AND rowid > ' . $this->lastId
@@ -102,6 +142,10 @@ final class ImportedEntries
                 return false;
             }
             foreach ($rows as $row) {
+                // The import writes a fee line right after its main line (since the lock of the account, nothing comes between).
+                if ($row->import_key === $feeKey) {
+                    $this->nextFees[$this->lastId] = (int) $row->rowid;
+                }
                 $this->lastId = (int) $row->rowid;
                 self::remember($this->idsByKey, (string) $row->import_key, $this->lastId);
                 self::remember($this->idsByNumber, BankLineText::reference((string) $row->num_chq), $this->lastId);

@@ -14,7 +14,7 @@ require_once __DIR__ . '/ImportKey.php';
  * The import key of an entry with a bank reference is made of the reference alone, so a found key does
  * not prove the same transaction: banks give one reference to several (a payment and its reversal, the
  * entries of a batch). There the net amount, the day and the name of the other party decide too. A key
- * without a reference already holds account, name, text, amount and day, so there the key decides alone.
+ * without a reference already holds account, name, text, amount and day, so there the key decides alone; for the placeholder "0" see judgePlaceholder().
  *
  * A line stands for one transaction, so it is taken by at most one entry of the file: what is left over
  * is named to the user, never dropped as already imported.
@@ -24,11 +24,15 @@ require_once __DIR__ . '/ImportKey.php';
  *                                  else '' (always for CSV)
  *   'party'       => string        name of the other party (EntryText::partyOf()), else the stored `owner_other`
  *   'days'        => list<string>  `YYYY-MM-DD` the import may have stored the entry under
- *   'former_keys' => list<string>  keys under which an earlier version, reading the row wrongly, stored it
+ *   'former_keys' => list<string>  other keys it may be stored under: by an earlier version that read the row
+ *                                  wrongly, or with the other setting for fees
+ *   'split_keys'  => list<string>  only for the placeholder "0" as reference: those of its keys, the present one
+ *                                  included, that are of a main line with its fee split off
  *
- * Line: array{id: int, amount: float, date: string, import_key: string, num_chq: string, owner: string}, date
- * `YYYY-MM-DD`, owner the name of the other party, id below 0 for a line planned from this file and not
- * written yet.
+ * Line: array{id: int, amount: float, date: string, import_key: string, num_chq: string, owner: string,
+ * next_fee?: array{id: int, amount: float}}, date `YYYY-MM-DD`, owner the name of the other party, next_fee
+ * the fee line of an entry with the placeholder "0" that was written right after it, id below 0 for a line
+ * planned from this file and not written yet.
  */
 final class EntryRecognition
 {
@@ -84,6 +88,9 @@ final class EntryRecognition
         $repeats = self::ofSameParty($earlier, $entry) !== array();
         $this->entries[$key][] = $entry;
 
+        if (isset($plan['split_keys'])) {
+            return $this->judgePlaceholder($plan, $lines, $entry, $repeats);
+        }
         $imported = self::withKeys($lines, array($key));
         if ($imported === array()) {
             return $this->judgeFormer($plan, $lines, $entry, $repeats);
@@ -136,6 +143,33 @@ final class EntryRecognition
     public static function keysOf(array $plan): array
     {
         return array_merge(array(self::keyOf($plan)), self::feeKeys($plan), $plan['former_keys']);
+    }
+
+    /**
+     * An entry with the placeholder "0" as reference. The setting for fees changes the amount of its main line and so
+     * its key, and the key of a main line is also that of a whole entry with the same amount. The fee line written
+     * right after the main line tells them apart. What does not fit is named, not written.
+     */
+    private function judgePlaceholder(array $plan, array $lines, array $entry, bool $repeats): array
+    {
+        $stored = array();
+        foreach (self::withKeys($lines, array(self::keyOf($plan), ...$plan['former_keys'])) as $line) {
+            $line['fee_line'] = $line['next_fee']['id'] ?? 0;
+            $line['fits'] = in_array($line['import_key'], $plan['split_keys'], true)
+                ? Amount::match($line['amount'] + ($line['next_fee']['amount'] ?? 0.0), $entry['amount'])
+                : $line['fee_line'] === 0;
+            $stored[] = $line;
+        }
+        $taken = $this->take(array_filter($stored, static fn(array $line): bool => $line['fits']));
+        if ($taken !== null) {
+            return $taken;
+        }
+        if ($repeats && $stored !== array()) {
+            return self::verdict(self::REPEATED, $stored[0]);
+        }
+        // A line with the present key, even one another entry took, rules out a second line under it.
+        $line = $this->free($stored)[0] ?? self::withKeys($stored, array(self::keyOf($plan)))[0] ?? null;
+        return self::verdict($line === null ? self::NEW : self::MISREAD, $line);
     }
 
     /**
@@ -259,11 +293,21 @@ final class EntryRecognition
         return $plan['lines'][0]['import_key'];
     }
 
+    /** The key every fee line of an entry with the placeholder "0" as reference has. */
+    public static function placeholderFeeKey(): string
+    {
+        return self::feeKey(ImportKey::PLACEHOLDER);
+    }
+
     /** @return list<string> */
     private static function feeKeys(array $plan): array
     {
-        return $plan['bank_ref'] === '' ? array()
-            : array(ImportKey::build(EntryPlan::feeReference($plan['bank_ref']), '', '', 0, '', ''));
+        return $plan['bank_ref'] === '' ? array() : array(self::feeKey($plan['bank_ref']));
+    }
+
+    private static function feeKey(string $reference): string
+    {
+        return ImportKey::build(EntryPlan::feeReference($reference), '', '', 0, '', '');
     }
 
     /** @return list<array<string, mixed>> */

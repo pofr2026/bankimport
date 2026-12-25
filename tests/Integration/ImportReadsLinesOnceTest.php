@@ -43,12 +43,7 @@ final class ImportReadsLinesOnceTest extends TestCase
     public function test_the_work_does_not_grow_with_entries_times_lines(): void
     {
         global $db;
-        $db->begin();
-        for ($i = 0; $i < self::LINES; $i += 500) {
-            $rows = array_map(fn(int $n): string => "('2026-01-01', 1, 'Fikcja', 'VIR', " . $this->accountId . ", 'k" . $n . "', 'n" . $n . "')", range($i, $i + 499));
-            $this->assertNotFalse($db->query('INSERT INTO ' . MAIN_DB_PREFIX . 'bank (dateo, amount, label, fk_type, fk_account, import_key, num_chq) VALUES ' . implode(',', $rows)));
-        }
-        $db->commit();
+        $this->insertLines(self::LINES);
         $statement = self::statement(range(1, self::ENTRIES));
 
         $skipped = [];
@@ -123,6 +118,32 @@ final class ImportReadsLinesOnceTest extends TestCase
     }
 
     /** @param string $id rowid, or NULL for the next one */
+    /** The main line is the last one of a portion, its fee line the first one of the next. */
+    public function test_a_fee_line_in_the_next_portion_belongs_to_its_main_line(): void
+    {
+        global $db;
+        $resql = $db->query('SELECT COUNT(*) AS n FROM ' . MAIN_DB_PREFIX . 'bank WHERE fk_account = ' . $this->accountId);
+        $this->insertLines(self::LINES - 1 - (int) $db->fetch_object($resql)->n);
+        $entry = ['ref' => '0', 'amount' => '200.00', 'cd' => 'DBIT', 'charges' => '<Rcrd><Amt Ccy="EUR">2.00</Amt></Rcrd>'];
+        $xml = (new CamtFixtureBuilder())->statement(['currency' => 'EUR', 'entries' => [$entry]])->toXml();
+        foreach ([[true, 1, 0], [false, 0, 1]] as [$split, $success, $skipped]) {
+            $result = ImportRunner::processContent($db, $this->accountId, $xml, $split);
+            $this->assertSame([[], $success, $skipped], [$result['errors'], $result['success'], $result['skipped']]);
+        }
+        $this->assertSame([-198.0, -2.0], array_slice(array_column(ImportedLines::ofAccount($db, $this->accountId), 'amount'), -2));
+    }
+
+    private function insertLines(int $count): void
+    {
+        global $db;
+        $db->begin();
+        foreach (array_chunk(range(1, $count), 500) as $numbers) {
+            $rows = array_map(fn(int $n): string => "('2026-01-01', 1, 'Fikcja', 'VIR', " . $this->accountId . ", 'k" . $n . "', 'n" . $n . "')", $numbers);
+            $this->assertNotFalse($db->query('INSERT INTO ' . MAIN_DB_PREFIX . 'bank (dateo, amount, label, fk_type, fk_account, import_key, num_chq) VALUES ' . implode(',', $rows)));
+        }
+        $db->commit();
+    }
+
     private function insertLine(string $id, string $key): int
     {
         global $db;

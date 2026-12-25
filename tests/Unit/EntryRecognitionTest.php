@@ -181,6 +181,51 @@ final class EntryRecognitionTest extends TestCase
         $this->assertSame(['verdict' => EntryRecognition::DUPLICATE, 'line' => 5, 'fee_line' => 0], (new EntryRecognition())->judge($plan, [$corrected]));
     }
 
+    /**
+     * Lines of an entry of 200.00 with a fee of 2.00 and the placeholder "0" as reference, or of one with its keys, as
+     * [amount, key, amount of the fee line written next]; what they are to each of the entries of the file.
+     */
+    public static function placeholderAccounts(): array
+    {
+        [$entry, $whole] = [-200.0, -198.0];
+        return [
+            'split'                          => [[[-198.0, 'S', -2.0]], [$entry], ['duplicate 11 12']],
+            'whole'                          => [[[-200.0, 'W', null]], [$entry], ['duplicate 11 0']],
+            'whole, amount changed by hand'  => [[[-150.0, 'W', null]], [$entry], ['duplicate 11 0']],
+            'fee line changed'               => [[[-198.0, 'S', -3.0]], [$entry], ['misread 11 12']],
+            'fee line deleted'               => [[[-198.0, 'S', null]], [$entry], ['misread 11 0']],
+            'whole before a stray fee line'  => [[[-200.0, 'W', -2.0]], [$entry], ['misread 11 12']],
+            'split twice in the file'        => [[[-198.0, 'S', -2.0]], [$entry, $entry], ['duplicate 11 12', 'repeated 11 12']],
+            'beside the whole one'           => [[[-198.0, 'S', null], [-198.0, 'S', -2.0]], [$entry, $whole], ['duplicate 21 22', 'duplicate 11 0']],
+            'the same, other order'          => [[[-198.0, 'S', null], [-198.0, 'S', -2.0]], [$whole, $entry], ['duplicate 11 0', 'duplicate 21 22']],
+            'the whole one after it'         => [[[-198.0, 'S', -2.0]], [$entry, $whole], ['duplicate 11 12', 'misread 11 12']],
+            'the whole one before it'        => [[[-198.0, 'S', -2.0]], [$whole, $entry], ['misread 11 12', 'duplicate 11 12']],
+        ];
+    }
+
+    #[DataProvider('placeholderAccounts')]
+    public function test_an_entry_with_a_placeholder_reference_is_recognized_by_its_fee_line(array $account, array $entries, array $found): void
+    {
+        $lines = [];
+        foreach ($account as $i => [$amount, $key, $fee]) {
+            $id = 10 * $i + 11;
+            $lines[] = ['id' => $id, 'amount' => $amount, 'date' => self::DAY, 'import_key' => $key, 'num_chq' => '0', 'owner' => '']
+                + ($fee === null ? [] : ['next_fee' => ['id' => $id + 1, 'amount' => $fee]]);
+        }
+        foreach (['fees split' => 'S', 'fees not split' => 'W'] as $setting => $key) {
+            $recognition = new EntryRecognition();
+            $verdicts = [];
+            foreach ($entries as $amount) {
+                // The key of the whole entry of 198.00 is that of the main line of the other one.
+                [$own, $former, $split] = $amount === -198.0 ? ['S', [], []] : [$key, [$key === 'S' ? 'W' : 'S'], ['S']];
+                $plan = ['bank_ref' => '', 'party' => '', 'owner_other' => '', 'num_chq' => '0', 'days' => [self::DAY], 'former_keys' => $former,
+                    'split_keys' => $split, 'lines' => [['amount' => $amount, 'import_key' => $own]]];
+                $verdicts[] = implode(' ', $recognition->judge($plan, $lines));
+            }
+            $this->assertSame($found, $verdicts, $setting);
+        }
+    }
+
     /** Of two equal rows an earlier version stored one: the other one is a repetition, not a new line. */
     public function test_a_repeated_row_stored_under_a_former_key_is_not_written(): void
     {

@@ -622,7 +622,11 @@ class BankImport extends CommonObject
         if (in_array($found['verdict'], array(EntryRecognition::REPEATED, self::TOO_LONG), true)) {
             $noted[$found['verdict']][] = (string) $number;
         } elseif (!in_array($found['verdict'], array(EntryRecognition::NEW, EntryRecognition::DUPLICATE), true)) {
-            $noted[$found['verdict']][] = $number . ' (' . ($found['parties'] ?? $this->lineText($found['line'])) . ')';
+            $lines = array($this->lineText($found['line']));
+            if ($found['verdict'] === EntryRecognition::MISREAD && $found['fee_line'] !== 0) {
+                $lines[] = $this->lineText($found['fee_line']);
+            }
+            $noted[$found['verdict']][] = $number . ' (' . ($found['parties'] ?? implode(', ', $lines)) . ')';
         }
     }
 
@@ -1089,8 +1093,19 @@ class BankImport extends CommonObject
 
         try {
             $plan = EntryPlan::planXmlEntry($ntry, $dateo, $datev, $this->splitFeesEnabled(), $langs->trans('BANKIMPORT_FeeLineLabel'));
-            // The key of an entry without a reference that was stored with its long text cut inside a character.
-            $formerKeys = $asWritten ? array() : array_column(EntryPlan::planXmlEntry($ntry, $dateo, $datev, false, '', true)['lines'], 'import_key');
+            // The other keys an entry without a reference may be stored under: with its long text cut inside a character
+            // and, with the placeholder, with the other setting for fees, which changes the amount of its main line.
+            $formerKeys = $splitKeys = array();
+            $settings = $asWritten ? array() : ($bankRef === ImportKey::PLACEHOLDER ? array(false, true) : array(false));
+            foreach ($settings as $split) {
+                foreach (array(false, true) as $cutAnywhere) {
+                    $variant = EntryPlan::planXmlEntry($ntry, $dateo, $datev, $split, '', $cutAnywhere);
+                    $formerKeys[] = $variant['lines'][0]['import_key'];
+                    if ($variant['is_split']) {
+                        $splitKeys[] = $variant['lines'][0]['import_key'];
+                    }
+                }
+            }
         } catch (\InvalidArgumentException $e) {
             return $this->entryError(self::CAMT_VALUE_ERRORS[$e->getMessage()]);
         }
@@ -1099,7 +1114,10 @@ class BankImport extends CommonObject
         $plan['party'] = $party !== '' ? $party : $plan['owner_other'];
         // The day to be written, and the day an earlier version wrote: the one on this server.
         $plan['days'] = array_values(array_unique(array(date('Y-m-d', $dateo), date('Y-m-d', $this->parseIsoDate($bookDtTm, false)))));
-        $plan['former_keys'] = array_values(array_diff($formerKeys, array($plan['lines'][0]['import_key'])));
+        $plan['former_keys'] = array_values(array_diff(array_unique($formerKeys), array($plan['lines'][0]['import_key'])));
+        if ($bankRef === ImportKey::PLACEHOLDER) {
+            $plan['split_keys'] = $splitKeys;
+        }
         return array('plan' => $plan);
     }
 
@@ -1261,10 +1279,9 @@ class BankImport extends CommonObject
             return $this->entryErrorText('database');
         }
         try {
-            // The key of the principal (first) line is the same whether or not a fee is split off: a
-            // split principal is keyed by the bare ref hash, and ref-less entries are never split. So
-            // re-imports find the entry under any setting; whether what they find is this entry,
-            // EntryRecognition decides.
+            // Re-imports find the entry whether or not a fee is split off now: with a reference the key of the
+            // principal (first) line is the same, without one the plan names the other key too (former_keys).
+            // Whether what they find is this entry, EntryRecognition decides.
             $entries = $this->importedEntries(true);
             $stored = $entries->lock() ? $entries->linesOf($plan) : null;
             if ($stored === null) {
