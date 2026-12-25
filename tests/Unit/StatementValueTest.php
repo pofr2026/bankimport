@@ -69,7 +69,7 @@ final class StatementValueTest extends TestCase
     public static function camtAmounts(): array
     {
         return [
-            ['12.50', 'CRDT', 12.5], ['12.50', 'DBIT', -12.5], ['594.380', 'CRDT', 594.38], ['5', 'CRDT', 5.0], [' 12.50 ', 'DBIT', -12.5],
+            ['12.50', 'CRDT', 12.5], ['12.50', 'DBIT', -12.5], ['681.250', 'CRDT', 681.25], ['5', 'CRDT', 5.0], [' 12.50 ', 'DBIT', -12.5],
             ['+1.00', 'CRDT', 1.0], ['.5', 'CRDT', 0.5], ['5.', 'CRDT', 5.0], ['000000000000000012.50', 'CRDT', 12.5], ['0.00', 'DBIT', 0.0],
         ];
     }

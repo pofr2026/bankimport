@@ -17,12 +17,10 @@ require_once __DIR__ . '/StatementValue.php';
  * here; the Dolibarr integration layer composes it from a translation string so
  * this class stays i18n-agnostic.
  *
- * Two facts, established from three real Revolut 2025 statements (CHF/EUR/PLN,
- * camt.053.001.08), shape the whole design:
+ * Two facts shape the whole design:
  *
  *  1. The entry <Amt> is fee-INCLUSIVE — it is the amount actually posted to the
- *     account. (Summing all 33 EUR debit entries reproduced the file's
- *     TtlDbtNtries.Sum to the cent.) A split must therefore preserve
+ *     account. A split must therefore preserve
  *
  *         main_amount + fee_amount == signed(Amt)
  *

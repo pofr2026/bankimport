@@ -80,8 +80,8 @@ class StatementSummaryAggregateTest extends TestCase
     public function test_aggregate_split_rows_with_same_ref_combine_into_one_per_ref_entry(): void
     {
         $rows = [
-            ['ref' => 'fx-with-fee', 'amount' => 2441.63],  // gross row from FeeSplitter
-            ['ref' => 'fx-with-fee', 'amount' => -7.15],    // fee row from FeeSplitter
+            ['ref' => 'fx-with-fee', 'amount' => 3389.00],  // gross row from FeeSplitter
+            ['ref' => 'fx-with-fee', 'amount' => -12.85],   // fee row from FeeSplitter
             ['ref' => 'simple',      'amount' => 100.00],   // ordinary unsplit entry
         ];
 
@@ -90,13 +90,13 @@ class StatementSummaryAggregateTest extends TestCase
         $this->assertSame(2, $result['count'],
             'AGG-4: 2 logical entries (2 refs), NOT 3 rows. Counting rows would mismatch parse()[count]=NbOfNtries after splits.');
 
-        $this->assertEqualsWithDelta(2434.48, $result['entries']['fx-with-fee']['signed'], 0.005,
-            'Gross (+2441.63) + fee (-7.15) must aggregate back to the original Amt (+2434.48).');
+        $this->assertEqualsWithDelta(3376.15, $result['entries']['fx-with-fee']['signed'], 0.005,
+            'Gross (+3389.00) + fee (-12.85) must aggregate back to the original Amt (+3376.15).');
         $this->assertEqualsWithDelta(100.00, $result['entries']['simple']['signed'], 0.005);
 
         $this->assertSame(2, $result['credit_count'], 'Both refs net to positive.');
         $this->assertSame(0, $result['debit_count']);
-        $this->assertEqualsWithDelta(2534.48, $result['credit_sum'], 0.005);
+        $this->assertEqualsWithDelta(3476.15, $result['credit_sum'], 0.005);
     }
 
     /**

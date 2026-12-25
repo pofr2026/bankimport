@@ -71,7 +71,7 @@ final class Money
     /**
      * Zamienia nieujemny zapis dziesiętny ("120.00", "5", "0.5") na jednostki minimalne.
      *
-     * Zera końcowe ponad wykładnik waluty są tą samą wartością (`594.380` = `594.38` w CHF):
+     * Zera końcowe ponad wykładnik waluty są tą samą wartością (`681.250` = `681.25` w CHF):
      * kwoty i sumy ISO 20022 to liczby dziesiętne XML, a bank może pisać więcej miejsc
      * (decyzja W-9, §26.3). Cyfra niezerowa ponad wykładnik zmieniałaby kwotę i jest odrzucana.
      * Tylko zera końcowe: inne zapisy `xs:decimal` (`+1.00`, `.5`, `5.`) nadal są odrzucane.

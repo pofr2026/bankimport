@@ -68,7 +68,7 @@ class EntryPlanTest extends TestCase
     {
         $ntry = $this->makeNtry(<<<'XML'
             <Ntry>
-              <Amt Ccy="EUR">212.41</Amt>
+              <Amt Ccy="EUR">48.15</Amt>
               <CdtDbtInd>DBIT</CdtDbtInd>
               <AcctSvcrRef>ref-dbit-1</AcctSvcrRef>
               <NtryDtls><TxDtls>
@@ -92,10 +92,10 @@ class EntryPlanTest extends TestCase
 
         $line = $plan['lines'][0];
         $this->assertFalse($line['is_fee']);
-        $this->assertEqualsWithDelta(-212.41, $line['amount'], self::TOLERANCE, 'DBIT must be negative.');
+        $this->assertEqualsWithDelta(-48.15, $line['amount'], self::TOLERANCE, 'DBIT must be negative.');
         $this->assertSame('Invoice 2026-001', $line['label']);
         $this->assertSame(
-            ImportKey::build('ref-dbit-1', 'DE00123456780000000001', 'Acme GmbH', -212.41, 'Invoice 2026-001', '', self::DATEO),
+            ImportKey::build('ref-dbit-1', 'DE00123456780000000001', 'Acme GmbH', -48.15, 'Invoice 2026-001', '', self::DATEO),
             $line['import_key'],
             'Single-line import_key must be wired from (ref, iban, owner, amount, label, "", dateo).'
         );
@@ -141,11 +141,11 @@ class EntryPlanTest extends TestCase
     {
         $ntry = $this->makeNtry(<<<'XML'
             <Ntry>
-              <Amt Ccy="EUR">77.05</Amt>
+              <Amt Ccy="EUR">138.60</Amt>
               <CdtDbtInd>DBIT</CdtDbtInd>
               <AcctSvcrRef>ref-split</AcctSvcrRef>
               <NtryDtls><TxDtls><RmtInf><Ustrd>FX swap</Ustrd></RmtInf></TxDtls></NtryDtls>
-              <Chrgs><TtlChrgsAndTaxAmt Ccy="EUR">0.76</TtlChrgsAndTaxAmt></Chrgs>
+              <Chrgs><TtlChrgsAndTaxAmt Ccy="EUR">1.45</TtlChrgsAndTaxAmt></Chrgs>
             </Ntry>
             XML);
 
@@ -158,10 +158,10 @@ class EntryPlanTest extends TestCase
         $this->assertFalse($principal['is_fee']);
         $this->assertTrue($fee['is_fee']);
 
-        $this->assertEqualsWithDelta(-76.29, $principal['amount'], self::TOLERANCE);
-        $this->assertEqualsWithDelta(-0.76, $fee['amount'], self::TOLERANCE);
+        $this->assertEqualsWithDelta(-137.15, $principal['amount'], self::TOLERANCE);
+        $this->assertEqualsWithDelta(-1.45, $fee['amount'], self::TOLERANCE);
         $this->assertEqualsWithDelta(
-            -77.05,
+            -138.60,
             $principal['amount'] + $fee['amount'],
             self::TOLERANCE,
             'Principal + fee must reconstruct the original signed Amt.'
@@ -172,12 +172,12 @@ class EntryPlanTest extends TestCase
 
         // Principal key == the key the single-line path would produce (bare ref hash).
         $this->assertSame(
-            ImportKey::build('ref-split', '', '', -76.29, 'FX swap', '', self::DATEO),
+            ImportKey::build('ref-split', '', '', -137.15, 'FX swap', '', self::DATEO),
             $principal['import_key']
         );
         // Fee key is salted with ':fee' so dedup keeps the two lines distinct.
         $this->assertSame(
-            ImportKey::build('ref-split:fee', '', '', -0.76, 'Bank fee: FX swap', '', self::DATEO),
+            ImportKey::build('ref-split:fee', '', '', -1.45, 'Bank fee: FX swap', '', self::DATEO),
             $fee['import_key']
         );
         $this->assertNotSame($principal['import_key'], $fee['import_key']);
@@ -191,10 +191,10 @@ class EntryPlanTest extends TestCase
     {
         $ntry = $this->makeNtry(<<<'XML'
             <Ntry>
-              <Amt Ccy="EUR">200.00</Amt>
+              <Amt Ccy="EUR">512.90</Amt>
               <CdtDbtInd>DBIT</CdtDbtInd>
               <AcctSvcrRef>ref-xccy</AcctSvcrRef>
-              <Chrgs><TtlChrgsAndTaxAmt Ccy="CHF">1.12</TtlChrgsAndTaxAmt></Chrgs>
+              <Chrgs><TtlChrgsAndTaxAmt Ccy="CHF">2.35</TtlChrgsAndTaxAmt></Chrgs>
             </Ntry>
             XML);
 
@@ -202,7 +202,7 @@ class EntryPlanTest extends TestCase
 
         $this->assertFalse($plan['is_split']);
         $this->assertCount(1, $plan['lines']);
-        $this->assertEqualsWithDelta(-200.00, $plan['lines'][0]['amount'], self::TOLERANCE);
+        $this->assertEqualsWithDelta(-512.90, $plan['lines'][0]['amount'], self::TOLERANCE);
     }
 
     /**
@@ -213,10 +213,10 @@ class EntryPlanTest extends TestCase
     {
         $ntry = $this->makeNtry(<<<'XML'
             <Ntry>
-              <Amt Ccy="EUR">77.05</Amt>
+              <Amt Ccy="EUR">138.60</Amt>
               <CdtDbtInd>DBIT</CdtDbtInd>
               <AcctSvcrRef>ref-nosplit</AcctSvcrRef>
-              <Chrgs><TtlChrgsAndTaxAmt Ccy="EUR">0.76</TtlChrgsAndTaxAmt></Chrgs>
+              <Chrgs><TtlChrgsAndTaxAmt Ccy="EUR">1.45</TtlChrgsAndTaxAmt></Chrgs>
             </Ntry>
             XML);
 
@@ -224,7 +224,7 @@ class EntryPlanTest extends TestCase
 
         $this->assertFalse($plan['is_split']);
         $this->assertCount(1, $plan['lines']);
-        $this->assertEqualsWithDelta(-77.05, $plan['lines'][0]['amount'], self::TOLERANCE,
+        $this->assertEqualsWithDelta(-138.60, $plan['lines'][0]['amount'], self::TOLERANCE,
             'With split off the whole amount stays on one line (fee embedded).');
     }
 
