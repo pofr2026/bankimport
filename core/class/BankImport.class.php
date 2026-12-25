@@ -20,6 +20,7 @@ require_once DOL_DOCUMENT_ROOT.'/compta/bank/class/account.class.php';
 
 // Pure helpers shipped with the module — required manually because Dolibarr's
 // runtime does not register our composer PSR-4 autoloader.
+require_once __DIR__ . '/BankLineText.php';
 require_once __DIR__ . '/ImportKey.php';
 require_once __DIR__ . '/StatementSummary.php';
 require_once __DIR__ . '/StatementContinuity.php';
@@ -35,6 +36,7 @@ require_once __DIR__ . '/StatementValue.php';
 require_once __DIR__ . '/Reconcile/CalendarDate.php';
 require_once __DIR__ . '/Reconcile/EntryStatus.php';
 
+use BankImport\BankLineText;
 use BankImport\AccountModeStore;
 use BankImport\CsvRow;
 use BankImport\Reconcile\AccountModePolicy;
@@ -745,7 +747,9 @@ class BankImport extends CommonObject
     {
         $checks = array();
         foreach ($parsedStatements as $expectedStmt) {
-            $numReleve = (string) $expectedStmt['id'];
+            // Compared as stored: the lines carry the reference and the statement id without markup.
+            $expectedStmt = StatementSummary::withReferences($expectedStmt, [BankLineText::class, 'reference']);
+            $numReleve = BankLineText::reference((string) $expectedStmt['id']);
             $scopeEmpty = ($numReleve === '');
 
             // Read the actuals back — but only when the statement is scopable.
@@ -755,7 +759,7 @@ class BankImport extends CommonObject
             // the query and feed the gate an empty read instead.
             $read = $scopeEmpty
                 ? array('query_failed' => false, 'rows' => array())
-                : $this->readImportedRows($numReleve);
+                : $this->readImportedRows((string) $expectedStmt['id']);
 
             // Gate before verify(): a DB error, an unscopable statement (empty
             // <Id>), or zero rows under a real scope all collapse into a
@@ -794,20 +798,21 @@ class BankImport extends CommonObject
      * user-facing 'error' disposition stays generic and does not leak SQL or
      * schema structure to anyone holding the bankimport->import right.
      *
-     * Scoping is by num_releve = <Stmt><Id> on the configured account. The
+     * Scoping is by num_releve = <Stmt><Id> on the configured account, as BankLineText stores it or,
+     * for lines imported before, as the file gives it. The
      * per-entry handle is num_chq, where the import writes the CAMT.053
      * AcctSvcrRef (AGG-2); rows without it (none for Revolut) project to a
      * null ref and land in aggregate()'s unaddressable bucket.
      *
-     * @param string $numReleve The <Stmt><Id> used as num_releve at import time
+     * @param string $statementId The <Stmt><Id> of the file
      * @return array{query_failed: bool, rows: list<array{ref: ?string, amount: float}>}
      */
-    private function readImportedRows($numReleve)
+    private function readImportedRows($statementId)
     {
         $rows = array();
         $sql = "SELECT amount, num_chq FROM " . MAIN_DB_PREFIX . "bank"
             . " WHERE fk_account = " . ((int) $this->accountid)
-            . " AND num_releve = '" . $this->db->escape($numReleve) . "'";
+            . " AND num_releve IN ('" . $this->db->escape($statementId) . "', '" . $this->db->escape(BankLineText::reference($statementId)) . "')";
         $resql = $this->db->query($sql);
         if (!$resql) {
             // Surface the failure as query_failed (verify() would otherwise read
@@ -817,8 +822,8 @@ class BankImport extends CommonObject
             return array('query_failed' => true, 'rows' => $rows);
         }
         while ($obj = $this->db->fetch_object($resql)) {
-            $ref = ($obj->num_chq !== null && $obj->num_chq !== '') ? $obj->num_chq : null;
-            $rows[] = array('ref' => $ref, 'amount' => (float) $obj->amount);
+            $ref = BankLineText::reference((string) $obj->num_chq);
+            $rows[] = array('ref' => $ref !== '' ? $ref : null, 'amount' => (float) $obj->amount);
         }
         return array('query_failed' => false, 'rows' => $rows);
     }
@@ -1107,14 +1112,14 @@ class BankImport extends CommonObject
                     'VIR',
                     $line['label'],
                     $line['amount'],
-                    $plan['num_chq'],
+                    BankLineText::reference($plan['num_chq']),
                     null, // categorie
                     $user,
-                    $plan['owner_other'],
+                    BankLineText::name($plan['owner_other']),
                     $plan['bank_other'],
                     '',   // accountancycode (not used by the import)
                     $plan['datev'],
-                    $numReleve,
+                    $numReleve === null ? null : BankLineText::reference($numReleve),
                     null, // amount_main_currency
                     $plan['note']
                 );

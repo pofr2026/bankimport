@@ -2,6 +2,7 @@
 
 namespace BankImport;
 
+require_once __DIR__ . '/BankLineText.php';
 require_once __DIR__ . '/EntryRecognition.php';
 require_once __DIR__ . '/RegisterSql.php';
 
@@ -49,10 +50,12 @@ final class ImportedEntries
      */
     public function linesOf(array $plan): ?array
     {
-        $keys = implode(', ', array_map(fn(string $key): string => $this->quote($key), EntryRecognition::keysOf($plan)));
+        $list = fn(array $values): string => implode(', ', array_map(fn(string $value): string => $this->quote($value), $values));
+        // As stored by the import, or as in the file: by an earlier version or by hand.
+        $references = array_filter(array($plan['bank_ref'], BankLineText::reference($plan['bank_ref'])), static fn(string $value): bool => $value !== '');
         $rows = $this->select('SELECT rowid, amount, dateo, import_key, num_chq FROM ' . MAIN_DB_PREFIX . 'bank'
-            . ' WHERE fk_account = ' . $this->accountId . ' AND (import_key IN (' . $keys . ')'
-            . ($plan['bank_ref'] === '' ? '' : ' OR num_chq = ' . $this->quote($plan['bank_ref'])) . ')'
+            . ' WHERE fk_account = ' . $this->accountId . ' AND (import_key IN (' . $list(EntryRecognition::keysOf($plan)) . ')'
+            . ($references === array() ? '' : ' OR num_chq IN (' . $list($references) . ')') . ')'
             . ' ORDER BY rowid');
         return $rows === null ? null : array_map(static fn(object $row): array => array(
             'id' => (int) $row->rowid,

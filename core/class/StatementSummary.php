@@ -235,6 +235,32 @@ class StatementSummary
         return ctype_digit($text) ? (int) $text : null;
     }
 
+    /**
+     * One parsed statement with the reference of each entry as $stored gives it. Entries whose references
+     * become the same are added up, like a repeated reference in extractEntries(); an entry left without
+     * one is unaddressable.
+     *
+     * @param array<string, mixed> $stmt one element of parse()'s output list
+     * @param callable(string): string $stored
+     * @return array<string, mixed>
+     */
+    public static function withReferences(array $stmt, callable $stored): array
+    {
+        $entries = [];
+        foreach ($stmt['entries'] as $ref => $entry) {
+            $ref = $stored((string) $ref);
+            if ($ref === '') {
+                $stmt['unaddressable_entries'][] = $entry;
+            } elseif (isset($entries[$ref])) {
+                $entries[$ref]['signed'] += $entry['signed'];
+            } else {
+                $entries[$ref] = $entry;
+            }
+        }
+        $stmt['entries'] = $entries;
+        return $stmt;
+    }
+
     /** Unsigned gross sum, null when absent or not readable. */
     private static function floatOrNull(\SimpleXMLElement $parent, string $child): ?float
     {

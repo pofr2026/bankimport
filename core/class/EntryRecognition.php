@@ -3,6 +3,7 @@
 namespace BankImport;
 
 require_once __DIR__ . '/Amount.php';
+require_once __DIR__ . '/BankLineText.php';
 require_once __DIR__ . '/EntryPlan.php';
 require_once __DIR__ . '/ImportKey.php';
 
@@ -133,7 +134,12 @@ final class EntryRecognition
             $imported[$i]['amount'] += $fees[$i]['amount'] ?? 0.0;
         }
         $own = array(self::keyOf($plan), ...self::feeKeys($plan));
-        return array_merge($imported, array_values(array_filter($lines, static fn(array $line): bool => $line['num_chq'] === $plan['bank_ref']
+        // Nothing is left of a reference that is only markup; a line without a number is not its transaction.
+        $reference = BankLineText::reference($plan['bank_ref']);
+        if ($reference === '') {
+            return $imported;
+        }
+        return array_merge($imported, array_values(array_filter($lines, static fn(array $line): bool => BankLineText::reference($line['num_chq']) === $reference
             && !in_array($line['import_key'], $own, true))));
     }
 

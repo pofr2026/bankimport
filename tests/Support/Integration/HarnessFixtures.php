@@ -132,12 +132,15 @@ final class HarnessFixtures
         return [(int) $id, $login, $password];
     }
 
+    /** `banque->lire`: read bank accounts and lines. */
+    public const CORE_RIGHT_READ_BANK = 111;
+
     /**
      * A logged-in user who is not an administrator, with the rights of the module Dolibarr gave them on
      * creation plus $rights.
      *
      * @param \DoliDB      $db
-     * @param list<string> $rights   names of rights in the descriptor (`import`, `reconcile`, …)
+     * @param list<string|int> $rights names of rights in the descriptor (`import`, `reconcile`, …) or ids of the core
      * @param bool         $external linked to a third party, as a customer's account
      */
     public static function memberSession($db, \User $creator, array $rights, bool $external = false): HttpSession
@@ -149,7 +152,7 @@ final class HarnessFixtures
         }
         $defined = array_column((new \modBankImport($db))->rights, 0, 4);
         foreach ($rights as $right) {
-            if ($member->addrights($defined[$right]) <= 0) {
+            if ($member->addrights(is_int($right) ? $right : $defined[$right]) <= 0) {
                 throw new \RuntimeException('Right not granted: ' . $right);
             }
         }
