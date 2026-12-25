@@ -7,6 +7,11 @@
  * now, and the accounts with their fixture and number of imported entries.
  */
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit;
+}
+
 require __DIR__ . '/dolibarr.php';
 require_once DOL_DOCUMENT_ROOT . '/core/lib/admin.lib.php';
 // The older module's class and autoloader first, so its own code defines every class it uses
@@ -69,12 +74,17 @@ foreach ([HarnessFixtures::CAMT053_FILE, HarnessFixtures::CSV_FILE] as $fixture)
     $accounts[(string) $accountId] = ['fixture' => $fixture, 'imported' => $result['success']];
 }
 
+// A user created while the older module was active, with the rights it granted by default.
+[$member] = HarnessFixtures::createNonAdminUser($db, $user);
+
 // Rights the older descriptor created (2E added `reconcile`, D6-3 `ebics_fetch`): the test compares them after the update.
 $rights = HarnessFixtures::moduleRights($db);
 
 $state = [
     'from'          => (string) getenv('BI_HARNESS_UPGRADE_FROM'),
     'rights'        => $rights,
+    'member'        => $member,
+    'member_rights' => HarnessFixtures::grantedRights($db, $member),
     'accounts'      => $accounts,
     'snapshot'      => FinancialSnapshot::capture($db)->toArray(),
     'module_tables' => FinancialSnapshot::tableChecksums($db, HarnessFixtures::MODULE_TABLES),

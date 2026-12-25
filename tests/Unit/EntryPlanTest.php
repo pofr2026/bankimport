@@ -383,7 +383,7 @@ class EntryPlanTest extends TestCase
     {
         $ntry = $this->makeNtry(<<<'XML'
             <Ntry>
-              <Amt Ccy="CHF">15.02</Amt>
+              <Amt Ccy="CHF">100.00</Amt>
               <CdtDbtInd>CRDT</CdtDbtInd>
               <AcctSvcrRef>ref-qr-1</AcctSvcrRef>
               <NtryDtls><TxDtls>
@@ -393,7 +393,7 @@ class EntryPlanTest extends TestCase
                 </RltdPties>
                 <RmtInf><Strd>
                   <CdtrRefInf><Tp><CdOrPrtry><Prtry>QRR</Prtry></CdOrPrtry></Tp><Ref>210000000003139471430009017</Ref></CdtrRefInf>
-                  <AddtlRmtInf>//S1/10/TC1-2605-0158/11/260528</AddtlRmtInf>
+                  <AddtlRmtInf>//S1/10/FA-2601-0001/11/260131</AddtlRmtInf>
                 </Strd></RmtInf>
               </TxDtls></NtryDtls>
             </Ntry>
@@ -404,7 +404,7 @@ class EntryPlanTest extends TestCase
         $this->assertSame([
             'structured_ref'      => '210000000003139471430009017',
             'structured_ref_type' => 'QRR',
-            'invoice_ref_token'   => 'TC1-2605-0158',
+            'invoice_ref_token'   => 'FA-2601-0001',
             'counterparty_iban'   => 'CH9300762011623852957',
         ], $plan['line_ref']);
     }

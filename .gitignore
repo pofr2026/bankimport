@@ -1,5 +1,6 @@
 /vendor/
 /ebics/vendor/
+/dist/
 .env
 module_descriptor.json
 

@@ -20,6 +20,8 @@ Granice każdej poprawki:
 | --- | --- | --- |
 | 1 | odczyt kwot i dat według zapisu pliku (§2) | zrobiony 2026-12-25 |
 | 2 | jeden zapis wpisu przy równoczesnym imporcie i błędzie bazy (§3) | zrobiony 2026-12-25 |
+| 3 | rozpoznawanie wpisu, którego klucz już jest na rachunku (§4) | zrobiony 2026-12-25 |
+| 4 | tylko wpisy zaksięgowane przez bank (§5) | zrobiony 2026-12-25 |
 
 ## 2. Kwoty i daty według zapisu pliku
 
@@ -105,3 +107,90 @@ Kontrole: `vendor/bin/phpunit` 852 testy (9 pomijanych bez schematów ISO 20022)
 | G2PI2-8…10 | niskie | luki w testach (drugi import „już zaimportowane”, wpis z opłatą, błąd HTTP) | poprawione |
 | G2PI2-11…13 | niskie, info | opisy i dokumenty stanu | poprawione |
 | G2PI2-14 | info | przekroczony czas blokady czeka przy każdym wpisie osobno | zostaje: wymaga wiersza rachunku trzymanego dłużej niż limit bazy |
+
+## 4. Rozpoznawanie wpisu, którego klucz już jest
+
+Klucz wpisu z `AcctSvcrRef` powstaje z samej referencji, a banki nadają jedną referencję kilku operacjom (płatność i jej storno, wpisy paczki). Dotąd każda następna znikała jako „już zaimportowane”. Klucz zostaje bez zmian; o tym, czym jest znaleziona linia, rozstrzyga czysta klasa `core/class/EntryRecognition.php` na liniach z `ImportedEntries::linesOf()`, tak samo w podglądzie (z liniami, które zapisze ten sam plik) i w zapisie. Zasada: **linia oznacza jedną operację, więc odpowiada jej najwyżej jeden wpis pliku**; co zostaje bez linii, jest nazwane, nigdy pominięte jako „już zaimportowane”.
+
+| Wynik | Kiedy | Co widzi użytkownik |
+| --- | --- | --- |
+| `new` | brak linii z kluczem wpisu | zapis |
+| `duplicate` | bez referencji: klucz się zgadza; z referencją: wolna linia z tą samą kwotą netto (linia z importu razem z jej linią opłaty albo linia wpisana ręcznie z referencją jako numerem) i tym samym dniem | „już zaimportowane” |
+| `repeated` | te same dane co wcześniejszy wpis pliku, a wolnej linii już nie ma | informacja z numerami wpisów |
+| `changed` | wolna linia z importu ma inną kwotę w tym samym kierunku i dniu albo tę samą kwotę innego dnia | informacja z numerem linii, obie możliwości: zmiana ręczna albo inna operacja |
+| `conflict` | pozostałe wpisy z tą referencją | błąd z numerem linii, reszta pliku importowana |
+| `misread` | wiersz CSV zapisany dawniej z kwotą źle odczytaną (§2) | błąd z numerem linii |
+
+### 4.1 Kryteria
+
+| Id | Kryterium | Dowód |
+| --- | --- | --- |
+| PI-10 | storno z referencją płatności to błąd wpisu, w tym samym i w osobnym pliku; nic nie jest zapisane drugi raz | `ImportRecognizesEntriesTest::test_a_reversal_…`, `EntryRecognitionTest` |
+| PI-11 | ponowny import tego samego pliku, inne ustawienie podziału opłat i linia zmieniona ręcznie nie dają błędu ani drugiego zapisu | `::test_the_same_file_with_the_other_fee_setting_…`, `::test_a_line_changed_by_hand_…`, `EntryRecognitionTest` |
+| PI-12 | operacja wpisana ręcznie z referencją banku kończy konflikt | `::test_a_transaction_entered_by_hand_…` |
+| PI-13 | powtórzenie w jednym pliku ma własny komunikat, w podglądzie i imporcie | `::test_identical_rows_of_one_file_…` |
+| PI-14 | wiersz zapisany dawniej ze złą kwotą nie dostaje drugiej linii obok błędnej | `::test_a_row_imported_earlier_with_a_misread_amount_…` |
+| PI-15 | ekran nazywa konflikt i powtórzenie i nadal importuje resztę pliku | `::test_the_page_names_the_conflict_…` |
+
+Red (przed poprawką): storno i drugi wpis paczki w podglądzie i imporcie „duplicate”; powtórzenia bez odróżnienia; linia zmieniona ręcznie bez informacji.
+
+### 4.2 Decyzje
+
+- **PI-h: konfliktu import nie zapisuje.** Druga linia pod tym samym kluczem wymagałaby zmiany znaczenia klucza (poza zgodą). Operator wpisuje ją ręcznie z tym samym numerem.
+- **PI-i: konflikt nie wstrzymuje pliku**, inaczej niż błąd odczytu (PI-e): plik jest czytelny, a banku nie da się poprosić o inną referencję, więc wstrzymany wyciąg nigdy nie dałby się zaimportować.
+- **PI-j: możliwa zmiana ręczna to informacja, nie błąd.** Z samych danych nie widać, czy ktoś zmienił linię, czy bank użył referencji dwa razy; błąd przy każdym ponownym imporcie byłby fałszywym alarmem, a cisza ukrywałaby drugą możliwość.
+- **PI-k: dzień musi się zgadzać dokładnie**, z dniem zapisanym przez bank albo z dniem tej samej chwili na tym serwerze (tak zapisywały wcześniejsze wersje). Tolerancja dnia ukrywałaby taką samą operację następnego dnia.
+- **PI-l: rozpoznanie dawnej złej kwoty liczy też klucz, który zbudowała starsza wersja.** Bez tego poprawka z §2 dopisałaby przy ponownym imporcie drugą, poprawną linię obok błędnej.
+
+### 4.3 Kontrole i bramki
+
+Kontrole: `vendor/bin/phpunit` 890 testów (9 pomijanych bez schematów ISO 20022); pełne integracyjne na harnessach 24.0.4 z MariaDB 11.4 i 24.0.2 z MariaDB 11.8: po 175 zielonych; `php -l` na PHP 8.0 czysto. Bramka 1 (sesja): klucz importu, schemat i tryb `reconcile` nietknięte. Bramka 2 (jeden recenzent Opus, tylko odczyt): 2 wysokie, 2 średnie, 5 niskich, 2 informacyjne.
+
+| Id | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2PI3-1 | wysokie | jedna linia ręczna albo przypadkowa suma linii kończyła konflikt kilku wpisów po cichu | poprawione: linia odpowiada jednemu wpisowi, kwota i dzień muszą się zgadzać, bez sum; testy |
+| G2PI3-2 | wysokie | „powtórzone” liczone z samego klucza: płatność po stornie w odwrotnej kolejności wyglądała na powtórzenie | poprawione: porównanie danych wpisów; testy odwrotnej kolejności |
+| G2PI3-3 | średnie | wpisanie ręczne nie kończyło konfliktu przy tej samej kwocie innego dnia | poprawione, test |
+| G2PI3-4 | średnie | porównanie kwoty głównej bez opłaty myliło różne operacje | poprawione: tylko kwota netto; każdy przypadek testowany z podziałem i bez |
+| G2PI3-5 | niskie | `misread` mógł wskazać poprawną linię innego wiersza | poprawione: linia zajęta przez inny wiersz się nie liczy; tekst nazywa tę możliwość |
+| G2PI3-6…7 | niskie | teksty `changed` i `repeated` bez drugiej możliwości | poprawione |
+| G2PI3-8…9 | niskie | nieaktualne komentarze, słabsze testy | poprawione |
+| G2PI3-10 | info | osobny błąd na każdy wpis przy banku ze stałą referencją | poprawione: jeden tekst z listą wpisów |
+| G2PI3-11 | info | brak wczytania języka | poprawione |
+
+## 5. Tylko wpisy zaksięgowane przez bank
+
+Import zapisywał jako linię także wpisy, których bank jeszcze nie zaksięgował. Regułę R7 trybu `reconcile` (`tryb-uzgadniaj.md` §7) stosuje teraz też import: status czyta wspólna klasa `core/class/Reconcile/EntryStatus.php`, wydzielona z `CamtParser` bez zmiany zachowania; wiersz CSV rozpoznaje `CsvRow::isNotBooked()`.
+
+### 5.1 Kryteria
+
+| Id | Kryterium | Dowód |
+| --- | --- | --- |
+| PI-16 | wpis CAMT o statusie innym niż `BOOK` (tekst `Sts` w .04, `Sts/Cd` albo `Sts/Prtry` w .08) nie jest zapisywany; podgląd i import podają liczbę i numery | `ImportOnlyBookedEntriesTest`, `EntryStatusTest` |
+| PI-17 | wpis bez `Sts` albo z pustym jest importowany jak dotąd | oba testy |
+| PI-18 | wiersz CSV z „vorgemerkt” w kolumnie `Info` jest pomijany z komunikatem, także gdy nie ma dnia księgowania; bez tej kolumny jak dotąd | `ImportOnlyBookedEntriesTest`, także wiersz bez kolumny |
+| PI-19 | kontrola po imporcie nie oczekuje pominiętych wpisów; sumy `TxsSummry` wyciągu z takimi wpisami są „nie do sprawdzenia” | `EntryStatusTest::test_the_summary_…`, `ImportOnlyBookedEntriesTest` |
+| PI-20 | ten sam wpis w późniejszym wyciągu jako `BOOK` jest zapisywany raz | `::test_the_entry_is_imported_once_it_is_booked` |
+
+Red (przed poprawką, 4 z 4 czerwone): .04, .08 i CSV zapisywały niezaksięgowane wpisy jako linie.
+
+### 5.2 Decyzje
+
+- **PI-m: każdy podany status inny niż `BOOK` znaczy „niezaksięgowany”**, także `FUTR` i kod własny banku, jak w R7. `Sts` bez czytelnej treści (niezgodny ze schematem) liczy się jak brak statusu. Pominięcie jest widoczne, więc nieznany kod nie znika po cichu.
+- **PI-n: linie zapisane wcześniej zostają, ale są nazwane.** Przy ponownym wczytaniu pliku komunikat podaje numer linii, która już stoi za niezaksięgowanym wpisem (`noteNotBooked()`); samo `llx_bank` nie przechowuje statusu, więc bez pliku nie da się ich znaleźć. Gdy bank księguje taki wpis z innym dniem lub kwotą, teksty `changed` i `conflict` wymieniają też tę przyczynę, żeby operacja nie została wpisana drugi raz.
+- **PI-o: sumy `TxsSummry` nie są przeliczane.** Plik nie mówi, czy bank wliczył do nich wpisy niezaksięgowane; porównanie dawałoby fałszywą niezgodność albo fałszywą zgodność.
+
+### 5.3 Kontrole i bramki
+
+Kontrole: `vendor/bin/phpunit` 915 testów (9 pomijanych bez schematów ISO 20022); pełne integracyjne na harnessach 24.0.4 z MariaDB 11.4 i 24.0.2 z MariaDB 11.8: po 184 zielone; `php -l` na PHP 8.0 czysto. Bramka 1 (sesja): klucz importu, schemat i wynik `CamtParser` nietknięte. Bramka 2 (jeden recenzent Opus, tylko odczyt): 0 wysokich, 2 średnie, 5 niskich, 2 informacyjne.
+
+| Id | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2PI4-1 | średnie | dawne linie z wpisów niezaksięgowanych w większości przypadków nie były nigdzie pokazane | poprawione: komunikat podaje numer linii, także w podglądzie i dla CSV; test |
+| G2PI4-2 | średnie | teksty `changed` i `conflict` mogły skłonić do drugiego wpisania takiej operacji | poprawione: wymieniają tę przyczynę |
+| G2PI4-3…4 | niskie | dwa teksty strony podawały nieprawdziwą przyczynę | poprawione |
+| G2PI4-5 | niskie | README bez statusu i kolumny `Info` | poprawione |
+| G2PI4-6 | niskie | testy słabsze niż opis (brak kolumny, ponowny import, dokładne wyniki kontroli) | poprawione |
+| G2PI4-7 | niskie | nieaktualne komentarze | poprawione |
+| G2PI4-8 | info | `Sts` bez czytelnej treści | bez zmiany, opisane w PI-m |
+| G2PI4-9 | info | rada dla wpisów tylko informacyjnych | poprawione |

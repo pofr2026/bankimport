@@ -57,7 +57,7 @@ final class ImportRunner
      * plan to writePlan().
      *
      * @param \DoliDB $db
-     * @return true|string writePlan()'s result
+     * @return true|array|string writePlan()'s result
      */
     public static function writeFirstCamtEntry($db, int $accountId, string $fixture)
     {
@@ -73,7 +73,7 @@ final class ImportRunner
         if (!isset($planned['plan'])) {
             throw new \RuntimeException('Fixture entry not plannable: ' . ($planned['error'] ?? ''));
         }
-        return self::invoke($import, 'writePlan', [$planned['plan'], (string) $stmt->Id]);
+        return self::invoke($import, 'writePlan', [$planned['plan'], (string) $stmt->Id, new \BankImport\EntryRecognition()]);
     }
 
     /**

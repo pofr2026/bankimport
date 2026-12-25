@@ -26,6 +26,9 @@ final class HarnessFixtures
     /** Entity id no harness object uses: an account there stands for "another company" (UZG-05). */
     public const FOREIGN_ENTITY = 2;
 
+    /** Third party id of an external user's account. */
+    private const EXTERNAL_THIRD_PARTY = 1;
+
     /** Fixture files used by the D4 tests, relative to tests/fixtures. */
     public const CAMT053_FILE = 'note-iban/camt053_note.xml';
     public const CSV_FILE = 'note-iban/statement.csv';
@@ -130,6 +133,45 @@ final class HarnessFixtures
     }
 
     /**
+     * A logged-in user who is not an administrator, with the rights of the module Dolibarr gave them on
+     * creation plus $rights.
+     *
+     * @param \DoliDB      $db
+     * @param list<string> $rights   names of rights in the descriptor (`import`, `reconcile`, …)
+     * @param bool         $external linked to a third party, as a customer's account
+     */
+    public static function memberSession($db, \User $creator, array $rights, bool $external = false): HttpSession
+    {
+        [$id, $login, $password] = self::createNonAdminUser($db, $creator);
+        $member = new \User($db);
+        if ($member->fetch($id) <= 0) {
+            throw new \RuntimeException('Fixture user not read: ' . $member->error);
+        }
+        $defined = array_column((new \modBankImport($db))->rights, 0, 4);
+        foreach ($rights as $right) {
+            if ($member->addrights($defined[$right]) <= 0) {
+                throw new \RuntimeException('Right not granted: ' . $right);
+            }
+        }
+        if ($external) {
+            self::makeExternal($db, $id);
+        }
+        return HttpSession::loginAs($login, $password);
+    }
+
+    /**
+     * Links a user to a third party. The row is enough for `$user->socid`; no third party has to exist.
+     *
+     * @param \DoliDB $db
+     */
+    public static function makeExternal($db, int $userId): void
+    {
+        if (!$db->query('UPDATE ' . MAIN_DB_PREFIX . 'user SET fk_soc = ' . self::EXTERNAL_THIRD_PARTY . ' WHERE rowid = ' . $userId)) {
+            throw new \RuntimeException('Fixture user not linked: ' . $db->lasterror());
+        }
+    }
+
+    /**
      * Rights of the module in Dolibarr (`perms`), in the order of their ids (upgrade scenario: 2E, D6-3).
      *
      * @param \DoliDB $db
@@ -137,7 +179,16 @@ final class HarnessFixtures
      */
     public static function moduleRights($db): array
     {
-        $resql = $db->query('SELECT perms FROM ' . MAIN_DB_PREFIX . "rights_def WHERE module = 'bankimport' ORDER BY id");
+        return self::perms($db, 'SELECT perms FROM ' . MAIN_DB_PREFIX . "rights_def WHERE module = 'bankimport' ORDER BY id");
+    }
+
+    /**
+     * @param \DoliDB $db
+     * @return list<string>
+     */
+    private static function perms($db, string $sql): array
+    {
+        $resql = $db->query($sql);
         if (!$resql) {
             throw new \RuntimeException('Rights not read: ' . $db->lasterror());
         }
@@ -146,6 +197,18 @@ final class HarnessFixtures
             $rights[] = (string) $row->perms;
         }
         return $rights;
+    }
+
+    /**
+     * Rights of the module given to one user (`perms`), in the order of their ids.
+     *
+     * @param \DoliDB $db
+     * @return list<string>
+     */
+    public static function grantedRights($db, int $userId): array
+    {
+        return self::perms($db, 'SELECT d.perms FROM ' . MAIN_DB_PREFIX . 'user_rights AS u INNER JOIN ' . MAIN_DB_PREFIX
+            . "rights_def AS d ON d.id = u.fk_id AND d.entity = u.entity WHERE d.module = 'bankimport' AND u.fk_user = " . $userId . ' ORDER BY d.id');
     }
 
     /** @param \DoliDB $db */

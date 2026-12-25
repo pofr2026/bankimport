@@ -30,9 +30,9 @@
 // ---------------------------------------------------------------------------
 // CLI bootstrap
 // ---------------------------------------------------------------------------
-if (substr(php_sapi_name(), 0, 3) !== 'cli') {
-	echo "This spike must be run from the CLI.\n";
-	exit(1);
+if (PHP_SAPI !== 'cli') {
+	http_response_code(403);
+	exit;
 }
 if (!defined('NOSESSION')) {
 	define('NOSESSION', '1');
@@ -58,7 +58,7 @@ require_once DOL_DOCUMENT_ROOT.'/fourn/class/paiementfourn.class.php';
 // ---------------------------------------------------------------------------
 // Shared fixture configuration (no magic numbers inline — spec principle #3)
 // ---------------------------------------------------------------------------
-const TEST_ACCOUNT_ID   = 2;       // PostF-CHF (company currency = CHF, account currency = CHF)
+const TEST_ACCOUNT_ID   = 2;       // a CHF account of the test instance (company currency = CHF)
 const PAYMENT_MODE_ID   = 2;       // llx_c_paiement VIR (Credit Transfer)
 const PAYMENT_MODE_CODE = 'VIR';
 const IMPORTED_LABEL    = 'SPIKE1-IMPORTED-CAMT';   // marker for the synthetic imported bank line
@@ -71,7 +71,7 @@ function flow_config($type)
 {
 	$flows = array(
 		'sales' => array(
-			'invoice_id'     => 240,                  // open sales invoice TC1-2605-0158, 15.02 CHF
+			'invoice_id'     => 1,                     // an open sales invoice of the test instance
 			'invoice_class'  => 'Facture',
 			'payment_class'  => 'Paiement',
 			'bank_mode'      => 'payment',            // addPaymentToBank() mode
@@ -84,7 +84,7 @@ function flow_config($type)
 			'pf_fk_payment'  => 'fk_paiement',
 		),
 		'supplier' => array(
-			'invoice_id'     => 5,                     // open supplier invoice SI2602-0001, 675.65 CHF
+			'invoice_id'     => 1,                     // an open supplier invoice of the test instance
 			'invoice_class'  => 'FactureFournisseur',
 			'payment_class'  => 'PaiementFourn',
 			'bank_mode'      => 'payment_supplier',

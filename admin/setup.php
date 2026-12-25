@@ -60,12 +60,14 @@ if (!$res) {
 require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
 require_once __DIR__ . '/../core/class/BankImport.class.php';
 require_once __DIR__ . '/../core/class/AccountModeStore.php';
+require_once __DIR__ . '/../core/class/PageAccess.php';
 
 use BankImport\AccountModeStore;
+use BankImport\PageAccess;
 use BankImport\Reconcile\AccountModePolicy;
 
 // Security check
-if (!$user->admin) {
+if (!PageAccess::administers($user)) {
     accessforbidden();
 }
 

@@ -2,10 +2,11 @@
 
 namespace BankImport;
 
+require_once __DIR__ . '/EntryRecognition.php';
 require_once __DIR__ . '/RegisterSql.php';
 
 /**
- * What the import already wrote to one bank account (docs/specs/poprawki-importu.md §3). Reads
+ * What the import already wrote to one bank account (docs/specs/poprawki-importu.md §3, §4). Reads
  * `llx_bank` only; every write stays in BankImport::writePlan().
  *
  * The account scope is essential: a Revolut FX swap between the user's own accounts (e.g. "Main EUR
@@ -38,11 +39,27 @@ final class ImportedEntries
         return $this->lockAccount($this->accountId);
     }
 
-    /** Whether the entry with this import key is in the account; null when the database did not answer. */
-    public function has(string $importKey): ?bool
+    /**
+     * Lines of the account that the plan may be about: with one of its import keys or, for an entry with
+     * a bank reference, with that reference as their number (EntryRecognition decides).
+     *
+     * @param array $plan plan as described in EntryRecognition
+     * @return list<array{id: int, amount: float, date: string, import_key: string, num_chq: string}>|null
+     *         oldest first; null when the database did not answer
+     */
+    public function linesOf(array $plan): ?array
     {
-        $rows = $this->select('SELECT rowid FROM ' . MAIN_DB_PREFIX . 'bank WHERE fk_account = ' . $this->accountId
-            . ' AND import_key = ' . $this->quote($importKey));
-        return $rows === null ? null : $rows !== [];
+        $keys = implode(', ', array_map(fn(string $key): string => $this->quote($key), EntryRecognition::keysOf($plan)));
+        $rows = $this->select('SELECT rowid, amount, dateo, import_key, num_chq FROM ' . MAIN_DB_PREFIX . 'bank'
+            . ' WHERE fk_account = ' . $this->accountId . ' AND (import_key IN (' . $keys . ')'
+            . ($plan['bank_ref'] === '' ? '' : ' OR num_chq = ' . $this->quote($plan['bank_ref'])) . ')'
+            . ' ORDER BY rowid');
+        return $rows === null ? null : array_map(static fn(object $row): array => array(
+            'id' => (int) $row->rowid,
+            'amount' => (float) $row->amount,
+            'date' => (string) $row->dateo,
+            'import_key' => (string) $row->import_key,
+            'num_chq' => (string) $row->num_chq,
+        ), $rows);
     }
 }

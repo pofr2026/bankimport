@@ -10,6 +10,7 @@ require_once __DIR__ . '/../RemittanceRef.php';
 require_once __DIR__ . '/Money.php';
 require_once __DIR__ . '/CalendarDate.php';
 require_once __DIR__ . '/CanonicalDocument.php';
+require_once __DIR__ . '/EntryStatus.php';
 require_once __DIR__ . '/CamtParseResult.php';
 
 /**
@@ -382,19 +383,11 @@ final class CamtParser
         );
     }
 
-    /**
-     * Status wpisu: tekst `Sts` w wersji .04, zagnieżdżony kod `Sts/Cd` (albo `Sts/Prtry`)
-     * w wersji .08 (§9.4). Odczyt jest wspólny dla obu wersji, żeby ta sama treść dawała
-     * ten sam model.
-     */
+    /** Status wpisu (EntryStatus): wspólny dla obu wersji, żeby ta sama treść dawała ten sam model (§9.4). */
     private function status(\DOMElement $entry): ?string
     {
         $status = $this->child($entry, 'Sts');
-        if ($status === null) {
-            return null;
-        }
-        return $this->text($status, 'Cd') ?? $this->text($status, 'Prtry')
-            ?? ($status->getElementsByTagName('*')->length === 0 ? $this->text($status) : null);
+        return $status === null ? null : EntryStatus::of($status);
     }
 
     private function detail(

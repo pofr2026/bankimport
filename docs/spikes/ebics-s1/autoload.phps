@@ -1,5 +1,10 @@
 <?php
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit;
+}
+
 // Minimal PSR-4 autoloader (no composer): library src + test helpers.
 spl_autoload_register(static function (string $class): void {
     $map = [

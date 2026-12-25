@@ -27,16 +27,19 @@ require_once __DIR__ . '/StoredStatements.php';
 require_once __DIR__ . '/FeeSplitter.php';
 require_once __DIR__ . '/EntryPlan.php';
 require_once __DIR__ . '/ImportedEntries.php';
+require_once __DIR__ . '/EntryRecognition.php';
 require_once __DIR__ . '/IbanPseudonymizer.php';
 require_once __DIR__ . '/AccountModeStore.php';
 require_once __DIR__ . '/CsvRow.php';
 require_once __DIR__ . '/StatementValue.php';
 require_once __DIR__ . '/Reconcile/CalendarDate.php';
+require_once __DIR__ . '/Reconcile/EntryStatus.php';
 
 use BankImport\AccountModeStore;
 use BankImport\CsvRow;
 use BankImport\Reconcile\AccountModePolicy;
 use BankImport\Reconcile\CalendarDate;
+use BankImport\Reconcile\EntryStatus;
 use BankImport\StatementValue;
 use BankImport\ImportKey;
 use BankImport\StatementSummary;
@@ -45,6 +48,7 @@ use BankImport\StoredStatements;
 use BankImport\FeeSplitter;
 use BankImport\EntryPlan;
 use BankImport\ImportedEntries;
+use BankImport\EntryRecognition;
 use BankImport\IbanPseudonymizer;
 
 /**
@@ -67,6 +71,15 @@ class BankImport extends CommonObject
 
     /** Prefix of the language keys that explain why one entry or row of a file is not imported. */
     private const ENTRY_ERROR_KEY = 'BANKIMPORT_EntryError_';
+
+    /** Prefix of the language keys about an entry that is not written (+ EntryRecognition verdict or NOT_BOOKED). */
+    private const RECOGNIZED_KEY = 'BANKIMPORT_Recognized_';
+
+    /** Reason of note() for an entry the bank has not booked yet, next to the EntryRecognition verdicts. */
+    private const NOT_BOOKED = 'not_booked';
+
+    /** Verdicts that mean an error of the entry; the other ones are normal or worth a notice. */
+    private const RECOGNITION_ERRORS = array(EntryRecognition::CONFLICT, EntryRecognition::MISREAD);
 
     /** StatementValue code of a camt entry => suffix of its ENTRY_ERROR_KEY. */
     private const CAMT_VALUE_ERRORS = array(
@@ -125,7 +138,8 @@ class BankImport extends CommonObject
         'counterparty_name' => 11,
         'counterparty_iban' => 12,
         'counterparty_bic' => 13,
-        'amount' => 14
+        'amount' => 14,
+        'info' => 16
     );
 
     /**
@@ -275,14 +289,16 @@ class BankImport extends CommonObject
      * The format is detected automatically.
      *
      * @param string $filename File path
-     * @return array Array with success count, skipped count and errors
+     * @return array success and skipped (already imported) count, errors and notices (texts); for camt
+     *               also verification and continuity
      */
     public function processFile($filename)
     {
         $result = array(
             'success' => 0,
             'errors' => array(),
-            'skipped' => 0
+            'skipped' => 0,
+            'notices' => array()
         );
 
         // Validate account ID is set
@@ -349,12 +365,19 @@ class BankImport extends CommonObject
         }
 
         $row = 0;
+        $recognition = new EntryRecognition();
+        $noted = array();
         while (($data = CsvRow::read($handle)) !== FALSE) {
             $row++;
             if ($row == 1) continue; // Skip header
 
             // Convert encoding if needed
             $data = $this->convertEncoding($data);
+
+            if ($this->isCsvRowNotBooked($data)) {
+                $this->noteNotBooked($noted, $this->validateRow($data, $row) ? $this->planCsvRowData($data) : array(), $row);
+                continue;
+            }
 
             // Validate data
             if (!$this->validateRow($data, $row)) {
@@ -363,46 +386,42 @@ class BankImport extends CommonObject
             }
 
             // Process row
-            $importResult = $this->processRow($data, $row);
-            if ($importResult === true) {
-                $result['success']++;
-            } elseif ($importResult === 'skipped') {
-                $result['skipped']++;
-            } else {
-                $result['errors'][] = "Row $row: " . $importResult;
-            }
+            $this->countResult($result, $noted, $this->processRow($data, $recognition), 'Row', $row);
         }
 
         fclose($handle);
-        return $result;
+        return $this->withNotedTexts($result, $noted);
     }
 
     /**
      * Dry-run: parse a statement file and return the line(s) that WOULD be written, each marked
-     * 'new' or 'duplicate' (per target account), WITHOUT touching the database. The preview UI
+     * with its EntryRecognition verdict (per target account), WITHOUT touching the database. The preview UI
      * renders this so a wrong account or wrong file is caught before anything is committed. It
      * uses the same loaders and the same EntryPlan as the real import, so preview == commit.
      *
      * Fee splitting follows $this->splitFeesEnabled() — set it via setSplitFees() beforehand
      * (the same single source the real import uses).
      *
+     * An error stops the whole file on the import page. A conflict does not: the other entries can be
+     * imported, and the entry itself is an error of the import too.
+     *
      * @param string $filename
-     * @return array{rows: array, new: int, duplicate: int, split: int, errors: array}
+     * @return array{rows: array, new: int, duplicate: int, split: int, errors: array, conflicts: array, notices: array}
      */
     public function buildPreview($filename)
     {
-        $preview = array('rows' => array(), 'new' => 0, 'duplicate' => 0, 'split' => 0, 'errors' => array());
+        $preview = array('rows' => array(), 'new' => 0, 'duplicate' => 0, 'split' => 0, 'errors' => array(),
+            'conflicts' => array(), 'notices' => array());
 
         if (empty($this->accountid) || $this->accountid <= 0) {
             $preview['errors'][] = 'No valid bank account selected';
             return $preview;
         }
 
-        // import_keys already planned in THIS file, so two identical rows in one statement (a CSV
-        // without a transaction id can collide on the composite key) are flagged the same way the
-        // commit would treat them: the first is new, the rest duplicates. Keeps preview == commit
-        // (writePlan would skip the later ones once the first is written).
-        $seen = array();
+        // A later entry of the file meets here the lines planned for the earlier ones, as in the commit,
+        // where they are written by then. Keeps preview == commit.
+        $recognition = new EntryRecognition();
+        $noted = array();
 
         if ($this->detectFormat($filename) === 'xml') {
             $error = '';
@@ -416,14 +435,16 @@ class BankImport extends CommonObject
             foreach ($xml->BkToCstmrStmt->Stmt as $stmt) {
                 foreach ($stmt->Ntry as $ntry) {
                     $idx++;
+                    if (EntryStatus::isNotBooked($ntry)) {
+                        $this->noteNotBooked($noted, $this->planXmlNtry($ntry), $idx);
+                        continue;
+                    }
                     $planned = $this->planXmlNtry($ntry);
                     if (isset($planned['error'])) {
                         $preview['errors'][] = "Entry $idx: " . $planned['error'];
                         continue;
                     }
-                    if (!$this->appendPreviewRows($preview, $planned['plan'], $seen)) {
-                        $preview['errors'][] = "Entry $idx: " . $this->entryErrorText('database');
-                    }
+                    $this->appendPreviewRows($preview, $noted, $planned['plan'], $recognition, 'Entry', $idx);
                 }
             }
             if ($idx === 0) {
@@ -440,6 +461,10 @@ class BankImport extends CommonObject
                 $row++;
                 if ($row == 1) continue; // header
                 $data = $this->convertEncoding($data);
+                if ($this->isCsvRowNotBooked($data)) {
+                    $this->noteNotBooked($noted, $this->validateRow($data, $row) ? $this->planCsvRowData($data) : array(), $row);
+                    continue;
+                }
                 if (!$this->validateRow($data, $row)) {
                     $preview['errors'][] = "Row $row: " . $this->error;
                     continue;
@@ -449,36 +474,41 @@ class BankImport extends CommonObject
                     $preview['errors'][] = "Row $row: " . $planned['error'];
                     continue;
                 }
-                if (!$this->appendPreviewRows($preview, $planned['plan'], $seen)) {
-                    $preview['errors'][] = "Row $row: " . $this->entryErrorText('database');
-                }
+                $this->appendPreviewRows($preview, $noted, $planned['plan'], $recognition, 'Row', $row);
             }
             fclose($handle);
         }
 
+        ['errors' => $preview['conflicts'], 'notices' => $preview['notices']] = $this->notedTexts($noted);
         return $preview;
     }
 
     /**
-     * Append a plan's line(s) to the preview accumulator, tagging each with its duplicate status.
-     * The whole entry's status is decided by the principal line's key — the key writePlan dedups
-     * on — checked against BOTH the database (already imported) and the keys seen earlier in this
-     * same file (intra-file duplicate), so the preview's "duplicate" flag matches what a commit
-     * would skip.
+     * Append a plan's line(s) to the preview accumulator, tagging each with the verdict about the
+     * entry: the same EntryRecognition the commit asks, on the lines in the database and those this
+     * file will have written by then.
      *
-     * @param array $preview Accumulator (by reference).
-     * @param array $plan    A plan from EntryPlan.
-     * @param array $seen    Principal keys already planned in this file (by reference).
-     * @return bool False when the database could not say whether the entry is already imported.
+     * @param array       $preview Accumulator (by reference).
+     * @param array       $noted   Entries worth a notice, see note() (by reference).
+     * @param array       $plan    A plan of planXmlNtry() or planCsvRowData().
+     * @param EntryRecognition $recognition of this run.
+     * @param string      $unit    'Entry' or 'Row', with $number the place in the file.
+     * @param int         $number
+     * @return void
      */
-    private function appendPreviewRows(&$preview, $plan, &$seen)
+    private function appendPreviewRows(&$preview, &$noted, $plan, EntryRecognition $recognition, $unit, $number)
     {
-        $principalKey = $plan['lines'][0]['import_key'];
-        $duplicate = isset($seen[$principalKey]) ? true : $this->importedEntries()->has($principalKey);
-        if ($duplicate === null) {
-            return false;
+        $stored = $this->importedEntries()->linesOf($plan);
+        if ($stored === null) {
+            $preview['errors'][] = "$unit $number: " . $this->entryErrorText('database');
+            return;
         }
-        $seen[$principalKey] = true;
+        $found = $recognition->judge($plan, $stored);
+        $isNew = ($found['verdict'] === EntryRecognition::NEW);
+        if ($isNew) {
+            $recognition->planned($plan);
+        }
+        $this->note($noted, $found, $number);
 
         if ($plan['is_split']) {
             $preview['split']++;
@@ -489,17 +519,110 @@ class BankImport extends CommonObject
                 'owner'    => $plan['owner_other'],
                 'label'    => $line['label'],
                 'amount'   => $line['amount'],
-                'status'   => $duplicate ? 'duplicate' : 'new',
+                'status'   => $found['verdict'],
                 'is_fee'   => $line['is_fee'],
                 'is_split' => $plan['is_split'],
             );
-            if ($duplicate) {
-                $preview['duplicate']++;
-            } else {
-                $preview['new']++;
-            }
+            // The summary of the page: lines to be written, lines left alone.
+            $preview[$isNew ? 'new' : 'duplicate']++;
         }
-        return true;
+    }
+
+    /**
+     * Adds the outcome of one entry to the result of processFile().
+     *
+     * @param array             $result  Accumulator (by reference).
+     * @param array             $noted   Entries worth a notice, see note() (by reference).
+     * @param true|array|string $outcome of writePlan(), or the error of the planner
+     * @param string            $unit    'Entry' or 'Row', with $number the place in the file.
+     * @param int               $number
+     * @return void
+     */
+    private function countResult(&$result, &$noted, $outcome, $unit, $number)
+    {
+        if ($outcome === true) {
+            $result['success']++;
+        } elseif (is_string($outcome)) {
+            $result['errors'][] = "$unit $number: " . $outcome;
+        } else {
+            $result['skipped'] += (int) ($outcome['verdict'] === EntryRecognition::DUPLICATE);
+            $this->note($noted, $outcome, $number);
+        }
+    }
+
+    /**
+     * Collects the entries that are left alone for a reason the user should know: one text per reason
+     * with all their places, not one per entry.
+     *
+     * @param array<string, list<string>> $noted  verdict => places (by reference)
+     * @param array                       $found  EntryRecognition::judge()
+     * @param int                         $number place in the file
+     * @return void
+     */
+    private function note(&$noted, $found, $number)
+    {
+        if ($found['verdict'] === EntryRecognition::REPEATED) {
+            $noted[$found['verdict']][] = (string) $number;
+        } elseif (!in_array($found['verdict'], array(EntryRecognition::NEW, EntryRecognition::DUPLICATE), true)) {
+            $noted[$found['verdict']][] = $number . ' (' . $this->lineText($found['line']) . ')';
+        }
+    }
+
+    /**
+     * Notes an entry the bank has not booked yet, with the line that already stands for it: an earlier
+     * version imported such entries too.
+     *
+     * @param array<string, list<string>> $noted   see note()
+     * @param array                       $planned result of planXmlNtry() or planCsvRowData(); no plan: no line
+     * @param int                         $number  place in the file
+     * @return void
+     */
+    private function noteNotBooked(&$noted, $planned, $number)
+    {
+        $stored = isset($planned['plan']) ? $this->importedEntries()->linesOf($planned['plan']) : null;
+        // Judged on its own: it must not take the line of a booked entry of the file.
+        $found = $stored ? (new EntryRecognition())->judge($planned['plan'], $stored) : null;
+        $isStored = $found !== null && $found['verdict'] === EntryRecognition::DUPLICATE;
+        $noted[self::NOT_BOOKED][] = $number . ($isStored ? ' (' . $this->lineText($found['line']) . ')' : '');
+    }
+
+    /**
+     * Texts about the noted entries: errors for those that need the user, notices for the other ones.
+     *
+     * @param array<string, list<string>> $noted see note(), also NOT_BOOKED
+     * @return array{errors: list<string>, notices: list<string>}
+     */
+    private function notedTexts($noted)
+    {
+        global $langs;
+        $langs->load('bankimport@bankimport');
+        $texts = array('errors' => array(), 'notices' => array());
+        foreach ($noted as $verdict => $places) {
+            $kind = in_array($verdict, self::RECOGNITION_ERRORS, true) ? 'errors' : 'notices';
+            $texts[$kind][] = $langs->trans(self::RECOGNIZED_KEY . $verdict, count($places), implode(', ', $places));
+        }
+        return $texts;
+    }
+
+    /**
+     * @param array                       $result accumulator of processFile()
+     * @param array<string, list<string>> $noted  see note()
+     * @return array
+     */
+    private function withNotedTexts($result, $noted)
+    {
+        return array_merge_recursive($result, $this->notedTexts($noted));
+    }
+
+    /**
+     * @param int $id rowid of a bank line; below 0: a line this file will write
+     * @return string
+     */
+    private function lineText($id)
+    {
+        global $langs;
+        $langs->load('bankimport@bankimport');
+        return $id > 0 ? $langs->trans(self::RECOGNIZED_KEY . 'line', $id) : $langs->trans(self::RECOGNIZED_KEY . 'earlier');
     }
 
     /**
@@ -520,22 +643,22 @@ class BankImport extends CommonObject
         }
 
         $idx = 0;
+        $recognition = new EntryRecognition();
+        $noted = array();
         foreach ($xml->BkToCstmrStmt->Stmt as $stmt) {
             // <Stmt><Id> scopes every line of this statement via num_releve, so
             // post-import verification can aggregate exactly the rows we wrote.
             $numReleve = (string) $stmt->Id;
             foreach ($stmt->Ntry as $ntry) {
                 $idx++;
-                $importResult = $this->processXmlEntry($ntry, $idx, $numReleve);
-                if ($importResult === true) {
-                    $result['success']++;
-                } elseif ($importResult === 'skipped') {
-                    $result['skipped']++;
-                } else {
-                    $result['errors'][] = "Entry $idx: " . $importResult;
+                if (EntryStatus::isNotBooked($ntry)) {
+                    $this->noteNotBooked($noted, $this->planXmlNtry($ntry), $idx);
+                    continue;
                 }
+                $this->countResult($result, $noted, $this->processXmlEntry($ntry, $recognition, $numReleve), 'Entry', $idx);
             }
         }
+        $result = $this->withNotedTexts($result, $noted);
 
         if ($idx === 0) {
             $result['errors'][] = 'No transactions (Ntry) found in XML';
@@ -814,17 +937,17 @@ class BankImport extends CommonObject
      * Process a single CAMT.053 <Ntry> element.
      *
      * @param SimpleXMLElement $ntry Entry node
-     * @param int $idx Entry index (1-based) for error messages
+     * @param EntryRecognition $recognition of this run
      * @param string $numReleve Statement id (<Stmt><Id>) stored as num_releve for verification scoping
-     * @return bool|string True on success, 'skipped' if duplicate, error message on failure
+     * @return true|array|string see writePlan(); also the error of the planner
      */
-    private function processXmlEntry($ntry, $idx, $numReleve = '')
+    private function processXmlEntry($ntry, EntryRecognition $recognition, $numReleve = '')
     {
         $planned = $this->planXmlNtry($ntry);
         if (isset($planned['error'])) {
             return $planned['error'];
         }
-        return $this->writePlan($planned['plan'], $numReleve);
+        return $this->writePlan($planned['plan'], $numReleve, $recognition);
     }
 
     /**
@@ -865,6 +988,10 @@ class BankImport extends CommonObject
         } catch (\InvalidArgumentException $e) {
             return $this->entryError(self::CAMT_VALUE_ERRORS[$e->getMessage()]);
         }
+        $plan['bank_ref'] = $plan['num_chq'];
+        // The day the bank wrote and the one stored, which near midnight depends on the server's time zone.
+        $plan['days'] = array_values(array_unique(array(date('Y-m-d', $dateo), CalendarDate::datePart($bookDtTm))));
+        $plan['former_keys'] = array();
         return array('plan' => $plan);
     }
 
@@ -925,17 +1052,19 @@ class BankImport extends CommonObject
      * re-parses and re-plans); the dry-run preview builds the same plan via EntryPlan but never
      * calls this.
      *
-     * @param array $plan A plan from EntryPlan::planXmlEntry()/planCsvRow().
+     * @param array $plan A plan of planXmlNtry()/planCsvRowData().
      * @param string|null $numReleve Statement id for num_releve scoping (XML); null for CSV.
-     * @return true|string True on success, 'skipped' if already imported, else an error message
-     *                     (also the refusal of importRefusal() for an account not in import mode).
+     * @param EntryRecognition $recognition of this run.
+     * @return true|array|string True when written, the verdict of EntryRecognition::judge() when the
+     *                           entry is already there in some way, else an error message (also the
+     *                           refusal of importRefusal() for an account not in import mode).
      */
-    private function writePlan(array $plan, $numReleve = null)
+    private function writePlan(array $plan, $numReleve, EntryRecognition $recognition)
     {
         global $user;
 
         // The real block (§4.2 point 1): before the duplicate check and before any transaction,
-        // so a refused account gets a reason, never 'skipped', and no open transaction.
+        // so a refused account gets a reason, never "already imported", and no open transaction.
         $refusal = $this->importRefusal();
         if ($refusal !== null) {
             return $refusal;
@@ -953,16 +1082,20 @@ class BankImport extends CommonObject
             return $this->entryErrorText('database');
         }
         try {
-            // Dedup on the principal (first) line. Both lines are written atomically below, so the
-            // principal key's presence means the whole entry was already imported. This keeps
-            // re-imports idempotent even if the split setting is toggled: a split principal is keyed
-            // by the bare ref hash (identical to the unsplit single line), and ref-less entries are
-            // never split, so their amount-composite key is stable across both modes.
+            // The key of the principal (first) line is the same whether or not a fee is split off: a
+            // split principal is keyed by the bare ref hash, and ref-less entries are never split. So
+            // re-imports find the entry under any setting; whether what they find is this entry,
+            // EntryRecognition decides.
             $entries = $this->importedEntries();
-            $imported = $entries->lock() ? $entries->has($plan['lines'][0]['import_key']) : null;
-            if ($imported !== false) {
+            $stored = $entries->lock() ? $entries->linesOf($plan) : null;
+            if ($stored === null) {
                 $this->undoTransaction();
-                return $imported ? 'skipped' : $this->entryErrorText('database');
+                return $this->entryErrorText('database');
+            }
+            $found = $recognition->judge($plan, $stored);
+            if ($found['verdict'] !== EntryRecognition::NEW) {
+                $this->undoTransaction();
+                return $found;
             }
 
             $account = new Account($this->db);
@@ -1014,6 +1147,8 @@ class BankImport extends CommonObject
             $this->undoTransaction();
             return $this->entryErrorText('database');
         }
+
+        $recognition->written($principalBankId);
 
         // Keystone (spec §3): persist the principal line's matching keys AFTER commit and OUTSIDE the
         // import transaction (best-effort). This makes "never rolls back the bank line" airtight even
@@ -1126,6 +1261,15 @@ class BankImport extends CommonObject
     }
 
     /**
+     * @param array $data Row data
+     * @return bool Whether the bank has not booked the row yet (CsvRow::isNotBooked())
+     */
+    private function isCsvRowNotBooked($data)
+    {
+        return CsvRow::isNotBooked((string) ($data[$this->fieldMapping['info']] ?? ''));
+    }
+
+    /**
      * Validate CSV row data
      *
      * @param array $data Row data
@@ -1157,16 +1301,16 @@ class BankImport extends CommonObject
      * Process single CSV row
      *
      * @param array $data Row data
-     * @param int $row Row number
-     * @return bool|string True on success, 'skipped' if already imported, error message on failure
+     * @param EntryRecognition $recognition of this run
+     * @return true|array|string see writePlan(); also the error of the planner
      */
-    private function processRow($data, $row)
+    private function processRow($data, EntryRecognition $recognition)
     {
         $planned = $this->planCsvRowData($data);
         if (isset($planned['error'])) {
             return $planned['error'];
         }
-        return $this->writePlan($planned['plan'], null);
+        return $this->writePlan($planned['plan'], null, $recognition);
     }
 
     /**
@@ -1196,7 +1340,12 @@ class BankImport extends CommonObject
             return $this->entryError('csv_amount');
         }
 
-        return array('plan' => EntryPlan::planCsvRow($data, $this->fieldMapping, $amount, $dateo, $datev));
+        $plan = EntryPlan::planCsvRow($data, $this->fieldMapping, $amount, $dateo, $datev);
+        $misread = EntryPlan::planCsvRow($data, $this->fieldMapping, StatementValue::formerCsvAmount($data[$this->fieldMapping['amount']]), $dateo, $datev);
+        $plan['bank_ref'] = '';
+        $plan['days'] = array(date('Y-m-d', $dateo));
+        $plan['former_keys'] = array_values(array_diff(array($misread['lines'][0]['import_key']), array($plan['lines'][0]['import_key'])));
+        return array('plan' => $plan);
     }
 
     /**

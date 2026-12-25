@@ -1,32 +1,24 @@
 <?php
 
-require_once __DIR__ . '/../../vendor/autoload.php';
-use Dotenv\Dotenv;
-
+/** What the module descriptor needs before anything else of the module is loaded. */
 class BankImportHelper
 {
-    private static $envLoaded = false;
+    /** Description of a released module, written by build/package.sh; absent in an installation from a clone. */
+    private const RELEASE_FILE = 'module_descriptor.json';
 
-    public static function loadEnv()
+    /**
+     * The version of the release this copy of the module comes from.
+     *
+     * @param string $moduleDirectory
+     * @param string $default version without a (readable) release file
+     * @return string
+     */
+    public static function releasedVersion($moduleDirectory, $default)
     {
-        if (self::$envLoaded) return;
+        $file = $moduleDirectory . '/' . self::RELEASE_FILE;
+        $release = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
+        $version = is_array($release) ? ($release['version'] ?? null) : null;
 
-        $dotenv = Dotenv::createImmutable(__DIR__ . '/../..'); // Modulstamm
-        $dotenv->safeLoad(); // lädt nur, existiert sie nicht, kein Fehler
-        self::$envLoaded = true;
-    }
-
-    public static function getEnv($key, $default = null)
-    {
-        self::loadEnv();
-        if (isset($_ENV[$key])) {
-            return $_ENV[$key];
-        }
-        // getenv() returns false (not null) for an unset variable, and ?? only
-        // falls through on null — so the previous `getenv($key) ?? $default`
-        // returned false instead of the default on a clean install with no .env
-        // and no CI-provided value. Check for false explicitly.
-        $val = getenv($key);
-        return $val !== false ? $val : $default;
+        return is_string($version) && $version !== '' ? $version : $default;
     }
 }

@@ -63,6 +63,10 @@ final class UpgradeTest extends TestCase
         $this->assertSame([1, 1], self::rightAndMenu(), '2E: right and menu after reactivation');
         $this->assertSame(['import', ReconcileScreen::RIGHT, EbicsInbox::RIGHT], HarnessFixtures::moduleRights($db), 'D6-3: EBICS right after reactivation');
 
+        // A right given earlier stays; a user created from now on gets none until an administrator grants it.
+        $this->assertSame($state['member_rights'], HarnessFixtures::grantedRights($db, $state['member']), 'rights of an existing user');
+        $this->assertSame([], HarnessFixtures::grantedRights($db, HarnessFixtures::createNonAdminUser($db, $user)[0]), 'rights of a new user');
+
         // Nothing that existed changes; every module table exists, the new ones empty.
         $this->assertSame([], $seeded->diff(FinancialSnapshot::capture($db)), 'after reactivation');
         $tables = FinancialSnapshot::tableChecksums($db, HarnessFixtures::MODULE_TABLES);

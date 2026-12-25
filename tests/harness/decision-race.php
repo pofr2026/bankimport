@@ -9,6 +9,11 @@
  *        <bank identity> <line id> <start file> <result file>
  */
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit;
+}
+
 require_once __DIR__ . '/../../vendor/autoload.php';
 require_once __DIR__ . '/../../core/class/DecisionRegister.php';
 

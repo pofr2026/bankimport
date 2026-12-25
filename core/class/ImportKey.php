@@ -10,8 +10,8 @@ namespace BankImport;
  * point for dedup logic — see tests/Unit/ImportKeyTest.
  *
  * Strategies:
- *  - transaction_id provided (CAMT.053 AcctSvcrRef): hash(transaction_id) — the bank-
- *    assigned reference is globally unique, this is the strong path.
+ *  - transaction_id provided (CAMT.053 AcctSvcrRef): hash(transaction_id). Banks do give one
+ *    reference to several transactions, so a found key is only a candidate: EntryRecognition decides.
  *  - Otherwise (typical CSV row): hash of booking_date|iban|owner|amount|label|ref.
  *    The date is included so that identical recurring transactions on different days
  *    (e.g. a fixed monthly fee with empty mandate reference) produce distinct keys

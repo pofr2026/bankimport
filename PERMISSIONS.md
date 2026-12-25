@@ -18,7 +18,7 @@ Wenn Sie die Meldung "Zugriff verweigert" erhalten, müssen die Berechtigungen f
 1. Gehen Sie zu **Start** → **Benutzer und Gruppen** → **Liste der Gruppen** (oder **Liste der Benutzer** für einen einzelnen Benutzer)
 2. Öffnen Sie die gewünschte Gruppe und den Tab **Gruppenberechtigungen** (beim Benutzer: **Berechtigungen**)
 3. Scrollen Sie zum Abschnitt **BankImport**
-4. Aktivieren Sie die Berechtigung **"Bankauszüge importieren"** (Import) und, für Konten im Modus Abgleichen, **"Kontoauszüge abgleichen"** (Abgleich-Ergebnis lesen, Dateien laden, Entscheidungen erfassen und widerrufen, Bankposten, Konten und geladene Dateien über die Lese-Schnittstelle `ReconcileReadApi` für andere Module; für neue Benutzer nicht voreingestellt) sowie, für den EBICS-Empfang, **"Kontoauszüge über EBICS abholen"** (Abholung anfordern, empfangene Pakete verarbeiten; nur zusammen mit "Kontoauszüge abgleichen" nutzbar, weil der Abschnitt auf derselben Seite steht; für neue Benutzer nicht voreingestellt)
+4. Aktivieren Sie die Berechtigung **"Bankauszüge importieren"** (Import; für neue Benutzer nicht voreingestellt) und, für Konten im Modus Abgleichen, **"Kontoauszüge abgleichen"** (Abgleich-Ergebnis lesen, Dateien laden, Entscheidungen erfassen und widerrufen, Bankposten, Konten und geladene Dateien über die Lese-Schnittstelle `ReconcileReadApi` für andere Module; für neue Benutzer nicht voreingestellt) sowie, für den EBICS-Empfang, **"Kontoauszüge über EBICS abholen"** (Abholung anfordern, empfangene Pakete verarbeiten; nur zusammen mit "Kontoauszüge abgleichen" nutzbar, weil der Abschnitt auf derselben Seite steht; für neue Benutzer nicht voreingestellt)
 5. Der Schalter wirkt sofort, ein Speichern ist nicht nötig
 
 ### Schritt 3: Benutzer-Berechtigungen prüfen
@@ -35,10 +35,35 @@ Prüfen Sie der Reihe nach:
 1. **Modul aktiviert?** Die Rechte eines Moduls erscheinen auf der Berechtigungsseite nur, solange es aktiviert ist.
 2. **Richtige Berechtigung?** Der Import braucht *Bankauszüge importieren*, der Abgleich *Kontoauszüge abgleichen*, der EBICS-Empfang *Kontoauszüge abgleichen* **und** *Kontoauszüge über EBICS abholen* (die Datei eines Kontos im Modus Import herunterladen: zusätzlich *Bankauszüge importieren*). Der Menüpunkt **Kontoauszüge importieren** ist für jeden sichtbar, der das Menü **Bank** sieht; erst die Seite lehnt ab.
 3. **Beim richtigen Benutzer?** Öffnen Sie den Benutzer, der die Meldung sieht, und seinen Tab **Berechtigungen**. Ein Recht aus einer Gruppe steht dort als geerbt; fehlt es, ist der Benutzer nicht in dieser Gruppe oder die Gruppe hat das Recht nicht.
-4. **Benutzer vor dem Modul angelegt?** *Bankauszüge importieren* ist nur für Benutzer voreingestellt, die nach der Aktivierung angelegt werden. Administratoren erhalten alle Rechte des Moduls bei der Aktivierung; anderen bestehenden Benutzern müssen sie erteilt werden.
-5. **Mehrere Einheiten (Multicompany)?** Rechte gelten je Einheit: erteilen Sie sie in der Einheit, in der der Benutzer arbeitet.
+4. **Berechtigung erteilt?** Keine Berechtigung des Moduls ist voreingestellt. Administratoren erhalten alle bei der Aktivierung; allen anderen Benutzern müssen sie erteilt werden.
+5. **Externer Benutzer?** Ein Benutzer, der mit einem Geschäftspartner verknüpft ist (Kunden- oder Lieferantenzugang), wird auf allen Seiten des Moduls abgewiesen, auch wenn er die Berechtigung hat oder Administrator ist.
+6. **Mehrere Einheiten (Multicompany)?** Rechte gelten je Einheit: erteilen Sie sie in der Einheit, in der der Benutzer arbeitet.
 
 Die Berechtigungsprüfung im Code darf nicht abgeschaltet werden: sie schützt die Bankbuchungen.
+
+## Wer darf importieren? Berechtigungen nach einer Aktualisierung prüfen
+
+Frühere Versionen gaben *Bankauszüge importieren* jedem Benutzer, der nach der Aktivierung des Moduls angelegt wurde. Die Aktualisierung entzieht niemandem etwas: prüfen Sie einmal selbst, wer die Berechtigung noch braucht.
+
+1. Das Modul nach dem Kopieren der neuen Dateien deaktivieren und wieder aktivieren, mit Multicompany in jeder Einheit, die es verwendet. Erst dann erhalten neue Benutzer die Berechtigung nicht mehr; erteilte Berechtigungen bleiben dabei erhalten.
+2. In der Datenbank nur lesend abfragen, wer sie hat (das Präfix `llx_` anpassen; `104001` ist *Bankauszüge importieren*, `104002` *Kontoauszüge abgleichen*, `104003` *Kontoauszüge über EBICS abholen*):
+
+   ```sql
+   SELECT r.entity, u.login, u.statut AS aktiv, u.fk_soc AS geschaeftspartner, 'Benutzer' AS erteilt
+   FROM llx_user_rights r JOIN llx_user u ON u.rowid = r.fk_user
+   WHERE r.fk_id = 104001
+   UNION ALL
+   SELECT r.entity, u.login, u.statut, u.fk_soc, g.nom
+   FROM llx_usergroup_rights r
+   JOIN llx_usergroup g ON g.rowid = r.fk_usergroup
+   JOIN llx_usergroup_user m ON m.fk_usergroup = g.rowid
+   JOIN llx_user u ON u.rowid = m.fk_user
+   WHERE r.fk_id = 104001
+   ORDER BY login;
+   ```
+
+   Ohne Datenbankzugang: jeden Benutzer öffnen, Tab **Berechtigungen**, Abschnitt **BankImport**.
+3. Nicht mehr benötigte Berechtigungen beim Benutzer oder bei der genannten Gruppe ausschalten. Ein Eintrag mit `geschaeftspartner` ist ein externer Zugang: das Modul weist ihn ab, die Berechtigung kann weg.
 
 ## Überprüfung der Installation
 

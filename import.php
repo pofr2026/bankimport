@@ -55,12 +55,14 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 
 require_once __DIR__ . '/core/class/BankImport.class.php';
+require_once __DIR__ . '/core/class/PageAccess.php';
+
+use BankImport\PageAccess;
+
+use BankImport\EntryRecognition;
 
 // Security check - check for bankimport rights.
-// Use the native hasRight() accessor (Dolibarr >= 16) rather than the deprecated
-// dynamic-property $user->rights->...->... chain, which on PHP 8.2 emits a Warning
-// when an intermediate branch is unset.
-if (!$user->hasRight('bankimport', 'import')) {
+if (!PageAccess::allowed($user, PageAccess::IMPORT)) {
     accessforbidden();
 }
 
@@ -164,6 +166,12 @@ if ($action == 'upload') {
                     // The whole file waits for its correction, so a statement is never imported in part.
                     setEventMessages($langs->trans("BANKIMPORT_Preview_Blocked", count($preview['errors'])), null, 'errors');
                 }
+                if (!empty($preview['conflicts'])) {
+                    setEventMessages(null, $preview['conflicts'], 'errors');
+                }
+                if (!empty($preview['notices'])) {
+                    setEventMessages(null, $preview['notices'], 'warnings');
+                }
             }
         }
     }
@@ -203,6 +211,9 @@ if ($action == 'commit') {
             foreach ($result['errors'] as $error) {
                 setEventMessages($error, null, 'errors');
             }
+        }
+        if (!empty($result['notices'])) {
+            setEventMessages(null, $result['notices'], 'warnings');
         }
 
         // Statement verification summary (XML/CAMT.053 only).
@@ -319,6 +330,9 @@ if ($preview !== null && empty($preview['errors'])) {
         }
         setEventMessages($langs->trans("BANKIMPORT_Preview_NothingToImport"), null, 'warnings');
     } else {
+        // Color of the status text by verdict; grey (the default) for lines left alone.
+        $verdictColors = array(EntryRecognition::NEW => 'green', EntryRecognition::CONFLICT => 'red', EntryRecognition::MISREAD => 'red');
+
         print load_fiche_titre($langs->trans("BANKIMPORT_Preview_Title"), '', '');
         $summary = $langs->trans("BANKIMPORT_Preview_Summary", $preview['new'], $preview['duplicate']);
         if ($preview['split'] > 0) {
@@ -337,12 +351,10 @@ if ($preview !== null && empty($preview['errors'])) {
         print '</tr>';
 
         foreach ($preview['rows'] as $r) {
-            $isDup = ($r['status'] === 'duplicate');
-
-            // Grey out duplicates (whole row). Split entries (principal + fee) get a teal accent
+            // Grey out what is not written (whole row). Split entries (principal + fee) get a teal accent
             // bar on the first cell so the pair reads as one group without fighting the row
             // striping — a quieter cue than a full-row background tint.
-            $rowStyle = $isDup ? 'color:#999;' : '';
+            $rowStyle = ($r['status'] === EntryRecognition::NEW) ? '' : 'color:#999;';
             $firstCellStyle = $r['is_split'] ? 'border-left:4px solid #1f9d7a;padding-left:6px;' : '';
 
             if ($r['is_fee']) {
@@ -353,8 +365,8 @@ if ($preview !== null && empty($preview['errors'])) {
                 $typeText = $langs->trans("BANKIMPORT_Preview_Type_Normal");
             }
 
-            $statusText = $isDup ? $langs->trans("BANKIMPORT_Preview_Status_Duplicate") : $langs->trans("BANKIMPORT_Preview_Status_New");
-            $statusColor = $isDup ? '#999' : 'green';
+            $statusText = $langs->trans("BANKIMPORT_Preview_Status_".$r['status']);
+            $statusColor = $verdictColors[$r['status']] ?? '#999';
 
             // Fee lines are indented so the principal/fee pairing reads at a glance.
             $labelHtml = ($r['is_fee'] ? '&nbsp;&nbsp;↳ ' : '').dol_escape_htmltag($r['label']);
