@@ -78,11 +78,15 @@ final class EntryRecognition
 
     /** @var array<int, bool> ids of the lines taken by an entry of the file; true: made of that entry */
     private array $taken = array();
+    /** @var array<int, true> ids of the lines named for BY_HAND, which are not taken */
+    private array $named = array();
     /** @var array<string, list<array<string, mixed>>> lines of planned() by import key */
     private array $planned = array();
     private int $lastPlannedId = 0;
-    /** @var array<string, list<array{amount: float, day: string, owner: string, former_owner: string}>> earlier entries of the file by import key */
+    /** @var array<string, list<array{amount: float, day: string, owner: string, former_owner: string, data: int}>> earlier entries of the file by import key */
     private array $entries = array();
+    private int $lastData = 0;
+    private int $data = 0;
     /** @var array<string, list<array{amount: float, day: string, owner: string, former_owner: string}>> entries with a bank reference not judged yet by import key */
     private array $upcoming = array();
 
@@ -113,8 +117,10 @@ final class EntryRecognition
         }
         $earlier = array_values(array_filter($this->entries[$key] ?? array(), static fn(array $e): bool => self::isLike($e, $entry)));
         // Both names are from the file, so what an earlier version would have stored says nothing here.
-        $repeats = array_filter($earlier, static fn(array $e): bool => self::compareNames($e['owner'], $entry['owner']) !== self::DIFFERENT) !== array();
-        $this->entries[$key][] = $entry;
+        $same = array_values(array_filter($earlier, static fn(array $e): bool => self::compareNames($e['owner'], $entry['owner']) !== self::DIFFERENT));
+        $repeats = $same !== array();
+        $this->data = $same[0]['data'] ?? ++$this->lastData;
+        $this->entries[$key][] = $entry + array('data' => $this->data);
 
         $imported = self::withKeys($lines, array($key));
         if ($plan['bank_ref'] === '') {
@@ -146,6 +152,12 @@ final class EntryRecognition
             }
         }
         return self::verdict(self::CONFLICT, $imported[0]);
+    }
+
+    /** Number of the data of the entry judged last: entries of the file with the same data have the same one. */
+    public function data(): int
+    {
+        return $this->data;
     }
 
     /** The entry judged NEW was written as this line. */
@@ -219,7 +231,7 @@ final class EntryRecognition
             return self::verdict(self::OTHER_SETTING, $this->free($possible)[0] ?? $possible[0]);
         }
         // Not taken either: nothing tells which of the entries that resemble it the line stands for.
-        $byHand = $isPlaceholder ? self::enteredByHand($lines, $entry, $plan['days']) : null;
+        $byHand = $isPlaceholder ? $this->enteredByHand($lines, $entry, $plan['days']) : null;
         if ($byHand !== null) {
             return self::verdict(self::BY_HAND, $byHand);
         }
@@ -233,18 +245,29 @@ final class EntryRecognition
         return self::verdict($line === null ? self::NEW : self::MISREAD, $line);
     }
 
-    /** A line someone entered with the day, the amount and one of the names the import shows for the entry. */
-    private static function enteredByHand(array $lines, array $entry, array $days): ?array
+    /**
+     * A line someone entered with the day, the amount and the name of the other party, or else with the name the
+     * preview shows for the entry: from version .08 the initiating party or none, so there a line without a name fits.
+     * Of several the next one not named yet, so that the check after the import finds a line for each entry; first
+     * those without a number, as a number may be the bank's reference of a later entry of the file.
+     */
+    private function enteredByHand(array $lines, array $entry, array $days): ?array
     {
-        // A line without a name fits only an entry without any.
-        $names = array_filter(array($entry['owner'], $entry['former_owner']), static fn(string $name): bool => trim($name) !== '') ?: array('');
-        foreach ($lines as $line) {
-            if ($line['import_key'] === '' && in_array($line['date'], $days, true) && Amount::match($line['amount'], $entry['amount'])
-                && array_filter($names, static fn(string $name): bool => self::isNamed($line['owner'], $name)) !== array()) {
-                return $line;
+        $candidates = array();
+        usort($lines, static fn(array $a, array $b): int => ($a['num_chq'] !== '') <=> ($b['num_chq'] !== ''));
+        foreach (array($entry['owner'], $entry['former_owner']) as $name) {
+            foreach ($lines as $line) {
+                if ($line['import_key'] === '' && in_array($line['date'], $days, true) && Amount::match($line['amount'], $entry['amount'])
+                    && self::isNamed($line['owner'], $name)) {
+                    $candidates[] = $line;
+                }
             }
         }
-        return null;
+        $line = array_values(array_filter($this->free($candidates), fn(array $line): bool => !isset($this->named[$line['id']])))[0] ?? $candidates[0] ?? null;
+        if ($line !== null) {
+            $this->named[$line['id']] = true;
+        }
+        return $line;
     }
 
     /** Whether a line that fits only by the name an earlier version stored is needed for later entries with its name. */

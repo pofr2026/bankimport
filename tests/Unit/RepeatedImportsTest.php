@@ -27,6 +27,8 @@ final class RepeatedImportsTest extends TestCase
 
     /** @var list<array<string, mixed>> lines of the account, oldest first */
     private array $lines = [];
+    /** @var list<int> line of each entry in the last import() */
+    private array $named = [];
     /** @var array<string, array<string, mixed>> */
     private static array $plans = [];
 
@@ -145,9 +147,10 @@ final class RepeatedImportsTest extends TestCase
             $this->enterByHand($other + $one);
             $this->assertSame(['new'], $this->import([$one], true));
         }
-        // The preview shows the initiating party for version .08 without a reference; no name fits only no name.
+        // The preview shows the initiating party for version .08 without a reference, or no name: a line copied from it.
         $ordered = self::entry('0', '198.00', null, 'Muster AG', '08', 'Bank X');
-        foreach ([['Bank X', $ordered, 'by_hand'], ['Muster AG', $ordered, 'by_hand'], ['', $ordered, 'new'], ['', ['party' => ''] + $one, 'by_hand'], ['Alfa AG', ['party' => ''] + $one, 'new']] as [$name, $entry, $verdict]) {
+        $unnamed = ['initiator' => null] + $ordered;
+        foreach ([['Bank X', $ordered, 'by_hand'], ['Muster AG', $ordered, 'by_hand'], ['', $ordered, 'new'], ['', $unnamed, 'by_hand'], ['Muster AG', $unnamed, 'by_hand'], ['Bank X', $unnamed, 'new'], ['', $one, 'new'], ['', ['party' => ''] + $one, 'by_hand'], ['Alfa AG', ['party' => ''] + $one, 'new']] as [$name, $entry, $verdict]) {
             $this->lines = [];
             $this->enterByHand(['party' => $name] + $entry);
             $this->assertSame([$verdict], $this->import([$entry], false), $name . ' ' . $entry['party']);
@@ -158,6 +161,37 @@ final class RepeatedImportsTest extends TestCase
         foreach ([[$one, $two], [$two, $one]] as $file) {
             $this->assertSame(['by_hand', 'by_hand'], $this->import($file, true));
         }
+        // With a line for each of them each one is named with its own, the counterparty's before the initiating party's.
+        [$muster, $bank] = [$ordered, self::entry('0', '198.00', '1.00', 'Bank X')];
+        $this->lines = [];
+        $this->enterByHand($bank);
+        $this->enterByHand($muster);
+        foreach ([[[$muster, $bank], [2, 1]], [[$bank, $muster], [1, 2]], [[$muster, $bank, $bank], [2, 1, 1]]] as [$file, $lines]) {
+            $this->assertSame(array_fill(0, count($file), 'by_hand'), $this->import($file, true));
+            $this->assertSame($lines, $this->named);
+        }
+        $this->lines = [];
+        $this->enterByHand($one);
+        $this->enterByHand($two);
+        $this->assertSame(['by_hand', 'by_hand'], $this->import([$one, $two], true));
+        $this->assertSame([1, 2], $this->named);
+        // The line with the bank's reference of another entry is that one's.
+        [$alfa, $beta] = [self::entry('R1', '198.00', null), self::entry('R1', '198.00', null, 'Beta AG')];
+        $this->lines = [];
+        $this->import([$alfa], true);
+        $this->enterByHand($beta);
+        $this->enterByHand(['ref' => '0'] + $beta);
+        $this->assertSame(['duplicate', 'duplicate', 'by_hand'], $this->import([$alfa, $beta, ['ref' => '0'] + $beta], true));
+        $this->assertSame([1, 2, 3], $this->named);
+        // Also when that entry comes later in the file: a line without a number is named first.
+        $this->lines[] = ['num_chq' => 'R1'] + $this->lines[1];
+        $this->lines[count($this->lines) - 1]['id'] = 9;
+        $this->lines = [$this->lines[0], $this->lines[3], $this->lines[2]];
+        $this->assertSame(['by_hand', 'duplicate', 'duplicate'], $this->import([['ref' => '0'] + $beta, $alfa, $beta], true));
+        $this->assertSame([3, 1, 9], $this->named);
+        $this->lines[2]['num_chq'] = 'CHQ-17';
+        $this->import([$alfa, $beta, ['ref' => '0'] + $beta], true);
+        $this->assertSame([1, 9, 3], $this->named);
     }
 
     /** A line with the initiating party of one entry and the counterparty of another one, from an earlier version. */
@@ -260,7 +294,7 @@ final class RepeatedImportsTest extends TestCase
             $import->expect($plan);
         }
         $before = $this->stored();
-        $verdicts = [];
+        $verdicts = $this->named = [];
         foreach ($plans as $i => $plan) {
             $shown = $preview->judge($plan, $before);
             if ($shown['verdict'] === EntryRecognition::NEW) {
@@ -268,6 +302,9 @@ final class RepeatedImportsTest extends TestCase
             }
             $found = $import->judge($plan, $this->stored());
             $this->assertSame([$found['verdict'], $found['fee_line'] !== 0, $found['owner'] ?? null], [$shown['verdict'], $shown['fee_line'] !== 0, $shown['owner'] ?? null], 'the preview says what the import does');
+            if ($found['verdict'] === EntryRecognition::BY_HAND) {
+                $this->assertSame($found['line'], $shown['line']);
+            }
             if (isset($found['owner'])) {
                 $this->assertSame($this->lines[$found['line'] - 1]['owner'], $found['owner'], 'the name on the line');
             }
@@ -277,6 +314,7 @@ final class RepeatedImportsTest extends TestCase
                 $this->write($plan, $file[$i]);
             }
             $verdicts[] = $found['verdict'];
+            $this->named[] = $found['line'];
         }
         return $verdicts;
     }

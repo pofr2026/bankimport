@@ -119,6 +119,70 @@ final class ImportChecksTest extends TestCase
             array_column($result['verification'], 'status', 'check'));
     }
 
+    /** Two transactions entered by hand for two entries with "0" are both found, so nothing is missing. */
+    public function test_two_entries_entered_by_hand_are_checked_with_a_line_each(): void
+    {
+        global $db, $user;
+        $details = ['cd' => 'DBIT', 'bookingDate' => '2026-01-15', 'details' => [['creditor' => 'Alfa Beispiel AG']]];
+        $entries = [self::entry('0', '10.00', $details), self::entry('0', '10.00', ['additionalInfo' => 'Miete'] + $details)];
+        $account = new \Account($db);
+        $account->fetch($this->accountId);
+        foreach ($entries as $entry) {
+            $this->assertGreaterThan(0, $account->addline(strtotime('2026-01-15'), 'VIR', 'von Hand', -10.0, '', 0, $user, 'Alfa Beispiel AG'));
+        }
+        $result = ImportRunner::processContent($db, $this->accountId, self::camt($entries, []));
+        $this->assertSame([0, []], [$result['success'], self::mismatches($result)]);
+        $lines = array_column(ImportedLines::ofAccount($db, $this->accountId), 'id');
+        $this->assertStringContainsString((string) $lines[1], $result['notices'][0]);
+    }
+
+    /** A line that stands for an entry of another statement of the file does not count in the one that wrote it. */
+    public function test_two_statements_of_a_file_with_one_reference_do_not_count_a_line_twice(): void
+    {
+        global $db, $user;
+        $entry = static fn(string $name): array => self::entry('A', '200.00', ['cd' => 'DBIT', 'bookingDate' => '2026-01-15', 'details' => [['creditor' => $name]]]);
+        ImportRunner::processContent($db, $this->accountId, self::camt([$entry('Alfa Beispiel AG')], ['id' => 'S-1']));
+        $account = new \Account($db);
+        $account->fetch($this->accountId);
+        $this->assertGreaterThan(0, $account->addline(strtotime('2026-01-15'), 'VIR', 'von Hand', -200.0, 'A', 0, $user, 'Beta Muster GmbH'));
+
+        $file = (new CamtFixtureBuilder())->statement(['id' => 'S-1', 'entries' => [$entry('Beta Muster GmbH')]] + self::STATEMENT)
+            ->statement(['id' => 'S-2', 'entries' => [$entry('Alfa Beispiel AG')]] + self::STATEMENT)->toXml();
+        $result = ImportRunner::processContent($db, $this->accountId, $file);
+        $this->assertSame([0, 2, []], [$result['success'], $result['skipped'], self::mismatches($result)]);
+        // A line of the statement that stands for no entry of the file is still one too many.
+        $this->assertGreaterThan(0, $account->addline(strtotime('2026-01-15'), 'VIR', 'von Hand', -1.0, 'B', 0, $user, '', '', '', '', 'S-1'));
+        $this->assertContains('per_entry', self::mismatches(ImportRunner::processContent($db, $this->accountId, $file)));
+    }
+
+    /** Overlapping statements of one file hold the same entry, so its line counts in each that has it. */
+    public function test_an_entry_repeated_in_another_statement_of_the_file_is_not_missing_there(): void
+    {
+        global $db, $user;
+        $details = ['cd' => 'DBIT', 'bookingDate' => '2026-01-15', 'details' => [['creditor' => 'Alfa Beispiel AG']]];
+        $file = static function (array $entries, string ...$ids): string {
+            $builder = new CamtFixtureBuilder();
+            foreach ($ids as $id) {
+                $builder->statement(['id' => $id, 'entries' => $entries, 'summary' => ['total' => ['count' => count($entries)]]] + self::STATEMENT);
+            }
+            return $builder->toXml();
+        };
+        foreach (['A', '0'] as $i => $ref) {
+            $entries = [self::entry($ref, '20' . $i . '.00', $details)];
+            [$first, $second] = ["F$i", "G$i"];
+            ImportRunner::processContent($db, $this->accountId, $file($entries, $second));
+            $this->assertSame([], self::mismatches(ImportRunner::processContent($db, $this->accountId, $file($entries, $first, $second))), $ref);
+            $this->assertSame([], self::mismatches(ImportRunner::processContent($db, $this->accountId, $file($entries, $second, $second))), $ref);
+        }
+
+        // One transaction stored twice is still reported, though the other statement has an entry for the second line.
+        $account = new \Account($db);
+        $account->fetch($this->accountId);
+        $this->assertGreaterThan(0, $account->addline(strtotime('2026-01-15'), 'VIR', 'doppelt', -200.0, 'A', 0, $user, 'Alfa Beispiel AG', '', '', '', 'G0'));
+        $entries = [self::entry('A', '200.00', $details)];
+        $this->assertContains('per_entry', self::mismatches(ImportRunner::processContent($db, $this->accountId, $file($entries, 'G0', 'F0'))));
+    }
+
     /** A fee line whose main line was deleted is one too many, whichever entry it is added to. */
     public function test_a_fee_line_left_alone_is_reported(): void
     {

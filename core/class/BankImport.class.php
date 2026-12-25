@@ -731,9 +731,9 @@ class BankImport extends CommonObject
         $recognition = new EntryRecognition();
         $this->expectEntries($recognition, $xml);
         $noted = array();
-        $importedBefore = array();
+        $recognized = $dataOfLines = array();
         foreach ($xml->BkToCstmrStmt->Stmt as $stmt) {
-            $linesBefore = array();
+            $linesBefore = $data = array();
             // <Stmt><Id> scopes every line of this statement via num_releve, so
             // post-import verification can aggregate exactly the rows we wrote.
             $numReleve = (string) $stmt->Id;
@@ -745,13 +745,17 @@ class BankImport extends CommonObject
                 }
                 $outcome = $this->processXmlEntry($ntry, $recognition, $numReleve);
                 $this->countResult($result, $noted, $outcome, 'Entry', $idx);
+                if (!is_string($outcome)) {
+                    $data[$recognition->data()] = true;
+                }
                 if (is_array($outcome) && in_array($outcome['verdict'], array(...self::IMPORTED, EntryRecognition::BY_HAND), true)) {
                     // The bank's reference on a line wins over a number typed by a person.
                     $linesBefore[$outcome['line']] = ($linesBefore[$outcome['line']] ?? false) || $outcome['verdict'] !== EntryRecognition::BY_HAND;
                     $linesBefore[$outcome['fee_line']] = true;
+                    $dataOfLines[$outcome['line']][$recognition->data()] = $dataOfLines[$outcome['fee_line']][$recognition->data()] = true;
                 }
             }
-            $importedBefore[] = $linesBefore;
+            $recognized[] = array('lines' => $linesBefore, 'data' => $data);
         }
 
         if ($idx === 0) {
@@ -771,7 +775,7 @@ class BankImport extends CommonObject
 
         // Post-import verification: compare the bank's own summary blocks
         // (<Bal>/<TxsSummry>) against what actually landed in llx_bank.
-        $result['verification'] = $this->verifyImport($parsedStatements, $importedBefore);
+        $result['verification'] = $this->verifyImport($parsedStatements, $recognized, $dataOfLines);
 
         // Cross-statement continuity: persist this file's declared opening/closing
         // balances, then re-check the whole stored chain for a break that would
@@ -840,10 +844,11 @@ class BankImport extends CommonObject
      * whose preconditions are sound.
      *
      * @param array<int, array<string, mixed>> $parsedStatements StatementSummary::parse() output (one element per <Stmt>)
-     * @param array<int, array<int, bool>> $importedBefore per <Stmt>, the lines its entries were recognized as, see readImportedRows()
+     * @param list<array{lines: array<int, bool>, data: array<int, true>}> $recognized per <Stmt>, the lines its entries were recognized as and the data (EntryRecognition::data()) of its entries, see readImportedRows()
+     * @param array<int, array<int, true>> $dataOfLines by rowid of a recognized line, the data of the entries it was recognized as
      * @return array<int, array<string, mixed>> Flat list of check-result records across all stmts
      */
-    private function verifyImport($parsedStatements, $importedBefore)
+    private function verifyImport($parsedStatements, $recognized, $dataOfLines)
     {
         $checks = array();
         foreach ($parsedStatements as $i => $expectedStmt) {
@@ -859,7 +864,7 @@ class BankImport extends CommonObject
             // the query and feed the gate an empty read instead.
             $read = $scopeEmpty
                 ? array('query_failed' => false, 'rows' => array())
-                : $this->readImportedRows((string) $expectedStmt['id'], $importedBefore[$i]);
+                : $this->readImportedRows((string) $expectedStmt['id'], $recognized[$i]['lines'], $recognized[$i]['data'], $dataOfLines);
 
             // Gate before verify(): a DB error or an unscopable statement (empty
             // <Id>) would both collapse into a
@@ -908,9 +913,12 @@ class BankImport extends CommonObject
      * @param string $statementId The <Stmt><Id> of the file
      * @param array<int, bool> $recognized rowid of the recognized lines => whether its number is a reference; false:
      *                                     entered by hand for an entry without one
+     * @param array<int, true> $data        the data of the entries of this statement
+     * @param array<int, array<int, true>> $dataOfLines by rowid, the data of the entries of the file a line was
+     *                                     recognized as: without any of this statement it counts in the other one only
      * @return array{query_failed: bool, rows: list<array{ref: ?string, amount: float}>}
      */
-    private function readImportedRows($statementId, $recognized)
+    private function readImportedRows($statementId, $recognized, $data, $dataOfLines)
     {
         $rows = array();
         $sql = "SELECT rowid, amount, num_chq, import_key FROM " . MAIN_DB_PREFIX . "bank"
@@ -928,6 +936,10 @@ class BankImport extends CommonObject
         }
         $feeKey = EntryRecognition::placeholderFeeKey();
         while ($obj = $this->db->fetch_object($resql)) {
+            $dataOfLine = $dataOfLines[(int) $obj->rowid] ?? array();
+            if ($dataOfLine !== array() && array_intersect_key($dataOfLine, $data) === array()) {
+                continue;
+            }
             $ref = ($recognized[(int) $obj->rowid] ?? true) ? BankLineText::reference((string) $obj->num_chq) : '';
             $last = count($rows) - 1;
             if ($obj->import_key === $feeKey && $last >= 0 && $rows[$last]['ref'] === null) {

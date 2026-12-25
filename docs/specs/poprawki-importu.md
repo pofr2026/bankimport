@@ -29,6 +29,7 @@ Granice każdej poprawki:
 | 9 | nazwa kontrahenta z plików camt .08 w nowych liniach (§11) | zrobiony 2026-12-25 |
 | 10 | kontrola po imporcie dla wpisów z referencją zastępczą „0” (§12) | zrobiony 2026-12-25 |
 | 11 | wpisy bez referencji i z „0”: drugi zapis i ciche pominięcia, nazwa w uwadze, kontrola przy wspólnej referencji (§13) | zrobiony 2026-12-25 |
+| 12 | linia ręczna bez nazwy, linia dla każdego wpisu, kontrola kilku wyciągów w pliku (§14) | zrobiony 2026-12-25 |
 
 ## 2. Kwoty i daty według zapisu pliku
 
@@ -486,7 +487,7 @@ Zlecenie sesji głównej z 2026-12-25 po niezależnym przeglądzie `43a871b` (0 
 
 - **PI-ak: kolejność rozpoznania wpisu z „0”.** Najpierw linia podzielona dokładnie na tę kwotę i opłatę, bo nie może być innego wpisu. Potem linia całego wpisu, ale tylko bez podziału. Przy podziale linia całego wpisu nie jest zajmowana, bo może należeć do wpisu bez opłaty: wystarcza, żeby nic nie zapisać, i daje uwagę. Wyjątkiem jest linia, którą z innego wpisu zapisał ten sam plik: przed nią żadnej nie było, więc wpis jest nowy.
 - **PI-al (decyzja sesji głównej, do wglądu właściciela): dopasowanie przez drugie ustawienie to uwaga, nie cisza.** Po zmianie ustawienia ponowny import pliku z „0” pokazuje jeden komunikat z listą wpisów. Wpisów z prawdziwą referencją to nie dotyczy.
-- **PI-am: linia ręczna nie jest zajmowana.** Nic nie mówi, któremu z podobnych wpisów odpowiada, więc uwagę dostaje każdy z nich. Zapis jednego z nich obok linii ręcznej byłby drugim zapisem. Liczy się nazwa kontrahenta, a dla .08 także zlecającego, bo tę pokazuje podgląd; linia bez nazwy pasuje tylko do wpisu bez nazwy. Bez żadnej referencji i w CSV linia ręczna nadal nie jest rozpoznawana, a import dopisuje operację obok niej.
+- **PI-am: linia ręczna nie jest zajmowana.** Nic nie mówi, któremu z podobnych wpisów odpowiada, więc uwagę dostaje każdy z nich. Zapis jednego z nich obok linii ręcznej byłby drugim zapisem. Liczy się nazwa kontrahenta, a potem ta, którą pokazuje podgląd, bo osoba ją przepisuje: dla .08 zlecający albo, gdy plik go nie podaje, brak nazwy (od §14). Linia bez nazwy pasuje więc tylko do wpisu, który podgląd pokazuje bez nazwy; dla wszystkich innych zostaje bez znaczenia i nie zasypuje uwagami. Bez żadnej referencji i w CSV linia ręczna nadal nie jest rozpoznawana, a import dopisuje operację obok niej.
 - **PI-an: w pliku porównywani są kontrahenci z pliku**, nie nazwy zapisywane przez dawną wersję; te liczą się tylko przy liniach rachunku.
 - **PI-ao: przebieg wstępny.** Podgląd i import planują wpisy XML dwa razy: raz, by poznać nazwy późniejszych wpisów, raz do rozpoznania. Na 5000 wpisów to około 0,2 s i 2 MB (pomiar: podgląd 0,8 s, import 4,5 s). CSV tego nie potrzebuje.
 
@@ -508,3 +509,36 @@ Kontrole: `vendor/bin/phpunit` 1141 testów (9 pomijanych bez schematów ISO 200
 | G2PI11-8 | niskie | dziennik zmian obiecywał rozpoznanie linii ręcznej także bez „0” | poprawione |
 | G2PI11-9 | info | nieaktualne zdania w dokumentach | poprawione |
 | G2PI11-10 | info | podgląd `misread` powtarzał ten sam tekst | osobny tekst dla linii opłaty |
+
+## 14. Uzupełnienie §13: linie ręczne i kilka wyciągów w pliku
+
+Zlecenie sesji głównej z 2026-12-25 po ponownym niezależnym przeglądzie `1bcc803` (0 krytycznych, wysokich i średnich, 4 niskie), w granicach zgody właściciela z 2026-12-24. Klucz importu, zapisywane dane i schemat bez zmian.
+
+| Id | Kryterium | Dowód |
+| --- | --- | --- |
+| PI-60 | wpis .08 z „0”, który podgląd pokazuje bez nazwy, nie jest dopisywany obok linii ręcznej bez nazwy; linia bez nazwy nie daje uwagi przy wpisie, który podgląd pokazuje z nazwą | `RepeatedImportsTest::test_a_transaction_entered_by_hand_…` |
+| PI-61 | kilka wpisów z „0” wpisanych ręcznie dostaje w uwadze każdy swoją linię, a kontrola nie zgłasza braku | `RepeatedImportsTest::test_a_transaction_entered_by_hand_…`, `ImportChecksTest::test_two_entries_entered_by_hand_…` |
+| PI-62 | uwagi `other_setting` i `by_hand` mówią, że kontrola po imporcie uznaje wskazaną linię za ten wpis, więc osoba ma ją porównać | teksty EN i DE |
+| PI-63 | linia, która odpowiada tylko wpisowi z innego wyciągu tego samego pliku, liczy się w tamtym wyciągu, a nie w obu; gdy ten sam wpis jest w obu wyciągach, liczy się w każdym, a podwójnie zapisana operacja nadal daje alarm | `ImportChecksTest::test_two_statements_of_a_file_…`, `::test_an_entry_repeated_in_another_statement_…` |
+
+- **PI-ap: wskazanie to nie zajęcie.** Kolejny wpis dostaje w uwadze następną niewskazaną linię, najpierw z nazwą kontrahenta i bez numeru, bo numer może być referencją późniejszego wpisu. Gdy linii jest mniej niż wpisów, następne wpisy wskazują pierwszą z nich; w jednym wyciągu kontrola zgłasza wtedy brak.
+- **PI-aq: o tym, czy linia liczy się w wyciągu, decydują dane wpisów**, a nie to, który wpis ją zajął (`EntryRecognition::data()`).
+
+Znane ograniczenia: gdy jedna linia ręczna jest wskazana dla podobnych wpisów z dwóch wyciągów pliku, liczy się w obu i brak drugiej operacji mówi tylko uwaga. Gdy linie mają różne nazwy (kontrahent i zlecający), wybór w kolejności pliku może jedną pominąć i kontrola zgłosi brak, choć obie są na rachunku. Dwa wyciągi o tym samym `Id` z różnymi wpisami dają przy pierwszym imporcie fałszywą niezgodność, jak dotychczas; ponowny import pokazuje je poprawnie.
+
+Red (przed poprawką): 1 test jednostkowy i 2 integracyjne; po bramce 2: 1 i 1.
+
+### 14.1 Kontrole i bramki
+
+Kontrole: `vendor/bin/phpunit` 1141 testów (9 pomijanych bez schematów ISO 20022); pełne integracyjne na harnessach 24.0.4 z MariaDB 11.4 i 24.0.2 z MariaDB 11.8: po 307 zielone, w tym równoczesne importy i strony; `upgrade.sh` z `v0.0.18` i `1bcc803` zielony; `php -l` na PHP 8.0 czysto; 120 000 losowych ciągów importów z dwoma innymi ziarnami bez błędu. Bramka 1 (sesja): klucz importu, schemat, zapisywane dane, tryb `reconcile` i kontrakt `read-1` bez zmian. Bramka 2 (jeden recenzent Opus, tylko odczyt): 0 krytycznych, 0 wysokich, 1 średnie, 5 niskich, 2 informacyjne. Poprawki po bramce sprawdziła sesja testami Red i mutacjami.
+
+| Id | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2PI12-1 | średnie | wpis powtórzony w drugim wyciągu pliku dawał w nim fałszywy brak | poprawione, PI-63, PI-aq, test |
+| G2PI12-2 | niskie | jedna linia ręczna dla wpisów z dwóch wyciągów liczy się w obu | zostaje, znane ograniczenie |
+| G2PI12-3 | niskie | operacja zapisana dwa razy przestała dawać alarm, gdy wyciągi w pliku się nakładają | poprawione razem z G2PI12-1, test |
+| G2PI12-4 | niskie | linia z numerem banku wskazana dla wpisu z „0”, który stoi w pliku przed jej właściwym wpisem | poprawione, test; różne nazwy linii jako znane ograniczenie |
+| G2PI12-5 | niskie | uwaga mówiła o tej samej nazwie także przy linii bez nazwy | poprawione |
+| G2PI12-6 | niskie | długie zapytanie i powtarzane scalanie przy wielu wyciągach | poprawione, wybór przy odczycie wierszy |
+| G2PI12-7 | info | dwa wyciągi o tym samym `Id` przy pierwszym imporcie | znane ograniczenie, jak dotychczas |
+| G2PI12-8 | info | „kontrola nic nie zgłosi” nie zawsze prawda | tekst mówi, że kontrola liczy linię jako ten wpis |
