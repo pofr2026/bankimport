@@ -17,7 +17,7 @@ final class StatementValueTest extends TestCase
         return [
             ['-12,50', -12.5], ['12,50', 12.5], ['+12,50', 12.5], ['1.234,56', 1234.56], ['-1.234.567,89', -1234567.89],
             ['1234,56', 1234.56], ['1234.56', 1234.56], ['-0.05', -0.05], ['25', 25.0], ['12,5', 12.5], ['0,00', 0.0],
-            [' -12,50 ', -12.5],
+            [' -12,50 ', -12.5], ['999.999.999.999,99', 999999999999.99], ['0000000999999999999.99', 999999999999.99],
         ];
     }
 
@@ -33,6 +33,7 @@ final class StatementValueTest extends TestCase
             '1.234', '1,234', '-1.234', '1.234.567', '12,500', '1.234.56', '1,234.56', '1234.567', '12.34,56', '1.2345,67',
             'n/a', '', ' ', '-', '12,50-', "\u{2212}12,50", '--12,50', '12,50 EUR', '(12,50)', '1 234,56', "1'234,56", '1e3', ',50',
             '12,', '12.', "12,50\n5", '0x1A', '١٢,٥٠',
+            '1234567890123,50', '1.234.567.890.123,50', '1234567890123', str_repeat('9', 400),
         ]);
     }
 
@@ -69,7 +70,7 @@ final class StatementValueTest extends TestCase
     {
         return [
             ['12.50', 'CRDT', 12.5], ['12.50', 'DBIT', -12.5], ['594.380', 'CRDT', 594.38], ['5', 'CRDT', 5.0], [' 12.50 ', 'DBIT', -12.5],
-            ['+1.00', 'CRDT', 1.0], ['.5', 'CRDT', 0.5], ['5.', 'CRDT', 5.0], ['0.00', 'DBIT', 0.0],
+            ['+1.00', 'CRDT', 1.0], ['.5', 'CRDT', 0.5], ['5.', 'CRDT', 5.0], ['000000000000000012.50', 'CRDT', 12.5], ['0.00', 'DBIT', 0.0],
         ];
     }
 
@@ -85,6 +86,8 @@ final class StatementValueTest extends TestCase
             ['12,50', 'CRDT', StatementValue::INVALID_AMOUNT], ['abc', 'CRDT', StatementValue::INVALID_AMOUNT],
             ['', 'CRDT', StatementValue::INVALID_AMOUNT], ['1 234.56', 'DBIT', StatementValue::INVALID_AMOUNT],
             ['-12.50', 'DBIT', StatementValue::INVALID_AMOUNT], ['1E3', 'CRDT', StatementValue::INVALID_AMOUNT],
+            ['1e999', 'CRDT', StatementValue::INVALID_AMOUNT], [str_repeat('9', 400), 'CRDT', StatementValue::INVALID_AMOUNT],
+            ['1234567890123.50', 'CRDT', StatementValue::INVALID_AMOUNT],
             ['.', 'CRDT', StatementValue::INVALID_AMOUNT], ['12.50', '', StatementValue::INVALID_DIRECTION],
             ['12.50', 'DEBIT', StatementValue::INVALID_DIRECTION], ['12.50', 'dbit', StatementValue::INVALID_DIRECTION],
         ];

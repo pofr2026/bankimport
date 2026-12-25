@@ -19,21 +19,26 @@ final class StatementValue
     /** `CdtDbtInd` → sign of the amount. */
     private const DIRECTIONS = ['CRDT' => 1, 'DBIT' => -1];
 
+    /*
+     * At most 12 digits before the decimals, without leading zeros: more than any statement holds, and a
+     * float still keeps the cents.
+     */
+
     /** German notation: comma before one or two decimals, dots only between groups of three digits. */
-    private const CSV_GERMAN_AMOUNT = '/\A[+-]?(?:\d+|\d{1,3}(?:\.\d{3})+),\d{1,2}\z/';
+    private const CSV_GERMAN_AMOUNT = '/\A[+-]?(?:0*\d{1,12}|\d{1,3}(?:\.\d{3}){1,3}),\d{1,2}\z/';
 
     /**
      * Plain notation: a dot before one or two decimals, or no decimals. A dot before exactly three
      * digits is refused: `1.234` may mean 1234 or 1.234, and nothing in the file decides it.
      */
-    private const CSV_PLAIN_AMOUNT = '/\A[+-]?\d+(?:\.\d{1,2})?\z/';
+    private const CSV_PLAIN_AMOUNT = '/\A[+-]?0*\d{1,12}(?:\.\d{1,2})?\z/';
 
     /** DD.MM.YY: the export writes a two-digit year; any other length is refused, never cut. */
     private const CSV_DATE = '/\A(\d{2})\.(\d{2})\.(\d{2})\z/';
     private const CSV_CENTURY = '20';
 
     /** Non-negative `xs:decimal`, the type of ISO 20022 amounts: no comma, exponent or minus. */
-    private const CAMT_AMOUNT = '/\A\+?(?:\d+(?:\.\d*)?|\.\d+)\z/';
+    private const CAMT_AMOUNT = '/\A\+?(?:0*\d{1,12}(?:\.\d*)?|\.\d+)\z/';
 
     /**
      * @throws \InvalidArgumentException INVALID_AMOUNT

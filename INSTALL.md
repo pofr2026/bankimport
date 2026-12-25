@@ -79,6 +79,8 @@ Das Modul akzeptiert zwei Dateiformate und erkennt das Format beim Upload automa
 4. Wählen Sie die Kodierung (nur für CSV relevant)
 5. Klicken Sie auf **Importieren**
 
+Die Datei wird nur zwischen Vorschau und Bestätigung aufbewahrt und danach gelöscht. Bestätigen Sie innerhalb einer Stunde; später löscht der nächste Aufruf der Importseite die Datei. Bestätigen kann nur die Browser-Sitzung, die sie hochgeladen hat; nach einer neuen Anmeldung laden Sie die Datei noch einmal hoch.
+
 ### Abgleich durchführen (Konten im Modus Abgleichen)
 
 1. Gehen Sie zu **Bank** → **Kontoauszüge abgleichen** und wählen Sie das Bankkonto

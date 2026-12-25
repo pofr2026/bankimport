@@ -144,8 +144,9 @@ The examples are sample values, not data of a real account.
 
 ## Security Features
 
-- ✅ CSRF-Schutz durch Dolibarr-Token-System
-- ✅ Sichere Datei-Upload-Validierung
+- ✅ CSRF-Schutz: jede Aktion braucht ein gültiges Dolibarr-Token; Import und Abgleich ändern etwas nur per POST
+- ✅ Hochgeladene Datei: außerhalb des Web-Verzeichnisses, nur zwischen Vorschau und Bestätigung, nur für die Sitzung, die sie hochgeladen hat
+- ✅ XML nur in UTF-8, US-ASCII, ISO-8859 oder Windows-125x, ohne Dokumenttyp-Deklaration, höchstens 1000 Attribute je Element
 - ✅ SQL-Injection-Schutz durch `$db->escape()`
 - ✅ Berechtigungsprüfung vor Zugriff
 - ✅ Dateigrößen-Limit (10 MB)

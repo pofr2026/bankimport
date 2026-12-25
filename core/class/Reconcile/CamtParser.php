@@ -4,9 +4,11 @@ namespace BankImport\Reconcile;
 
 use BankImport\EntryText;
 use BankImport\RemittanceRef;
+use BankImport\StatementXml;
 
 require_once __DIR__ . '/../EntryText.php';
 require_once __DIR__ . '/../RemittanceRef.php';
+require_once __DIR__ . '/../StatementXml.php';
 require_once __DIR__ . '/Money.php';
 require_once __DIR__ . '/CalendarDate.php';
 require_once __DIR__ . '/CanonicalDocument.php';
@@ -60,7 +62,6 @@ final class CamtParser
     private const COUNT_PATTERN = '/\A\d{1,15}\z/';
 
     private const ROOT_ELEMENT = 'Document';
-    private const DOCTYPE_MARKER = '<!DOCTYPE';
     private const TRUE_VALUES = ['true', '1'];
     /** `CopyDuplicate1Code`: kopia, kopia duplikatu, duplikat (dokument powtórny banku). */
     private const COPY_DUPLICATE_CODES = ['COPY', 'CODU', 'DUPL'];
@@ -80,20 +81,19 @@ final class CamtParser
         if (strlen($xmlContent) > self::MAX_CONTENT_BYTES) {
             return self::rejected(['code' => 'too_large']);
         }
-        // Pierwsza zapora: plik bankowy nie ma powodu deklarować DOCTYPE, a bez DOCTYPE
-        // nie ma encji własnych ani zewnętrznych. Druga zapora (drzewo) jest niżej.
-        if (stripos($xmlContent, self::DOCTYPE_MARKER) !== false) {
-            return self::rejected(['code' => 'doctype_forbidden']);
+        // Pierwsza zapora: tekst pliku. Druga zapora (drzewo) jest niżej.
+        $refusal = StatementXml::refusal($xmlContent);
+        if ($refusal !== null) {
+            return self::rejected(['code' => $refusal]);
         }
 
         $dom = self::load($xmlContent, $line);
         if ($dom === null) {
             return self::rejected(['code' => 'not_well_formed', 'line' => $line]);
         }
-        // Kodowanie inne niż ASCII-zgodne (np. UTF-16) ukrywa napis przed porównaniem
-        // bajtów, dlatego rozstrzyga to, co zobaczył parser.
+        // Druga zapora: rozstrzyga to, co zobaczył parser.
         if ($dom->doctype !== null) {
-            return self::rejected(['code' => 'doctype_forbidden']);
+            return self::rejected(['code' => StatementXml::DOCTYPE_FORBIDDEN]);
         }
 
         $root = $dom->documentElement;
