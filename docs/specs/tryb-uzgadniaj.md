@@ -2922,4 +2922,3 @@ Bramka 2 (jeden recenzent Opus, tylko odczyt, 2026-12-25): 0 wysokich, 3 średni
 | G39-48: scalanie tablic w pętli | informacja | poprawione |
 | G39-49: stary plik bez okresu w zakresie domyślnym | informacja | zostaje, opisane wyżej |
 | G39-50: liczby testów w dokumencie stanu | informacja | poprawione |
-
