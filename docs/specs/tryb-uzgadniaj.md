@@ -2010,7 +2010,7 @@ Bramka 2 (jeden recenzent Opus, tylko odczyt, `git diff 78ab994` z drzewem roboc
 
 - **D2E-a** Uprawnienie `reconcile` domyślnie nienadane (fail-closed); administrator nadaje je w uprawnieniach użytkowników. Odrzucona alternatywa: nadane domyślnie jak `import`.
 - **D2E-b** Jedno uprawnienie na odczyt wyniku i decyzje (§4.3). Odrzucona alternatywa: osobne „czytaj” i „decyduj” (nikt jeszcze nie potrzebuje).
-- **D2E-c** Zakres przeliczenia na ekranie: domyślnie wszystkie dowody rachunku, zawężany polami wyboru. Odrzucona alternatywa: tylko ostatni plik (pozycje w drodze i nakładające się eksporty wymagają sąsiednich wyciągów).
+- **D2E-c** Zakres przeliczenia na ekranie: domyślnie wszystkie dowody rachunku, zawężany polami wyboru. Odrzucona alternatywa: tylko ostatni plik (pozycje w drodze i nakładające się eksporty wymagają sąsiednich wyciągów). Zmiana na ostatnie 12 miesięcy zatwierdzona 2026-12-25, jeszcze niewdrożona (§39.5).
 - **D2E-d** Akcje przez POST z przekierowaniem na widok (odświeżenie nie powtarza decyzji). Odrzucona alternatywa: wynik akcji w tej samej odpowiedzi.
 - **D2E-e** „Przyjmij wszystkie jednoznaczne” zapisuje każdą parę osobnym `record(accept)` (każda z własnym przeliczeniem i kontrolą R9); liczby przyjętych i odrzuconych w komunikacie. Odrzucona alternatywa: jedna zbiorcza decyzja (nowy typ, zmiana schematu).
 - **D2E-f** Opis pozycji tylko w pamięci, z pliku z archiwum przy każdym widoku; IBAN i BIC kontrahenta nie wchodzą do modelu (od H2-W1, §35, rachunek kontrahenta wchodzi tylko w pamięci, dla fasady odczytu; BIC nadal nie). Każdy poprawny IBAN w tekście jest maskowany na ekranie. Odrzucona alternatywa: tekst bez maskowania (IBAN w tytule płatności bywa wpisany przez płatnika).
@@ -2881,3 +2881,16 @@ Bramka 1 (sesja): prawo i token każdej akcji bez zmian; zakres z żądania jest
 | G39-32: luki w testach stron | niska | poprawione poza stronami konfliktów, `pending` i `othernumber` (ten sam `slice()`, bez własnego testu ekranu) |
 | G39-33: dziennik zmian obiecywał dowolną liczbę plików | niska | poprawione |
 | G39-34…37: strony po wyborze roku, formatowanie wszystkich kontroli, powtórzona kolumna, znacznik w dokumencie stanu | informacja | poprawione |
+
+### 39.5 Krok 4: domyślnie ostatnie 12 miesięcy (zmiana D2E-c)
+
+**Status: zatwierdzony 2026-12-25 (`AGENTS.md`), niezaczęty.** Do wdrożenia ekran domyślnie bierze wszystkie pliki.
+
+Warunki zlecenia:
+
+1. 12 miesięcy od końca najnowszego wczytanego wyciągu rachunku, nie od dziś; jedna nazwana stała.
+2. Nic nie znika po cichu: ekran podaje pokazany okres i liczbę pominiętych starszych wyciągów. Liczbę starszych niewyjaśnionych pozycji podaje tylko wtedy, gdy da się ją ustalić tanio i prawdziwie; inaczej mówi, że starsze nie były sprawdzone. Przycisk pokazuje całość.
+3. Granica zakresu nie tworzy fałszywych par, braków ani przerw sald: pozycje i linie przy granicy są oznaczone albo zakres obejmuje sąsiedni wyciąg.
+4. `EvidenceRegistry::scope()` i `ReconcileReadApi` bez zmian (domyślnie wszystkie pliki). Dla EntryReview tylko propozycja jawnej listy plików; zmianę po jego stronie zleca sesja główna.
+
+Dalej: kryteria i Red dla `FileScope` oraz ekranu, w tym para i saldo na granicy zakresu; „wszystkie pliki” musi być wtedy jawnym wyborem, bo brak parametru znaczy nowy zakres domyślny.
