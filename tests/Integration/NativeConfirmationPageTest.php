@@ -172,11 +172,7 @@ final class NativeConfirmationPageTest extends TestCase
     {
         global $db, $user;
         $m = self::january();
-        [$id, $login, $password] = HarnessFixtures::createNonAdminUser($db, $user);
-        $member = new \User($db);
-        $this->assertGreaterThan(0, $member->fetch($id));
-        $this->assertGreaterThan(0, $member->addrights((new \modBankImport($db))->numero + ReconcileScreen::RIGHT_OFFSET));
-        $page = ReconcilePage::view(HttpSession::loginAs($login, $password), $m['account']);
+        $page = ReconcilePage::view(HarnessFixtures::memberSession($db, $user, [ReconcileScreen::RIGHT]), $m['account']);
 
         $this->assertNotNull(NativeListPage::linkOn($page));
         $this->assertStringContainsString(ReconcilePage::text('BANKIMPORT_Reconcile_NativeNeedsRight'), $page);

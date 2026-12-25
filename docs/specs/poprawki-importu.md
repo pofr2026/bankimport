@@ -240,7 +240,7 @@ Red (przed poprawką): brak ostrzeżeń, „mismatch” przy nakładających si�
 
 ### 7.3 Kontrole i bramki przyrostu 5
 
-Kontrole: `vendor/bin/phpunit` @U@ testów (9 pomijanych bez schematów ISO 20022); pełne integracyjne na harnessach 24.0.4 z MariaDB 11.4 i 24.0.2 z MariaDB 11.8: po @I@ zielonych; `php -l` na PHP 8.0 czysto. Bramka 1 (sesja): klucz importu danych, które dało się zapisać, i schemat bez zmian. Bramka 2 (jeden recenzent Opus, tylko odczyt): 1 wysokie, 4 średnie, 8 niskich, 4 informacyjne.
+Kontrole: `vendor/bin/phpunit` 950 testów (9 pomijanych bez schematów ISO 20022); pełne integracyjne na harnessach 24.0.4 z MariaDB 11.4 i 24.0.2 z MariaDB 11.8: po 214 zielonych; `php -l` na PHP 8.0 czysto. Bramka 1 (sesja): klucz importu danych, które dało się zapisać, i schemat bez zmian. Bramka 2 (jeden recenzent Opus, tylko odczyt): 1 wysokie, 4 średnie, 8 niskich, 4 informacyjne.
 
 | Id | Waga | Zgłoszenie | Status |
 | --- | --- | --- | --- |

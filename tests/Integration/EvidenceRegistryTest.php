@@ -636,5 +636,8 @@ final class EvidenceRegistryTest extends TestCase
 
         $this->assertTrue(SetupPage::isAccessForbidden($page), 'refused by the access check, not by chance');
         $this->assertStringNotContainsString($marker, $page);
+
+        // Administratorowi Dolibarr wydaje pliki każdego modułu.
+        $this->assertStringContainsString($marker, HttpSession::loginAsHarnessAdmin()->get('/document.php?modulepart=bankimport&file=' . rawurlencode('evidence/' . hash('sha256', $content))));
     }
 }

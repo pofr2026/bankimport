@@ -4,50 +4,58 @@ namespace BankImport\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
 
-// BankImportHelper is a global (non-namespaced) class living under core/modules/,
-// so it is not covered by the composer PSR-4 map (BankImport\ -> core/class/).
-// Require it explicitly. It pulls in vendor/autoload for Dotenv, which the
-// bootstrap has already loaded — require_once keeps that idempotent.
 require_once __DIR__ . '/../../core/modules/BankImportHelper.php';
 
 /**
- * Tests for BankImportHelper::getEnv().
- *
- * The headline test pins down N2: getenv() returns false (not null) when a
- * variable is unset, and the null-coalescing chain only falls through on null,
- * so the documented default was never reached on a clean install with no .env
- * and no CI-provided VERSION — the module would surface false / an empty
- * version instead of the bumped default.
+ * The version the module shows (docs/specs/obrona-stron.md §4): the one written into the release package,
+ * otherwise the descriptor's own.
  */
-class BankImportHelperTest extends TestCase
+final class BankImportHelperTest extends TestCase
 {
-    /**
-     * RED for N2: an absent variable must yield the provided default, not the
-     * boolean false that getenv() returns for a missing key. This is what makes
-     * the version bump actually effective on a clean install.
-     */
-    public function test_getenv_returns_default_when_variable_absent(): void
-    {
-        $absentKey = 'BANKIMPORT_ABSENT_' . uniqid();
+    private const DEFAULT = '0.0.13';
 
-        $this->assertSame(
-            '0.0.13',
-            \BankImportHelper::getEnv($absentKey, '0.0.13'),
-            'getEnv must return the default for an unset variable, not getenv()\'s false.'
-        );
+    private string $directory;
+
+    protected function setUp(): void
+    {
+        $this->directory = sys_get_temp_dir() . '/bi-version-' . bin2hex(random_bytes(6));
+        mkdir($this->directory);
     }
 
-    /**
-     * Guard the happy path: a value present in $_ENV is returned as-is and the
-     * default is ignored. Ensures the N2 fix does not regress normal lookups.
-     */
-    public function test_getenv_returns_value_when_present(): void
+    protected function tearDown(): void
     {
-        $key = 'BANKIMPORT_PRESENT_' . uniqid();
-        $_ENV[$key] = '0.0.99';
+        array_map('unlink', glob($this->directory . '/*') ?: []);
+        rmdir($this->directory);
+    }
 
-        $this->assertSame('0.0.99', \BankImportHelper::getEnv($key, 'fallback'));
+    public function test_without_a_release_file_the_default_is_used(): void
+    {
+        $this->assertSame(self::DEFAULT, \BankImportHelper::releasedVersion($this->directory, self::DEFAULT));
+    }
 
-        unset($_ENV[$key]);
+    public function test_the_version_of_the_release_file_is_used(): void
+    {
+        file_put_contents($this->directory . '/module_descriptor.json', '{"version": "0.0.99"}');
+        $this->assertSame('0.0.99', \BankImportHelper::releasedVersion($this->directory, self::DEFAULT));
+    }
+
+    /** A broken file must not take the Modules page down with it. */
+    public function test_a_release_file_without_a_version_is_ignored(): void
+    {
+        foreach (['', '{"version": ', '"text"', '{"name": "BankImport"}', '{"version": ["0.0.99"]}', '{"version": ""}'] as $content) {
+            file_put_contents($this->directory . '/module_descriptor.json', $content);
+            $this->assertSame(self::DEFAULT, \BankImportHelper::releasedVersion($this->directory, self::DEFAULT), $content);
+        }
+    }
+
+    /** The web server's environment says nothing about the module. */
+    public function test_an_environment_variable_does_not_change_the_version(): void
+    {
+        putenv('VERSION=0.0.77');
+        try {
+            $this->assertSame(self::DEFAULT, \BankImportHelper::releasedVersion($this->directory, self::DEFAULT));
+        } finally {
+            putenv('VERSION');
+        }
     }
 }

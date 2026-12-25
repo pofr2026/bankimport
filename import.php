@@ -55,14 +55,14 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 
 require_once __DIR__ . '/core/class/BankImport.class.php';
+require_once __DIR__ . '/core/class/PageAccess.php';
+
+use BankImport\PageAccess;
 
 use BankImport\EntryRecognition;
 
 // Security check - check for bankimport rights.
-// Use the native hasRight() accessor (Dolibarr >= 16) rather than the deprecated
-// dynamic-property $user->rights->...->... chain, which on PHP 8.2 emits a Warning
-// when an intermediate branch is unset.
-if (!$user->hasRight('bankimport', 'import')) {
+if (!PageAccess::allowed($user, PageAccess::IMPORT)) {
     accessforbidden();
 }
 

@@ -37,14 +37,14 @@ class RemittanceRefParseTest extends TestCase
     {
         $ntry = $this->loadNtry(
             '<Ntry xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08">'
-            . '<Amt Ccy="CHF">15.02</Amt>'
+            . '<Amt Ccy="CHF">100.00</Amt>'
             . '<CdtDbtInd>CRDT</CdtDbtInd>'
             . '<NtryDtls><TxDtls><RmtInf><Strd>'
             .   '<CdtrRefInf>'
             .     '<Tp><CdOrPrtry><Prtry>QRR</Prtry></CdOrPrtry></Tp>'
             .     '<Ref>210000000003139471430009017</Ref>'
             .   '</CdtrRefInf>'
-            .   '<AddtlRmtInf>//S1/10/TC1-2605-0158/11/260528/30/CHE-106.017.086</AddtlRmtInf>'
+            .   '<AddtlRmtInf>//S1/10/FA-2601-0001/11/260131/30/CHE-106.017.086</AddtlRmtInf>'
             . '</Strd></RmtInf></TxDtls></NtryDtls>'
             . '</Ntry>'
         );
@@ -53,7 +53,7 @@ class RemittanceRefParseTest extends TestCase
 
         $this->assertSame('210000000003139471430009017', $result['structured_ref']);
         $this->assertSame('QRR', $result['structured_ref_type']);
-        $this->assertSame('TC1-2605-0158', $result['invoice_ref_token']);
+        $this->assertSame('FA-2601-0001', $result['invoice_ref_token']);
     }
 
     /**

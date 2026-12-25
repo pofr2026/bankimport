@@ -12,9 +12,9 @@
  *   docker exec dolibarr-dev-app php /var/www/html/custom/bankimport/docs/spikes/keystone_wiring_check.php
  */
 
-if (substr(php_sapi_name(), 0, 3) !== 'cli') {
-	echo "CLI only.\n";
-	exit(1);
+if (PHP_SAPI !== 'cli') {
+	http_response_code(403);
+	exit;
 }
 if (!defined('NOSESSION')) {
 	define('NOSESSION', '1');
@@ -31,7 +31,7 @@ use BankImport\IbanPseudonymizer;
 // The pepper writeLineRef() reads via `global` — set it in the script's (global) scope.
 $dolibarr_main_bankimport_iban_pepper = 'pepper-123';
 
-const TEST_ACCOUNT_ID = 2;          // PostF-CHF
+const TEST_ACCOUNT_ID = 2;          // a CHF account of the test instance
 const PEPPER          = 'pepper-123';
 const TEST_IBAN       = 'CH9300762011623852957';
 
@@ -87,13 +87,13 @@ try {
 	// ---------------------------------------------------------------------------------------------
 	$uidA = 'spikeKW-A-'.uniqid();
 	$xml = '<Ntry>'
-		. '<Amt Ccy="CHF">15.02</Amt><CdtDbtInd>CRDT</CdtDbtInd>'
+		. '<Amt Ccy="CHF">100.00</Amt><CdtDbtInd>CRDT</CdtDbtInd>'
 		. '<AcctSvcrRef>'.$uidA.'</AcctSvcrRef>'
 		. '<NtryDtls><TxDtls>'
 		.   '<RltdPties><Dbtr><Nm>Client</Nm></Dbtr><DbtrAcct><Id><IBAN>'.TEST_IBAN.'</IBAN></Id></DbtrAcct></RltdPties>'
 		.   '<RmtInf><Strd>'
 		.     '<CdtrRefInf><Tp><CdOrPrtry><Prtry>QRR</Prtry></CdOrPrtry></Tp><Ref>210000000003139471430009017</Ref></CdtrRefInf>'
-		.     '<AddtlRmtInf>//S1/10/TC1-2605-0158/11/260528</AddtlRmtInf>'
+		.     '<AddtlRmtInf>//S1/10/FA-2601-0001/11/260131</AddtlRmtInf>'
 		.   '</Strd></RmtInf>'
 		. '</TxDtls></NtryDtls>'
 		. '</Ntry>';
@@ -115,7 +115,7 @@ try {
 	if ($row) {
 		check('Case A: structured_ref', $row->structured_ref === '210000000003139471430009017', $row->structured_ref);
 		check('Case A: structured_ref_type', $row->structured_ref_type === 'QRR', (string) $row->structured_ref_type);
-		check('Case A: invoice_ref_token', $row->invoice_ref_token === 'TC1-2605-0158', (string) $row->invoice_ref_token);
+		check('Case A: invoice_ref_token', $row->invoice_ref_token === 'FA-2601-0001', (string) $row->invoice_ref_token);
 		check('Case A: iban_hmac == HMAC(iban, pepper)',
 			$row->counterparty_iban_hmac === IbanPseudonymizer::hash(TEST_IBAN, PEPPER),
 			(string) $row->counterparty_iban_hmac);

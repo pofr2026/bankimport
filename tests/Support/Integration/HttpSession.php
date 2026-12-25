@@ -18,6 +18,9 @@ final class HttpSession
     /** @var array<string, string> headers of the last response (lower-case names; the last value of each) */
     public array $lastHeaders = [];
 
+    /** HTTP status of the last response. */
+    public int $lastStatus = 0;
+
     private function __construct()
     {
         $jar = tempnam(sys_get_temp_dir(), 'bi-cookies-');
@@ -125,7 +128,9 @@ final class HttpSession
     private function request(string $path, ?array $fields): string
     {
         $curl = $this->handle($path, $fields);
-        return self::body($curl, curl_exec($curl));
+        $body = curl_exec($curl);
+        $this->lastStatus = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+        return self::body($curl, $body);
     }
 
     /** @param string|bool|null $body what curl read; the page, or an exception for a failed request */

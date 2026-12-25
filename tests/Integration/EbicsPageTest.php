@@ -52,26 +52,6 @@ final class EbicsPageTest extends TestCase
         ])->toXml();
     }
 
-    /** A user who may log in, with the given rights of the module (by offset from its number). */
-    private static function user(array $offsets): HttpSession
-    {
-        global $db, $user;
-        [$id, $login, $password] = HarnessFixtures::createNonAdminUser($db, $user);
-        $member = new \User($db);
-        self::assertGreaterThan(0, $member->fetch($id));
-        $module = new \modBankImport($db);
-        foreach ($module->rights as $right) {
-            // A new user gets the rights granted by default (import); only $offsets are kept.
-            if (!in_array($right[0] - $module->numero, $offsets, true)) {
-                self::assertGreaterThanOrEqual(0, $member->delrights($right[0]));
-            }
-        }
-        foreach ($offsets as $offset) {
-            self::assertGreaterThan(0, $member->addrights($module->numero + $offset));
-        }
-        return HttpSession::loginAs($login, $password);
-    }
-
     private static function state(string $sha): ?string
     {
         global $db;
@@ -96,11 +76,12 @@ final class EbicsPageTest extends TestCase
     /** EB-24: without the fetch right every EBICS action is refused by the server and writes nothing. */
     public function test_d63_8_without_the_fetch_right_every_action_is_forbidden(): void
     {
+        global $db, $user;
         [$account, $iban, $currency] = self::account();
         $spool = new EbicsSpool();
         $sha = $spool->put(['f.xml' => self::file($iban, $currency)]);
-        $readOnly = self::user([ReconcileScreen::RIGHT_OFFSET, 0]);
-        $noImport = self::user([ReconcileScreen::RIGHT_OFFSET, EbicsInbox::RIGHT_OFFSET]);
+        $readOnly = HarnessFixtures::memberSession($db, $user, [ReconcileScreen::RIGHT, 'import']);
+        $noImport = HarnessFixtures::memberSession($db, $user, [ReconcileScreen::RIGHT, EbicsInbox::RIGHT]);
         $before = self::packageTables();
 
         $spool->with([$account], function () use ($readOnly, $noImport, $account, $sha, &$pages, &$view): void {

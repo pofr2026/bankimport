@@ -137,19 +137,6 @@ final class ReconcilePageTest extends TestCase
         return (new \modBankImport($db))->numero + ReconcileScreen::RIGHT_OFFSET;
     }
 
-    /** A non-administrator, with or without the reconcile right. */
-    private static function user(bool $withRight): HttpSession
-    {
-        global $db, $user;
-        [$id, $login, $password] = HarnessFixtures::createNonAdminUser($db, $user);
-        if ($withRight) {
-            $member = new \User($db);
-            self::assertGreaterThan(0, $member->fetch($id));
-            self::assertGreaterThan(0, $member->addrights(self::reconcileRightId()));
-        }
-        return HttpSession::loginAs($login, $password);
-    }
-
     private static function assertNoRawKey(string $page): void
     {
         self::assertSame(0, preg_match('/BANKIMPORT_\w+/', $page, $m), 'untranslated key ' . ($m[0] ?? ''));
@@ -179,8 +166,9 @@ final class ReconcilePageTest extends TestCase
     /** 2E-2, R2-B4 (c): bez uprawnienia odmowa przy widoku i każdej akcji; nic nie zapisane. */
     public function test_2e2_user_without_the_right_is_refused_on_view_and_on_every_action(): void
     {
+        global $db, $user;
         $m = self::month();
-        $http = self::user(false);
+        $http = HarnessFixtures::memberSession($db, $user, []);
         $before = self::registerChecksums();
 
         $this->assertTrue(SetupPage::isAccessForbidden(ReconcilePage::view($http, $m['account'])), 'view');
@@ -204,8 +192,9 @@ final class ReconcilePageTest extends TestCase
     /** 2E-2: użytkownik bez administratora z uprawnieniem `reconcile` widzi wynik. */
     public function test_2e2_user_with_the_right_sees_the_result(): void
     {
+        global $db, $user;
         $m = self::month();
-        $page = ReconcilePage::view(self::user(true), $m['account']);
+        $page = ReconcilePage::view(HarnessFixtures::memberSession($db, $user, [ReconcileScreen::RIGHT]), $m['account']);
 
         $this->assertFalse(SetupPage::isAccessForbidden($page));
         $this->assertStringContainsString(ReconcilePage::text('BANKIMPORT_Reconcile_Pairs'), $page);
