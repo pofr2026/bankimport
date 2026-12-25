@@ -3,10 +3,10 @@
 namespace BankImport;
 
 /**
- * Values of the file as the import stores them in a new bank line (docs/specs/obrona-stron.md). Dolibarr
+ * Values of the file as the import stores them in a new bank line (docs/specs/obrona-stron.md §6). Dolibarr
  * prints the reference (`num_chq`) and the statement number (`num_releve`) as they are stored, inside a
  * quoted attribute and as page text, and the name of the other party (`emetteur`) as page text, so each is
- * stored without the characters that end its place. Every other character stays: an ordinary value is
+ * stored without the characters that end that place in HTML. Every other character stays: an ordinary value is
  * unchanged. Whatever compares a reference of the file with a stored one compares what reference() gives
  * for both. The import key is not affected: it is computed from the values of the file.
  */

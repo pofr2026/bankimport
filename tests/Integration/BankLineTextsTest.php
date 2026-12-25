@@ -14,7 +14,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Reference and statement number of a new bank line (docs/specs/obrona-stron.md §2): Dolibarr prints
+ * Reference and statement number of a new bank line (docs/specs/obrona-stron.md §6): Dolibarr prints
  * both as they are stored, so they are stored without markup. The import key keeps the file's value.
  */
 final class BankLineTextsTest extends TestCase
@@ -119,6 +119,26 @@ final class BankLineTextsTest extends TestCase
         $this->assertCount(1, self::processCamt($accountId, '<>', 'S1')['errors']);
     }
 
+    /** A line another entry was imported as belongs to that entry, also when both numbers are stored alike. */
+    public function test_the_line_of_another_reference_stored_alike_is_not_taken(): void
+    {
+        global $db;
+        $accountId = self::importAccount();
+        self::processCamt($accountId, 'R1', 'S1');
+        self::processCamt($accountId, 'R1"', 'S2', '20.00');
+
+        $result = self::processCamt($accountId, 'R1', 'S3', '20.00');
+
+        $this->assertSame([0, 0], [$result['success'], $result['skipped']], 'named, not "already imported"');
+        $this->assertCount(2, ImportedLines::ofAccount($db, $accountId));
+    }
+
+    /** The limit of the column applies to what is stored. */
+    public function test_the_length_is_that_of_the_stored_reference(): void
+    {
+        $this->assertSame(str_repeat('R', 50), self::importCsv(str_repeat('R', 50) . '<>')[0]['num_chq']);
+    }
+
     public static function names(): array
     {
         return [
@@ -135,6 +155,7 @@ final class BankLineTextsTest extends TestCase
         $xml = (new CamtFixtureBuilder())->statement(['id' => 'S1', 'opening' => '0.00', 'entries' => [
             ['amount' => '10.00', 'cd' => 'CRDT', 'bookingDate' => '2026-01-05', 'details' => [['debtor' => $name]]],
         ]])->toXml();
+        $this->assertSame([$stored], array_column(ImportRunner::previewContent($db, $accountId, $xml)['rows'], 'owner'));
         $this->assertSame(1, ImportRunner::processContent($db, $accountId, $xml)['success']);
         [$line] = ImportedLines::ofAccount($db, $accountId);
         $this->assertSame($stored, $line['owner']);
@@ -148,22 +169,29 @@ final class BankLineTextsTest extends TestCase
 
     public function test_dolibarrs_own_pages_show_the_references_as_text(): void
     {
+        global $db, $user;
         [, $lines, $accountId] = self::importCamt(self::MARKUP . self::QUOTE . 'R', self::MARKUP . self::QUOTE . 'S');
-        $http = HttpSession::loginAsHarnessAdmin();
         [$reference, $statement] = self::references($lines)[0];
-
         $pages = [
-            'line'      => [$http->get('/compta/bank/line.php?rowid=' . $lines[0]['id']), [$reference, $statement]],
-            'statement' => [$http->get('/compta/bank/releve.php?account=' . $accountId . '&num=' . urlencode($statement)), [$reference]],
-            'list'      => [$http->get('/compta/bank/bankentries_list.php?id=' . $accountId), [$reference]],
+            'line'       => ['/compta/bank/line.php?rowid=' . $lines[0]['id'], [$reference, $statement]],
+            'statement'  => ['/compta/bank/releve.php?account=' . $accountId . '&num=' . urlencode($statement), [$reference]],
+            'statements' => ['/compta/bank/releve.php?account=' . $accountId, [$statement]],
+            'list'       => ['/compta/bank/bankentries_list.php?id=' . $accountId, [$reference]],
+        ];
+        $sessions = [
+            'administrator' => HttpSession::loginAsHarnessAdmin(),
+            'read only'     => HarnessFixtures::memberSession($db, $user, [HarnessFixtures::CORE_RIGHT_READ_BANK]),
         ];
 
-        foreach ($pages as $name => [$html, $shown]) {
-            foreach ($shown as $value) {
-                $this->assertTrue(str_contains($html, $value), $name . ' shows ' . $value);
+        foreach ($sessions as $who => $http) {
+            foreach ($pages as $name => [$url, $shown]) {
+                $html = $http->get($url);
+                foreach ($shown as $value) {
+                    $this->assertTrue(str_contains($html, $value), "$who, $name shows $value");
+                }
+                $this->assertFalse(str_contains($html, self::MARKUP), "$who, $name: element");
+                $this->assertFalse(str_contains($html, 'data-bi="1'), "$who, $name: attribute");
             }
-            $this->assertFalse(str_contains($html, self::MARKUP), $name . ': element');
-            $this->assertFalse(str_contains($html, 'data-bi="1'), $name . ': attribute');
         }
     }
 
@@ -182,19 +210,19 @@ final class BankLineTextsTest extends TestCase
         return [$result, ImportedLines::ofAccount($db, $accountId), $accountId];
     }
 
-    private static function processCamt(int $accountId, string $reference, string $statementId): array
+    private static function processCamt(int $accountId, string $reference, string $statementId, string $amount = '10.00'): array
     {
-        return self::process($accountId, $statementId, [$reference]);
+        return self::process($accountId, $statementId, [$reference], $amount);
     }
 
     /**
      * @param list<string> $references one entry each
      */
-    private static function process(int $accountId, string $statementId, array $references): array
+    private static function process(int $accountId, string $statementId, array $references, string $amount = '10.00'): array
     {
         global $db;
         $entries = array_map(static fn(string $reference): array => [
-            'amount' => '10.00', 'cd' => 'CRDT', 'bookingDate' => '2026-01-05', 'ref' => self::xml($reference),
+            'amount' => $amount, 'cd' => 'CRDT', 'bookingDate' => '2026-01-05', 'ref' => self::xml($reference),
         ], $references);
         $xml = (new CamtFixtureBuilder())->statement([
             'id' => self::xml($statementId), 'opening' => '100.00', 'from' => '2026-01-01', 'to' => '2026-01-31', 'entries' => $entries,

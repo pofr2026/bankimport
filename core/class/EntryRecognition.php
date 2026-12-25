@@ -20,7 +20,8 @@ require_once __DIR__ . '/ImportKey.php';
  * is named to the user, never dropped as already imported.
  *
  * To the plan of EntryPlan the caller adds:
- *   'bank_ref'    => string        AcctSvcrRef, '' when the file has none (always for CSV)
+ *   'bank_ref'    => string        AcctSvcrRef when the import key is made of it (ImportKey::isReference()),
+ *                                  else '' (always for CSV)
  *   'days'        => list<string>  `YYYY-MM-DD` the import may have stored the entry under
  *   'former_keys' => list<string>  keys under which an earlier version, reading the row wrongly, stored it
  *
@@ -53,7 +54,8 @@ final class EntryRecognition
     /**
      * @param array                      $plan
      * @param list<array<string, mixed>> $lines of the account: ImportedEntries::linesOf($plan)
-     * @return array{verdict: string, line: int} id of the line the verdict is about; 0 without one
+     * @return array{verdict: string, line: int, fee_line: int} id of the line the verdict is about and of
+     *         the fee line imported with it; 0 without one
      */
     public function judge(array $plan, array $lines): array
     {
@@ -67,7 +69,7 @@ final class EntryRecognition
 
         $imported = self::withKeys($lines, array($key));
         if ($imported === array()) {
-            return $this->judgeFormer($plan, $lines, $entry);
+            return $this->judgeFormer($plan, $lines, $entry, $repeats);
         }
         if ($plan['bank_ref'] === '') {
             return $this->take($imported) ?? self::verdict(self::REPEATED, $imported[0]);
@@ -111,10 +113,17 @@ final class EntryRecognition
         return array_merge(array(self::keyOf($plan)), self::feeKeys($plan), $plan['former_keys']);
     }
 
-    /** A row stored under the key of its former, wrong reading; a line another row of the file took is not it. */
-    private function judgeFormer(array $plan, array $lines, array $entry): array
+    /**
+     * A row stored under the key of its former, wrong reading. A line that a row with other data took is
+     * not it; one that the same row, repeated in the file, took is, and the repetition was never written.
+     */
+    private function judgeFormer(array $plan, array $lines, array $entry, bool $repeats): array
     {
-        $former = $this->free(self::withKeys($lines, $plan['former_keys']));
+        $stored = self::withKeys($lines, $plan['former_keys']);
+        $former = $this->free($stored);
+        if ($former === array() && $stored !== array() && $repeats) {
+            return self::verdict(self::REPEATED, $stored[0]);
+        }
         // An amount corrected by hand since then is the amount of the file.
         $corrected = array_filter($former, static fn(array $line): bool => Amount::match($line['amount'], $entry['amount']));
         return $this->take($corrected) ?? ($former === array() ? self::verdict(self::NEW, null) : self::verdict(self::MISREAD, $former[0]));
@@ -132,15 +141,15 @@ final class EntryRecognition
         $fees = self::withKeys($lines, self::feeKeys($plan));
         foreach ($imported as $i => $line) {
             $imported[$i]['amount'] += $fees[$i]['amount'] ?? 0.0;
+            $imported[$i]['fee_line'] = $fees[$i]['id'] ?? 0;
         }
-        $own = array(self::keyOf($plan), ...self::feeKeys($plan));
         // Nothing is left of a reference that is only markup; a line without a number is not its transaction.
         $reference = BankLineText::reference($plan['bank_ref']);
         if ($reference === '') {
             return $imported;
         }
         return array_merge($imported, array_values(array_filter($lines, static fn(array $line): bool => BankLineText::reference($line['num_chq']) === $reference
-            && !in_array($line['import_key'], $own, true))));
+            && $line['import_key'] === '')));
     }
 
     /** Another amount in the same direction on the same day, or the same amount on another day. */
@@ -198,6 +207,6 @@ final class EntryRecognition
 
     private static function verdict(string $verdict, ?array $line): array
     {
-        return array('verdict' => $verdict, 'line' => $line === null ? 0 : $line['id']);
+        return array('verdict' => $verdict, 'line' => $line['id'] ?? 0, 'fee_line' => $line['fee_line'] ?? 0);
     }
 }

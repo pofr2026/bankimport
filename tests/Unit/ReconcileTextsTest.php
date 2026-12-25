@@ -8,6 +8,7 @@ use BankImport\EbicsInbox;
 use BankImport\Reconcile\ReceiptJournalView;
 use BankImport\EvidenceRegistry;
 use BankImport\ReconcileScreen;
+use BankImport\StatementXml;
 use BankImport\Reconcile\AccountMatch;
 use BankImport\Reconcile\AccountModePolicy;
 use BankImport\Reconcile\CamtDetailLinker;
@@ -103,7 +104,7 @@ final class ReconcileTextsTest extends TestCase
                 self::constants(DecisionHistory::class, ['REFUSED_', 'INVALID_']),
                 self::constants(ManualDecisionValidator::class, ['ERROR_'])
             ),
-            ReconcileScreen::KEY_FILE_ERROR => $fileErrors[1],
+            ReconcileScreen::KEY_FILE_ERROR => array_merge($fileErrors[1], [StatementXml::DOCTYPE_FORBIDDEN, StatementXml::TOO_MANY_ATTRIBUTES, StatementXml::UNSUPPORTED_ENCODING]),
             ReconcileScreen::KEY_CHECK => array_merge(array_column(StatementChecks::run($statement), 'check'), [AccountMatch::CHECK], array_column($gap, 'check')),
             ReconcileScreen::KEY_CHECK_DETAIL => array_merge(self::constants(StatementChecks::class, ['DETAIL_']), self::constants(AccountMatch::class, ['DETAIL_'])),
             ReconcileScreen::KEY_STATUS => self::constants(StatementChecks::class, ['STATUS_']),

@@ -6,7 +6,7 @@ use BankImport\BankLineText;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-/** Reference and statement number of a new bank line (docs/specs/obrona-stron.md §2). */
+/** Reference and statement number of a new bank line (docs/specs/obrona-stron.md §6). */
 final class BankLineTextTest extends TestCase
 {
     public function test_every_character_but_three_stays(): void

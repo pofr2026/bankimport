@@ -86,7 +86,7 @@ final class ImportRecognizesEntriesTest extends TestCase
     public function test_the_same_file_with_the_other_fee_setting_is_already_imported(): void
     {
         global $db;
-        $entry = self::PAYMENT + ['charges' => '<TtlChrgsAndTaxAmt Ccy="CHF">2.00</TtlChrgsAndTaxAmt>'];
+        $entry = self::PAYMENT + ['charges' => '<TtlChrgsAndTaxAmt Ccy="EUR">2.00</TtlChrgsAndTaxAmt>'];
         foreach ([[true, false], [false, true]] as $settings) {
             $this->setUp();
             foreach ($settings as $run => $splitFees) {
@@ -166,7 +166,7 @@ final class ImportRecognizesEntriesTest extends TestCase
 
     private static function camt(array ...$entries): string
     {
-        return (new CamtFixtureBuilder())->statement(['entries' => $entries])->toXml();
+        return (new CamtFixtureBuilder())->statement(['seq' => '1', 'currency' => 'EUR', 'entries' => $entries])->toXml();
     }
 
     private function preview(array ...$entries): array

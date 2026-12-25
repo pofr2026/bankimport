@@ -15,6 +15,11 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+// main.inc.php then requires a valid token for every POST and every request with `action`, whatever
+// MAIN_SECURITY_CSRF_WITH_TOKEN says.
+if (!defined('CSRFCHECK_WITH_TOKEN')) {
+	define('CSRFCHECK_WITH_TOKEN', '1');
+}
 
 // Load Dolibarr environment
 $res = 0;
@@ -56,10 +61,11 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 
 require_once __DIR__ . '/core/class/BankImport.class.php';
 require_once __DIR__ . '/core/class/PageAccess.php';
-
-use BankImport\PageAccess;
+require_once __DIR__ . '/core/class/ParkedStatements.php';
 
 use BankImport\EntryRecognition;
+use BankImport\PageAccess;
+use BankImport\ParkedStatements;
 
 // Security check - check for bankimport rights.
 if (!PageAccess::allowed($user, PageAccess::IMPORT)) {
@@ -69,20 +75,25 @@ if (!PageAccess::allowed($user, PageAccess::IMPORT)) {
 $langs->load("bankimport@bankimport");
 
 // Get parameters
-$action    = GETPOST('action', 'alpha');
+// An action changes something, so a link never starts one.
+$action    = $_SERVER['REQUEST_METHOD'] === 'POST' ? GETPOST('action', 'aZ09') : '';
 $accountid = GETPOST('accountid', 'int');
 $encoding  = GETPOST('encoding', 'alpha'); // UTF-8 or ISO-8859-1
 $splitfees = GETPOST('splitfees', 'int');  // 0/1 from the per-import checkbox
-$tokenFile = GETPOST('tokenfile', 'alpha'); // our temp-file handle (NOT the CSRF token)
-
-// Token validation is handled by Dolibarr automatically (newToken()/checkToken).
+$tokenFile = GETPOST('tokenfile', 'aZ09'); // name of the parked file (NOT the CSRF token)
 
 $bankImport = new BankImport($db);
 
-// Temp area for the two-step flow: the uploaded file is parked here between "preview" and
-// "commit" so nothing is parsed-and-written in one shot. It lives under DOL_DATA_ROOT (not
-// web-accessible) and is removed on commit/cancel.
-$tempdir = DOL_DATA_ROOT.'/bankimport/temp';
+// The uploaded file waits here between "preview" and "commit", so nothing is parsed-and-written in one shot.
+$parked = new ParkedStatements(DOL_DATA_ROOT.'/bankimport/temp');
+
+// Dolibarr prints event messages as HTML. Texts that may carry a value of the file or of the database
+// reach them only through here.
+$showTexts = static function (array $texts, string $style): void {
+    foreach ($texts as $text) {
+        setEventMessages(dol_escape_htmltag($text), null, $style);
+    }
+};
 
 $result  = array(); // processFile() outcome (commit)
 $preview = null;     // buildPreview() outcome (preview)
@@ -98,12 +109,7 @@ print load_fiche_titre($langs->trans("BANKIMPORT_Title"));
 
 // Cancel: drop the parked file and fall back to the upload form.
 if ($action == 'cancel') {
-    if ($tokenFile !== '') {
-        $f = $tempdir.'/'.basename($tokenFile);
-        if (is_file($f)) {
-            dol_delete_file($f);
-        }
-    }
+    $parked->drop($tokenFile);
     setEventMessages($langs->trans("BANKIMPORT_Cancelled"), null, 'mesgs');
     $action = '';
 }
@@ -125,53 +131,41 @@ if ($action == 'upload') {
         }
     }
 
-    if (empty($_FILES['statement']['tmp_name'])) {
+    if (in_array($_FILES['statement']['error'] ?? null, array(UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE), true)) {
+        $errors[] = $langs->trans('BANKIMPORT_Reconcile_FileTooLarge', BankImport::maxFileSizeLabel());
+    } elseif (empty($_FILES['statement']['tmp_name'])) {
         $errors[] = $langs->trans("BANKIMPORT_Choose_file");
     }
 
     if (!empty($errors)) {
-        foreach ($errors as $error) {
-            setEventMessages($error, null, 'errors');
-        }
+        $showTexts($errors, 'errors');
     } else {
         $bankImport->setEncoding($encoding);
 
         if (!$bankImport->validateFile($_FILES['statement'])) {
-            setEventMessages($bankImport->error, null, 'errors');
+            $showTexts(array($bankImport->error), 'errors');
         } else {
-            dol_mkdir($tempdir);
-
-            // GC orphaned previews: a user who closes the tab after preview never reaches
-            // commit/cancel, so the parked statement (sensitive data) would linger forever. Drop
-            // anything older than an hour whenever a new upload starts — cheap and bounded.
-            $cutoff = dol_now() - 3600;
-            foreach (glob($tempdir.'/*') ?: array() as $stale) {
-                if (is_file($stale) && filemtime($stale) < $cutoff) {
-                    dol_delete_file($stale);
-                }
-            }
-
-            $tokenFile = bin2hex(random_bytes(16));
-            $dest = $tempdir.'/'.$tokenFile;
-            $moved = dol_move_uploaded_file($_FILES['statement']['tmp_name'], $dest, 1, 0, $_FILES['statement']['error']);
-            if (!is_numeric($moved) || $moved <= 0) {
+            $tokenFile = (string) $parked->park($_FILES['statement']);
+            $path = $parked->path($tokenFile);
+            if ($path === null) {
                 setEventMessages($langs->trans("BANKIMPORT_Upload_failed"), null, 'errors');
             } else {
                 $bankImport->setSplitFees((bool) $splitfees);
-                $preview = $bankImport->buildPreview($dest);
-                if (!empty($preview['errors'])) {
-                    foreach ($preview['errors'] as $error) {
-                        setEventMessages($error, null, 'errors');
+                try {
+                    $preview = $bankImport->buildPreview($path);
+                } finally {
+                    // Without a preview to confirm nobody needs the file.
+                    if (empty($preview['rows']) || !empty($preview['errors'])) {
+                        $parked->drop($tokenFile);
                     }
+                }
+                if (!empty($preview['errors'])) {
+                    $showTexts($preview['errors'], 'errors');
                     // The whole file waits for its correction, so a statement is never imported in part.
                     setEventMessages($langs->trans("BANKIMPORT_Preview_Blocked", count($preview['errors'])), null, 'errors');
                 }
-                if (!empty($preview['conflicts'])) {
-                    setEventMessages(null, $preview['conflicts'], 'errors');
-                }
-                if (!empty($preview['notices'])) {
-                    setEventMessages(null, $preview['notices'], 'warnings');
-                }
+                $showTexts($preview['conflicts'], 'errors');
+                $showTexts($preview['notices'], 'warnings');
             }
         }
     }
@@ -179,28 +173,27 @@ if ($action == 'upload') {
 
 // Step 2 — commit: re-parse the parked file and actually write, then remove it.
 if ($action == 'commit') {
-    $dest = ($tokenFile !== '') ? $tempdir.'/'.basename($tokenFile) : '';
     $bankImport->setAccountId($accountid);
+    $path = $parked->path($tokenFile);
 
-    if ($dest === '' || !is_file($dest)) {
-        setEventMessages($langs->trans("BANKIMPORT_Preview_Expired"), null, 'errors');
-    } elseif (!$bankImport->accountExists($accountid)) {
-        // Parity with the upload branch: the account id rode in a hidden field, so re-confirm it
-        // exists before writing (authorized users only reach their own accounts — a friendly-error
-        // guard, not a security boundary).
-        setEventMessages($langs->trans("BANKIMPORT_Invalid_account"), null, 'errors');
-        dol_delete_file($dest);
-    } elseif (($refusal = $bankImport->importRefusal()) !== null) {
-        // The account id rode in a hidden field: the stored mode decides, not the form (§4.2 point 3).
-        setEventMessages($refusal, null, 'errors');
-        dol_delete_file($dest);
-    } else {
-        $bankImport->setEncoding($encoding);
-        $bankImport->setSplitFees((bool) $splitfees);
+    try {
+        // The account id rode in a hidden field: it and the stored mode are checked again (§4.2 point 3).
+        if ($path === null) {
+            setEventMessages($langs->trans("BANKIMPORT_Preview_Expired"), null, 'errors');
+        } elseif (!$bankImport->accountExists($accountid)) {
+            setEventMessages($langs->trans("BANKIMPORT_Invalid_account"), null, 'errors');
+        } elseif (($refusal = $bankImport->importRefusal()) !== null) {
+            $showTexts(array($refusal), 'errors');
+        } else {
+            $bankImport->setEncoding($encoding);
+            $bankImport->setSplitFees((bool) $splitfees);
+            $result = $bankImport->processFile($path);
+        }
+    } finally {
+        $parked->drop($tokenFile);
+    }
 
-        $result = $bankImport->processFile($dest);
-        dol_delete_file($dest);
-
+    if ($result !== array()) {
         if (!empty($result['success'])) {
             setEventMessages($langs->trans("BANKIMPORT_Success_imported", $result['success']), null, 'mesgs');
         }
@@ -208,12 +201,10 @@ if ($action == 'commit') {
             setEventMessages($langs->trans("BANKIMPORT_Skipped_imported", $result['skipped']), null, 'warnings');
         }
         if (!empty($result['errors'])) {
-            foreach ($result['errors'] as $error) {
-                setEventMessages($error, null, 'errors');
-            }
+            $showTexts($result['errors'], 'errors');
         }
         if (!empty($result['notices'])) {
-            setEventMessages(null, $result['notices'], 'warnings');
+            $showTexts($result['notices'], 'warnings');
         }
 
         // Statement verification summary (XML/CAMT.053 only).
@@ -252,6 +243,10 @@ if ($action == 'commit') {
         }
     }
 }
+
+
+// After the actions, so a preview the user confirms late is not lost by this very request.
+$parked->dropAbandoned();
 
 
 /*
@@ -321,17 +316,10 @@ if (!empty($result['continuity'])) {
 // Preview table + confirm/cancel (after a successful "preview" parse).
 if ($preview !== null && empty($preview['errors'])) {
     if (empty($preview['rows'])) {
-        // Parked file is unusable for a commit; drop it and show the form again.
-        if ($tokenFile !== '') {
-            $f = $tempdir.'/'.basename($tokenFile);
-            if (is_file($f)) {
-                dol_delete_file($f);
-            }
-        }
         setEventMessages($langs->trans("BANKIMPORT_Preview_NothingToImport"), null, 'warnings');
     } else {
         // Color of the status text by verdict; grey (the default) for lines left alone.
-        $verdictColors = array(EntryRecognition::NEW => 'green', EntryRecognition::CONFLICT => 'red', EntryRecognition::MISREAD => 'red');
+        $verdictColors = array(EntryRecognition::NEW => 'green', EntryRecognition::CONFLICT => 'red', EntryRecognition::MISREAD => 'red', BankImport::TOO_LONG => 'red');
 
         print load_fiche_titre($langs->trans("BANKIMPORT_Preview_Title"), '', '');
         $summary = $langs->trans("BANKIMPORT_Preview_Summary", $preview['new'], $preview['duplicate']);
@@ -408,7 +396,9 @@ if ($preview !== null && empty($preview['errors'])) {
 // Upload form — shown unless a preview is currently on screen waiting for confirmation.
 $showUploadForm = ($preview === null || !empty($preview['errors']) || empty($preview['rows']));
 if ($showUploadForm) {
-    print '<form action="'.$_SERVER["PHP_SELF"].'" method="post" enctype="multipart/form-data">';
+    // A file over post_max_size arrives without any field, also without the token; `uploadform` makes
+    // Dolibarr say so instead of complaining about the token.
+    print '<form action="'.$_SERVER["PHP_SELF"].'?uploadform=1" method="post" enctype="multipart/form-data">';
     print '<input type="hidden" name="token" value="'.newToken().'">';
     print '<input type="hidden" name="action" value="upload">';
 
@@ -440,10 +430,9 @@ if ($showUploadForm) {
     print '<td>'.$langs->trans("BANKIMPORT_Encoding").'</td>';
     print '<td>';
     print '<select name="encoding">';
-    $encodings = array('ISO-8859-1' => 'ISO-8859-1', 'UTF-8' => 'UTF-8');
-    foreach ($encodings as $key => $label) {
+    foreach (BankImport::CSV_ENCODINGS as $key) {
         $selected = ($encoding == $key) ? 'selected' : '';
-        print '<option value="'.$key.'" '.$selected.'>'.$label.'</option>';
+        print '<option value="'.$key.'" '.$selected.'>'.$key.'</option>';
     }
     print '</select>';
     print '</td>';

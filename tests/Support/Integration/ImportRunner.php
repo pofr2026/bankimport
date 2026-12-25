@@ -28,15 +28,15 @@ final class ImportRunner
     }
 
     /** processFile() of a statement given as text (built by the test). */
-    public static function processContent($db, int $accountId, string $content, bool $splitFees = false): array
+    public static function processContent($db, int $accountId, string $content, bool $splitFees = false, string $encoding = 'UTF-8'): array
     {
-        return self::withFile($content, static fn(string $file): array => self::importer($db, $accountId, $splitFees)->processFile($file));
+        return self::withFile($content, static fn(string $file): array => self::importer($db, $accountId, $splitFees, $encoding)->processFile($file));
     }
 
     /** buildPreview() of a statement given as text. */
-    public static function previewContent($db, int $accountId, string $content, bool $splitFees = false): array
+    public static function previewContent($db, int $accountId, string $content, bool $splitFees = false, string $encoding = 'UTF-8'): array
     {
-        return self::withFile($content, static fn(string $file): array => self::importer($db, $accountId, $splitFees)->buildPreview($file));
+        return self::withFile($content, static fn(string $file): array => self::importer($db, $accountId, $splitFees, $encoding)->buildPreview($file));
     }
 
     private static function withFile(string $content, callable $run): array
@@ -82,11 +82,12 @@ final class ImportRunner
      *
      * @param \DoliDB $db
      */
-    public static function importer($db, int $accountId, bool $splitFees = false): \BankImport
+    public static function importer($db, int $accountId, bool $splitFees = false, string $encoding = 'UTF-8'): \BankImport
     {
         $import = new \BankImport($db);
         $import->setAccountId($accountId);
         $import->setSplitFees($splitFees);
+        $import->setEncoding($encoding);
         return $import;
     }
 
