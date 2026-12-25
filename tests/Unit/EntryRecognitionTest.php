@@ -4,6 +4,7 @@ namespace BankImport\Tests\Unit;
 
 use BankImport\EntryPlan;
 use BankImport\EntryRecognition;
+use BankImport\EntryText;
 use BankImport\ImportKey;
 use BankImport\Tests\Support\CamtFixtureBuilder;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -22,8 +23,8 @@ final class EntryRecognitionTest extends TestCase
     private const REVERSAL = ['amount' => '80.00', 'bookingDate' => '2026-01-20'];
 
     /**
-     * Lines as [amount, day, kind] with kind main | fee | manual (the reference as number, no import key);
-     * the entries of the file in their order; what they are.
+     * Lines as [amount, day, kind, name] with kind main | fee | manual (the reference as number, no import key) and
+     * the name of the other party, if any; the entries of the file in their order; what they are.
      */
     public static function filesAndAccounts(): array
     {
@@ -32,7 +33,28 @@ final class EntryRecognitionTest extends TestCase
         $reversal = self::REVERSAL;
         $batch = [['amount' => '-10.00'], ['amount' => '-20.00'], ['amount' => '-30.00']];
         $noReference = ['ref' => null];
+        $to = static fn(string $name): array => $payment + ['details' => [['creditor' => $name]]];
+        $to08 = static fn(string $name, array $initiator = []): array => $payment + ['details' => [['creditorParty' => $name] + $initiator]];
+        $erika = ['initiator' => 'Erika Beispiel'];
+        $line = static fn(string $name, string $kind = 'main'): array => [-80.0, self::DAY, $kind, $name];
         return [
+            'other party'                         => [[$line('Alfa AG')], [$to('Beta AG')], ['other_party']],
+            'other party in the same file'        => [[], [$to('Alfa AG'), $to('Beta AG'), $to('Beta AG'), $to('Alfa AG')], ['new', 'other_party', 'repeated', 'repeated']],
+            'the same again'                      => [[$line('Alfa AG')], [$to('Alfa AG'), $to('Beta AG')], ['duplicate', 'other_party']],
+            'other party first'                   => [[$line('Alfa AG')], [$to('Beta AG'), $to('Alfa AG')], ['other_party', 'duplicate']],
+            'other party entered by hand'         => [[$line('Alfa AG'), $line('Beta AG', 'manual')], [$to('Alfa AG'), $to('Beta AG')], ['duplicate', 'duplicate']],
+            'the same, other order'               => [[$line('Alfa AG'), $line('Beta AG', 'manual')], [$to('Beta AG'), $to('Alfa AG')], ['duplicate', 'duplicate']],
+            'by hand without a name'              => [[$line('Alfa AG'), $line('', 'manual')], [$to('Alfa AG'), $to('Beta AG')], ['duplicate', 'duplicate']],
+            'a third party beside a nameless line' => [[$line('')], [$to('Alfa AG'), $to('Beta AG')], ['duplicate', 'other_party']],
+            'nameless line, others by name'       => [[$line('Alfa AG'), $line('', 'manual'), $line('Gamma AG', 'manual')], [$to('Alfa AG'), $to('Gamma AG'), $to('Beta AG')], ['duplicate', 'duplicate', 'duplicate']],
+            'nameless line first'                 => [[$line(''), $line('Beta AG', 'manual')], [$to('Beta AG'), $to('Alfa AG')], ['duplicate', 'duplicate']],
+            'cut name beside the whole one'       => [[$line('Muster'), $line('Muster AG', 'manual')], [$to('Muster AG'), $to('Muster')], ['duplicate', 'duplicate']],
+            '.08, other party in the same file'   => [[], [$to08('Alfa AG'), $to08('Beta AG'), $to08('Alfa AG')], ['new', 'other_party', 'repeated']],
+            '.08 with one initiator'              => [[], [$to08('Alfa AG', $erika), $to08('Beta AG', $erika)], ['new', 'other_party']],
+            '.08, line with the initiator'        => [[$line('Erika Beispiel')], [$to08('Alfa AG', $erika)], ['duplicate']],
+            '.08, entered by hand'                => [[$line('Erika Beispiel'), $line('Beta AG', 'manual')], [$to08('Beta AG', $erika), $to08('Alfa AG', $erika)], ['duplicate', 'duplicate']],
+            '.08, line of another party'          => [[$line('Gamma AG')], [$to08('Alfa AG', $erika)], ['other_party']],
+            'other party, other amount'           => [[[-75.0, self::DAY, 'main', 'Alfa AG']], [$to('Alfa AG'), $to('Beta AG')], ['changed', 'changed']],
             'nothing there'                       => [[], [$payment], ['new']],
             'only a line with that number'        => [[[-80.0, self::DAY, 'manual']], [$payment], ['new']],
             'the same line'                       => [[$main], [$payment], ['duplicate']],
@@ -69,9 +91,10 @@ final class EntryRecognitionTest extends TestCase
     public function test_every_line_stands_for_one_entry_of_the_file(array $account, array $entries, array $verdicts): void
     {
         $lines = [];
-        foreach ($account as $i => [$amount, $day, $kind]) {
+        foreach ($account as $i => $stored) {
+            [$amount, $day, $kind, $name] = $stored + [3 => ''];
             $key = ['main' => self::key(self::REF), 'fee' => self::key(EntryPlan::feeReference(self::REF)), 'manual' => ''][$kind];
-            $lines[] = ['id' => 11 + $i, 'amount' => $amount, 'date' => $day, 'import_key' => $key, 'num_chq' => self::REF];
+            $lines[] = ['id' => 11 + $i, 'amount' => $amount, 'date' => $day, 'import_key' => $key, 'num_chq' => self::REF, 'owner' => $name];
         }
         // The setting for fees of this import has no say in it.
         foreach ([false, true] as $splitFees) {
@@ -97,7 +120,7 @@ final class EntryRecognitionTest extends TestCase
                 $id = count($lines) + 1;
                 foreach ($plan['lines'] as $line) {
                     $lines[] = ['id' => count($lines) + 1, 'amount' => $line['amount'], 'date' => $plan['days'][0],
-                        'import_key' => $line['import_key'], 'num_chq' => $plan['num_chq']];
+                        'import_key' => $line['import_key'], 'num_chq' => $plan['num_chq'], 'owner' => $plan['owner_other']];
                 }
                 $recognition->written($id);
             }
@@ -106,10 +129,43 @@ final class EntryRecognitionTest extends TestCase
         $this->assertSame($verdicts, $found);
     }
 
+    /** @return array<string, array{string, string, bool}> stored name, name in the file, whether they may be one party */
+    public static function names(): array
+    {
+        $long = str_repeat('Verein für Beispiele und Muster ', 9);
+        return [
+            'letter case'                 => ['MÜLLER & SÖHNE AG', 'Müller & Söhne AG', true],
+            'spaces and punctuation'      => ['Muster  AG Bern', 'Muster AG, "Bern"', true],
+            'cut between words'           => ['Muster', 'Muster AG Bern', true],
+            'cut by a bank after 27'      => [substr('Stiftung Beispielwissenschaften', 0, 27), 'Stiftung Beispielwissenschaften', true],
+            'cut with punctuation'        => [substr('Meier & Co. Handelsgesellschaft mbH', 0, 27), 'Meier & Co. Handelsgesellschaft mbH', true],
+            'stored without markup'       => ['AB <Muster> AG', 'A<B Muster AG', true],
+            'cut by the import'           => [substr($long, 0, 255), $long, true],
+            'no name stored'              => ['', 'Alfa AG', true],
+            'no name in the file'         => ['Alfa AG', '', true],
+            'other name'                  => ['Alfa AG', 'Beta AG', false],
+            'name that only starts alike' => ['Meier', 'Meierhans', false],
+            'changed by hand'             => ['Mueller', 'Müller', false],
+            'pattern characters'          => ['A.A (x)', 'AbA (x)', false],
+        ];
+    }
+
+    /** A difference in the notation or by a cut is no other party. */
+    #[DataProvider('names')]
+    public function test_a_name_in_another_notation_is_the_same_party(string $stored, string $name, bool $same): void
+    {
+        foreach ([[$stored, $name], [$name, $stored]] as [$inAccount, $inFile]) {
+            $line = ['id' => 5, 'amount' => -10.0, 'date' => self::DAY, 'import_key' => self::key(self::REF), 'num_chq' => self::REF, 'owner' => $inAccount];
+            $found = (new EntryRecognition())->judge(['owner_other' => $inFile, 'party' => $inFile] + self::plan([]), [$line]);
+            $this->assertSame($same ? ['verdict' => EntryRecognition::DUPLICATE, 'line' => 5, 'fee_line' => 0]
+                : ['verdict' => EntryRecognition::OTHER_PARTY, 'line' => 5, 'fee_line' => 0, 'owner' => $inAccount], $found);
+        }
+    }
+
     /** The day stored by a server in another time zone is the entry's own day, not a changed one. */
     public function test_each_day_the_entry_may_have_been_stored_under_is_its_day(): void
     {
-        $line = ['id' => 5, 'amount' => -10.0, 'date' => self::NEXT_DAY, 'import_key' => self::key(self::REF), 'num_chq' => self::REF];
+        $line = ['id' => 5, 'amount' => -10.0, 'date' => self::NEXT_DAY, 'import_key' => self::key(self::REF), 'num_chq' => self::REF, 'owner' => ''];
         $plan = self::plan([]);
         $this->assertSame(EntryRecognition::CHANGED, (new EntryRecognition())->judge($plan, [$line])['verdict']);
         $this->assertSame(EntryRecognition::DUPLICATE, (new EntryRecognition())->judge(['days' => [self::DAY, self::NEXT_DAY]] + $plan, [$line])['verdict']);
@@ -118,7 +174,7 @@ final class EntryRecognitionTest extends TestCase
     public function test_a_line_stored_under_a_former_key_is_never_written_again(): void
     {
         $plan = ['former_keys' => ['formerlyMisread']] + self::plan(['ref' => null, 'amount' => '-12.50']);
-        $line = ['id' => 5, 'amount' => -1250.0, 'date' => self::DAY, 'import_key' => 'formerlyMisread', 'num_chq' => ''];
+        $line = ['id' => 5, 'amount' => -1250.0, 'date' => self::DAY, 'import_key' => 'formerlyMisread', 'num_chq' => '', 'owner' => ''];
         $this->assertSame(['verdict' => EntryRecognition::MISREAD, 'line' => 5, 'fee_line' => 0], (new EntryRecognition())->judge($plan, [$line]));
         // Its amount was corrected by hand.
         $corrected = ['amount' => -12.5] + $line;
@@ -129,7 +185,7 @@ final class EntryRecognitionTest extends TestCase
     public function test_a_repeated_row_stored_under_a_former_key_is_not_written(): void
     {
         $plan = ['former_keys' => ['formerlyMisread']] + self::plan(['ref' => null]);
-        $line = ['id' => 5, 'amount' => $plan['lines'][0]['amount'], 'date' => self::DAY, 'import_key' => 'formerlyMisread', 'num_chq' => ''];
+        $line = ['id' => 5, 'amount' => $plan['lines'][0]['amount'], 'date' => self::DAY, 'import_key' => 'formerlyMisread', 'num_chq' => '', 'owner' => ''];
         foreach ([[$line, EntryRecognition::DUPLICATE], [['amount' => 77.0] + $line, EntryRecognition::MISREAD]] as [$stored, $first]) {
             $recognition = new EntryRecognition();
             $second = $first === EntryRecognition::DUPLICATE ? EntryRecognition::REPEATED : $first;
@@ -140,7 +196,7 @@ final class EntryRecognitionTest extends TestCase
     public function test_a_former_key_does_not_claim_the_line_of_another_row(): void
     {
         $other = self::plan(['ref' => null, 'amount' => '-1250.00']);
-        $line = ['id' => 5, 'amount' => -1250.0, 'date' => self::DAY, 'import_key' => $other['lines'][0]['import_key'], 'num_chq' => ''];
+        $line = ['id' => 5, 'amount' => -1250.0, 'date' => self::DAY, 'import_key' => $other['lines'][0]['import_key'], 'num_chq' => '', 'owner' => ''];
         $recognition = new EntryRecognition();
         $this->assertSame(EntryRecognition::DUPLICATE, $recognition->judge($other, [$line])['verdict']);
         $plan = ['former_keys' => [$line['import_key']]] + self::plan(['ref' => null, 'amount' => '-12.50']);
@@ -174,7 +230,7 @@ final class EntryRecognitionTest extends TestCase
         $ntry = simplexml_load_string(preg_replace('/\sxmlns="[^"]+"/', '', $xml, 1))->BkToCstmrStmt->Stmt->Ntry;
         $day = strtotime((string) $ntry->BookgDt->Dt);
         $plan = EntryPlan::planXmlEntry($ntry, $day, $day, $splitFees, 'Fee');
-        return $plan + ['bank_ref' => $plan['num_chq'], 'days' => [(string) $ntry->BookgDt->Dt], 'former_keys' => []];
+        return $plan + ['bank_ref' => $plan['num_chq'], 'party' => EntryText::partyOf($ntry) ?: $plan['owner_other'], 'days' => [(string) $ntry->BookgDt->Dt], 'former_keys' => []];
     }
 
     private static function key(string $reference): string

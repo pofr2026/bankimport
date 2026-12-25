@@ -59,6 +59,7 @@ use BankImport\FeeSplitter;
 use BankImport\EntryPlan;
 use BankImport\ImportedEntries;
 use BankImport\EntryRecognition;
+use BankImport\EntryText;
 use BankImport\IbanPseudonymizer;
 
 /**
@@ -612,7 +613,7 @@ class BankImport extends CommonObject
      * with all their places, not one per entry.
      *
      * @param array<string, list<string>> $noted  verdict => places (by reference)
-     * @param array                       $found  EntryRecognition::judge()
+     * @param array                       $found  see judge()
      * @param int                         $number place in the file
      * @return void
      */
@@ -621,7 +622,7 @@ class BankImport extends CommonObject
         if (in_array($found['verdict'], array(EntryRecognition::REPEATED, self::TOO_LONG), true)) {
             $noted[$found['verdict']][] = (string) $number;
         } elseif (!in_array($found['verdict'], array(EntryRecognition::NEW, EntryRecognition::DUPLICATE), true)) {
-            $noted[$found['verdict']][] = $number . ' (' . $this->lineText($found['line']) . ')';
+            $noted[$found['verdict']][] = $number . ' (' . ($found['parties'] ?? $this->lineText($found['line'])) . ')';
         }
     }
 
@@ -669,7 +670,8 @@ class BankImport extends CommonObject
         $texts = array('errors' => array(), 'notices' => array());
         foreach ($noted as $verdict => $places) {
             $kind = in_array($verdict, self::RECOGNITION_ERRORS, true) ? 'errors' : 'notices';
-            $texts[$kind][] = $langs->trans(self::RECOGNIZED_KEY . $verdict, count($places), implode(', ', $places));
+            // Plain text, as it may quote the file: the page escapes it once.
+            $texts[$kind][] = $langs->transnoentities(self::RECOGNIZED_KEY . $verdict, count($places), implode(', ', $places));
         }
         return $texts;
     }
@@ -784,8 +786,9 @@ class BankImport extends CommonObject
             return null;
         }
 
-        // Strip the default namespace declaration so SimpleXML element access works without prefixes.
-        $content = preg_replace('/(\s)xmlns="[^"]+"/', '$1', $content, 1);
+        // Strip the default namespace declaration (XML allows both quotes and spaces around the equals sign),
+        // so SimpleXML element access works without prefixes.
+        $content = preg_replace('/(\s)xmlns\s*=\s*(?:"[^"]+"|\'[^\']+\')/', '$1', $content, 1);
 
         $prevUseErrors = libxml_use_internal_errors(true);
         libxml_clear_errors();
@@ -1092,6 +1095,8 @@ class BankImport extends CommonObject
             return $this->entryError(self::CAMT_VALUE_ERRORS[$e->getMessage()]);
         }
         $plan['bank_ref'] = $asWritten ? $bankRef : '';
+        $party = EntryText::partyOf($ntry);
+        $plan['party'] = $party !== '' ? $party : $plan['owner_other'];
         // The day to be written, and the day an earlier version wrote: the one on this server.
         $plan['days'] = array_values(array_unique(array(date('Y-m-d', $dateo), date('Y-m-d', $this->parseIsoDate($bookDtTm, false)))));
         $plan['former_keys'] = array_values(array_diff($formerKeys, array($plan['lines'][0]['import_key'])));
@@ -1125,7 +1130,8 @@ class BankImport extends CommonObject
      * What an entry is to the account, for the preview and the import alike.
      *
      * @param string $numReleve statement id; '' when the file has none
-     * @return array{verdict: string, line: int} an EntryRecognition verdict or TOO_LONG
+     * @return array{verdict: string, line: int, parties?: string} an EntryRecognition verdict or TOO_LONG; for
+     *         OTHER_PARTY the text with the data of both
      */
     private function judge(EntryRecognition $recognition, array $plan, array $stored, $numReleve)
     {
@@ -1134,7 +1140,26 @@ class BankImport extends CommonObject
         if ($found['verdict'] === EntryRecognition::NEW && self::isTooLong($plan, $numReleve)) {
             $found['verdict'] = self::TOO_LONG;
         }
+        if ($found['verdict'] === EntryRecognition::OTHER_PARTY) {
+            $found['parties'] = $this->partiesText($plan, $found);
+        }
         return $found;
+    }
+
+    /**
+     * An entry and the line with its reference, amount and day but another party: what the user needs to
+     * tell whether it is one transaction, and to enter the other one by hand, as the import would store it.
+     *
+     * @param array $found EntryRecognition::judge() with the verdict OTHER_PARTY
+     * @return string
+     */
+    private function partiesText(array $plan, array $found)
+    {
+        global $langs;
+        $langs->load('bankimport@bankimport');
+        $dayAndAmount = dol_print_date($plan['dateo'], 'day') . ', ' . price(array_sum(array_column($plan['lines'], 'amount')));
+        return $langs->transnoentities(self::RECOGNIZED_KEY . 'parties', $dayAndAmount, BankLineText::reference($plan['bank_ref']), BankLineText::name($plan['party']),
+            $this->lineText($found['line']), BankLineText::name($found['owner']));
     }
 
     /**
@@ -1499,6 +1524,7 @@ class BankImport extends CommonObject
 
         $plan = EntryPlan::planCsvRow($data, $this->fieldMapping, $amount, $dateo, $datev);
         $plan['bank_ref'] = '';
+        $plan['party'] = $plan['owner_other'];
         $plan['days'] = array(date('Y-m-d', $dateo));
         $plan['former_keys'] = $this->formerCsvKeys($plan, $data, $raw, $amount, $dateo, $datev);
         return array('plan' => $plan);

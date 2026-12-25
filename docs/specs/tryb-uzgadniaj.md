@@ -2922,3 +2922,21 @@ Bramka 2 (jeden recenzent Opus, tylko odczyt, 2026-12-25): 0 wysokich, 3 średni
 | G39-48: scalanie tablic w pętli | informacja | poprawione |
 | G39-49: stary plik bez okresu w zakresie domyślnym | informacja | zostaje, opisane wyżej |
 | G39-50: liczby testów w dokumencie stanu | informacja | poprawione |
+
+## 40. Przerwa sald przy niepełnym zakresie (2026-12-25, `deep`)
+
+Zlecenie sesji głównej po niezależnym przeglądzie `a81f02e`. **Status: zrobione 2026-12-25, obie bramki.**
+
+### 40.1 Kryterium i rozwiązanie
+
+| Kryterium | Dowód |
+| --- | --- |
+| 40-1: prawdziwa przerwa sald między wybranymi wyciągami jest niezgodnością także wtedy, gdy `Stmt/Id` zawiera numer rachunku z Dolibarra, a zakres pomija inny wyciąg | `ReconcilePageTest::test_a_real_gap_is_shown_when_the_statement_ids_hold_the_account_number`, `ReconcileServiceTest::test_a_gap_of_the_balances_names_both_statements_by_fingerprint`, `FilePeriodsTest::test_a_gap_is_judged_by_the_statement_not_by_its_id` |
+
+- **Przyczyna:** `FilePeriods::omittedBetween()` szukał obu wyciągów przerwy po identyfikatorze. Wynik przeliczenia maskuje w nim także numer rachunku z Dolibarra, rejestr plików nie, więc wyciągi się nie odnajdywały i ekran podawał „nie do sprawdzenia” (39-12).
+- **Rozwiązanie:** przerwa niesie odciski treści obu wyciągów (`between` w rekordzie `StatementChecks::continuityOfChain()`), a ekran porównuje je z odciskami rejestru (`StatementFingerprint`, jeden przepis). Identyfikator zostaje tylko do pokazania, nadal zamaskowany. Porównanie odporne jest też na dwa wyciągi o tym samym identyfikatorze.
+- Fasada `ReconcileReadApi` nie zwraca kontroli ciągłości, więc kontrakt `read-1` jest bez zmian. Rejestr i schemat też.
+- Koszt: 49 275 wpisów (pięć lat po 27) to 0,15 s.
+- Red: ekran pokazywał „nie do sprawdzenia” przy oczekiwanym 510,00 i znalezionym 700,00.
+
+Bramki, wspólne z `poprawki-importu.md` §9: tam w §9.5.

@@ -62,7 +62,7 @@ final class ImportedEntries
      * a bank reference, with that reference as their number (EntryRecognition decides).
      *
      * @param array $plan plan as described in EntryRecognition
-     * @return list<array{id: int, amount: float, date: string, import_key: string, num_chq: string}>|null
+     * @return list<array{id: int, amount: float, date: string, import_key: string, num_chq: string, owner: string}>|null
      *         oldest first; null when the database did not answer
      */
     public function linesOf(array $plan): ?array
@@ -78,7 +78,7 @@ final class ImportedEntries
         if ($ids === array()) {
             return array();
         }
-        $rows = $this->select('SELECT rowid, amount, dateo, import_key, num_chq FROM ' . MAIN_DB_PREFIX . 'bank'
+        $rows = $this->select('SELECT rowid, amount, dateo, import_key, num_chq, emetteur FROM ' . MAIN_DB_PREFIX . 'bank'
             . ' WHERE fk_account = ' . $this->accountId . ' AND rowid IN (' . implode(',', array_unique($ids)) . ')'
             . ' ORDER BY rowid');
         return $rows === null ? null : array_map(static fn(object $row): array => array(
@@ -87,6 +87,7 @@ final class ImportedEntries
             'date' => (string) $row->dateo,
             'import_key' => (string) $row->import_key,
             'num_chq' => (string) $row->num_chq,
+            'owner' => (string) $row->emetteur,
         ), $rows);
     }
 

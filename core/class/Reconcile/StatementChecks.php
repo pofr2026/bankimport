@@ -5,6 +5,7 @@ namespace BankImport\Reconcile;
 require_once __DIR__ . '/../StatementContinuity.php';
 require_once __DIR__ . '/Money.php';
 require_once __DIR__ . '/CanonicalStatement.php';
+require_once __DIR__ . '/StatementFingerprint.php';
 
 use BankImport\StatementContinuity;
 
@@ -42,7 +43,7 @@ final class StatementChecks
     private const DETAIL_NOT_DECLARED = 'not_declared';
     private const DETAIL_MISSING_BALANCE = 'missing_balance';
     /** Początek `detail` przerwy sald: po nim identyfikator wcześniejszego wyciągu. */
-    public const GAP_FROM_STATEMENT = 'from_stmt=';
+    private const GAP_FROM_STATEMENT = 'from_stmt=';
     private const DETAIL_NOTHING_TO_CHECK = 'nothing_to_check';
 
     /**
@@ -121,10 +122,11 @@ final class StatementChecks
      * mogą być ogniwem łańcucha i są pomijane.
      *
      * @param list<CanonicalStatement> $statements
+     * @param ?string                  $accountKey klucz rachunku odcisków (StatementFingerprint::of()); null = bez `between`
      * @return list<array{check: string, stmt: ?string, status: string, ref: ?string,
-     *                    expected: mixed, actual: mixed, detail: string}>
+     *                    expected: mixed, actual: mixed, detail: string, between?: array{string, string}}>
      */
-    public static function continuity(array $statements): array
+    public static function continuity(array $statements, ?string $accountKey = null): array
     {
         $chain = [];
         foreach ($statements as $statement) {
@@ -139,7 +141,7 @@ final class StatementChecks
                 'id'       => $statement->statementId,
                 'from'     => $statement->dateFrom,
                 'to'       => $statement->dateTo,
-            ];
+            ] + ($accountKey === null ? [] : ['fingerprint' => StatementFingerprint::of($accountKey, $statement)->content]);
         }
         return self::continuityOfChain($chain);
     }
@@ -149,23 +151,26 @@ final class StatementChecks
      * kwoty w jednostkach minimalnych, kolejność dowolna (układa ją StatementContinuity::order()). Jedna droga do StatementContinuity
      * dla wyciągów z pliku i z bazy.
      *
+     * Ogniwa z odciskiem dają przerwie pole `between`: odciski wcześniejszego i późniejszego wyciągu. Identyfikator
+     * do tego nie wystarcza: bywa maskowany różnie w rejestrze i w wyniku i nie musi być niepowtarzalny.
+     *
      * @param list<array{seq: string, currency: string, opening: int, closing: int, id: string,
-     *                   from?: ?string, to?: ?string}> $chain
+     *                   from?: ?string, to?: ?string, fingerprint?: string}> $chain
      * @return list<array{check: string, stmt: ?string, status: string, ref: ?string,
-     *                    expected: mixed, actual: mixed, detail: string}>
+     *                    expected: mixed, actual: mixed, detail: string, between?: array{string, string}}>
      */
     public static function continuityOfChain(array $chain): array
     {
         $rows = [];
         $perCurrency = [];
-        foreach ($chain as $link) {
+        foreach ($chain as $index => $link) {
             $unit = 10 ** Money::exponent($link['currency']);
             $rows[] = [
                 'seq'      => $link['seq'],
                 'currency' => $link['currency'],
                 'opbd'     => $link['opening'] / $unit,
                 'clbd'     => $link['closing'] / $unit,
-                'id'       => $link['id'],
+                'id'       => (string) $index,
                 'from'     => $link['from'] ?? null,
                 'to'       => $link['to'] ?? null,
             ];
@@ -175,15 +180,16 @@ final class StatementChecks
         $records = [];
         foreach (StatementContinuity::check($rows) as $gap) {
             $unit = 10 ** Money::exponent($gap['currency']);
+            [$from, $to] = [$chain[(int) $gap['from_id']], $chain[(int) $gap['to_id']]];
             $records[] = self::record(
                 'continuity',
-                $gap['to_id'],
+                $to['id'],
                 self::STATUS_MISMATCH,
                 $gap['currency'],
                 (int) round($gap['expected_opbd'] * $unit),
                 (int) round($gap['actual_opbd'] * $unit),
-                self::GAP_FROM_STATEMENT . $gap['from_id']
-            );
+                self::GAP_FROM_STATEMENT . $from['id']
+            ) + (isset($from['fingerprint'], $to['fingerprint']) ? ['between' => [$from['fingerprint'], $to['fingerprint']]] : []);
         }
         if ($records !== []) {
             return $records;

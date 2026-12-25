@@ -144,11 +144,26 @@ final class FilePeriodsTest extends TestCase
             self::file(2, ['2026-01-31', '2026-01-31']), self::file(1, ['2025-12-01', '2025-12-31']),
         ];
         $periods = new FilePeriods($loaded, self::EDGE);
-        $this->assertTrue($periods->omittedBetween([5, 3], 'ST-3', 'ST-5'));
-        $this->assertTrue($periods->omittedBetween([4, 3], 'ST-3', 'ST-4'), 'drugi wyciąg tego samego dnia');
-        $this->assertFalse($periods->omittedBetween([5, 4], 'ST-4', 'ST-5'), 'starsze pominięte nie leżą pomiędzy');
-        $this->assertFalse($periods->omittedBetween([5, 4, 3, 2, 1], 'ST-3', 'ST-5'));
-        $this->assertTrue($periods->omittedBetween([5, 4], 'nieznany', 'ST-5'), 'bez dni wyciągu nie da się rozstrzygnąć');
+        $this->assertTrue($periods->omittedBetween([5, 3], '3-0', '5-0'));
+        $this->assertTrue($periods->omittedBetween([4, 3], '3-0', '4-0'), 'drugi wyciąg tego samego dnia');
+        $this->assertFalse($periods->omittedBetween([5, 4], '4-0', '5-0'), 'starsze pominięte nie leżą pomiędzy');
+        $this->assertFalse($periods->omittedBetween([5, 4, 3, 2, 1], '3-0', '5-0'));
+        $this->assertTrue($periods->omittedBetween([5, 4], 'nieznany', '5-0'), 'bez dni wyciągu nie da się rozstrzygnąć');
+    }
+
+    /** Identyfikator nie wskazuje wyciągu: po zamaskowaniu numeru rachunku kilka wyciągów może mieć ten sam. */
+    public function test_a_gap_is_judged_by_the_statement_not_by_its_id(): void
+    {
+        $loaded = array_map(static function (array $file): array {
+            $file['statements'][0]['statementId'] = '*';
+            return $file;
+        }, [
+            self::file(4, ['2026-03-01', '2026-03-31']), self::file(3, ['2026-02-01', '2026-02-28']),
+            self::file(2, ['2025-12-01', '2025-12-31']), self::file(1, ['2025-11-01', '2025-11-30']),
+        ]);
+        $periods = new FilePeriods($loaded, self::EDGE);
+        $this->assertFalse($periods->omittedBetween([4, 3, 1], '3-0', '4-0'), 'pominięty grudzień nie leży między lutym a marcem');
+        $this->assertTrue($periods->omittedBetween([4, 3, 1], '1-0', '3-0'));
     }
 
     /** Dni blisko pominiętych wyciągów; dzień, który ma też wybrany wyciąg, nie jest pominięty. */

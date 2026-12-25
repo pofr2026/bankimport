@@ -279,7 +279,11 @@ final class CamtFixtureBuilder
         }
         $xml .= self::optional('CdtDbtInd', $d['cd'] ?? null);
         $xml .= self::optional('BkTxCd', $d['bkTxCd'] ?? null);
-        $parties = '';
+        // Where version .08 puts the names: one level deeper than .04.
+        $parties = isset($d['initiator']) ? '<InitgPty><Pty><Nm>' . htmlspecialchars($d['initiator'], ENT_XML1) . '</Nm></Pty></InitgPty>' : '';
+        if (isset($d['creditorParty'])) {
+            $parties .= '<Cdtr><Pty><Nm>' . htmlspecialchars($d['creditorParty'], ENT_XML1) . '</Nm></Pty></Cdtr>';
+        }
         foreach (['Dbtr' => 'debtor', 'Cdtr' => 'creditor'] as $tag => $key) {
             if (isset($d[$key])) {
                 $parties .= '<' . $tag . '><Nm>' . htmlspecialchars($d[$key], ENT_XML1) . '</Nm></' . $tag . '>';

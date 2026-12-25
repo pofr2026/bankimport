@@ -11,9 +11,9 @@ namespace BankImport\Tests\Support\Integration;
 final class ImportRunner
 {
     /** @param \DoliDB $db */
-    public static function processFixture($db, int $accountId, string $fixture): array
+    public static function processFixture($db, int $accountId, string $fixture, bool $splitFees = false): array
     {
-        return self::processWith(self::importer($db, $accountId), $fixture);
+        return self::processWith(self::importer($db, $accountId, $splitFees), $fixture);
     }
 
     /** processFile() on a given importer, so a test can run several files through one object (one request). */

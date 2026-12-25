@@ -427,11 +427,11 @@ final class ReconcilePageTest extends TestCase
     }
 
     /** Wczytuje wyciąg dnia $date z numerem $number; zwraca numer dowodu. */
-    private static function load(int $account, int $number, string $date, array $entries, string $opening = '0.00'): int
+    private static function load(int $account, int $number, string $date, array $entries, string $opening = '0.00', ?string $id = null): int
     {
         global $db, $user;
         $content = (new CamtFixtureBuilder())->messageId('MSG-WY-' . $account . '-' . $number)->statement([
-            'id' => 'STMT-WY-' . $number, 'seq' => (string) $number, 'from' => $date, 'to' => $date, 'opening' => $opening,
+            'id' => $id ?? 'STMT-WY-' . $number, 'seq' => (string) $number, 'from' => $date, 'to' => $date, 'opening' => $opening,
             'currency' => LedgerFixture::currency($db, $account), 'entries' => $entries,
         ])->toXml();
         $result = (new EvidenceRegistry($db))->ingest($account, $content, EvidenceRegistry::CHANNEL_UPLOAD, $user);
@@ -539,6 +539,37 @@ final class ReconcilePageTest extends TestCase
 
         $gap = self::load($s['account'], 4, '2025-03-01', [], '999.00');
         $this->assertStringContainsString($continuity('mismatch'), ReconcilePage::view($http, $s['account'], [$s['evidence'][2], $gap]));
+    }
+
+    /**
+     * §40.1: bank wpisuje w `Stmt/Id` numer rachunku tak, jak stoi on w polu „numer” rachunku Dolibarra. Rejestr zna z pliku
+     * tylko IBAN, więc zostawia ten numer, a wynik przeliczenia go maskuje; dni wyciągu trzeba mimo to rozpoznać.
+     */
+    public function test_a_real_gap_is_shown_when_the_statement_ids_hold_the_account_number(): void
+    {
+        global $db, $user;
+        $number = '0000202051';
+        $account = LedgerFixture::reconcileAccount($db, $user);
+        $this->assertNotFalse($db->query('UPDATE ' . MAIN_DB_PREFIX . "bank_account SET number = '" . $number . "' WHERE rowid = " . $account));
+        $file = static fn(int $seq, string $month, string $opening): int => self::load($account, $seq, $month . '-10', [
+            ['cd' => 'CRDT', 'amount' => '10.00', 'bookingDate' => $month . '-10', 'ref' => 'NR-' . $account . '-' . $seq],
+        ], $opening, $number . '-' . $month);
+        $file(1, '2024-01', '490.00');
+        $january = $file(2, '2026-01', '500.00');
+        $march = $file(4, '2026-03', '700.00');
+        $http = HttpSession::loginAsHarnessAdmin();
+        $continuity = static fn(string $status): string => '*-2026-03</span></td><td>' . ReconcilePage::text(ReconcileScreen::KEY_CHECK . 'continuity') . '</td><td>'
+            . ReconcilePage::text(ReconcileScreen::KEY_STATUS . $status) . '</td>';
+
+        $page = ReconcilePage::view($http, $account);
+        $this->assertSame([$march, $january], self::ticked($page), 'zakres domyślny pomija wyciąg z 2024');
+        $this->assertStringContainsString($continuity('mismatch'), $page, '510.00 i 700.00 bez lutego to luka');
+        $this->assertStringNotContainsString(ReconcilePage::text('BANKIMPORT_Reconcile_MaybeOmitted'), $page);
+        $this->assertStringNotContainsString($number, $page, 'UZG-63');
+
+        // Luty jest wczytany, tylko nie wybrany: wtedy różnica sald nic nie znaczy.
+        $file(3, '2026-02', '510.00');
+        $this->assertStringContainsString($continuity('skipped'), ReconcilePage::view($http, $account, [$january, $march]));
     }
 
     /** §39.5: dwa wyciągi jednego dnia; ciągłość zakresu domyślnego jest taka jak przy wszystkich plikach. */

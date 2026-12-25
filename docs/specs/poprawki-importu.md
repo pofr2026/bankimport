@@ -24,6 +24,7 @@ Granice każdej poprawki:
 | 4 | tylko wpisy zaksięgowane przez bank (§5) | zrobiony 2026-12-25 |
 | 5 | teksty, kodowanie, dzień i opłaty (§6), rachunek i kontrole wyciągu (§7) | zrobiony 2026-12-25 |
 | 6 | znane linie rachunku czytane raz (§8) | zrobiony 2026-12-25 |
+| 7 | inny kontrahent pod tą samą referencją, zwrot opłaty (§9) | zrobiony 2026-12-25 |
 
 ## 2. Kwoty i daty według zapisu pliku
 
@@ -117,8 +118,9 @@ Klucz wpisu z `AcctSvcrRef` powstaje z samej referencji, a banki nadają jedną 
 | Wynik | Kiedy | Co widzi użytkownik |
 | --- | --- | --- |
 | `new` | brak linii z kluczem wpisu | zapis |
-| `duplicate` | bez referencji: klucz się zgadza; z referencją: wolna linia z tą samą kwotą netto (linia z importu razem z jej linią opłaty albo linia wpisana ręcznie z referencją jako numerem) i tym samym dniem | „już zaimportowane” |
-| `repeated` | te same dane co wcześniejszy wpis pliku, a wolnej linii już nie ma | informacja z numerami wpisów |
+| `duplicate` | bez referencji: klucz się zgadza; z referencją: wolna linia z tą samą kwotą netto (linia z importu razem z jej linią opłaty albo linia wpisana ręcznie z referencją jako numerem) i tym samym dniem, której kontrahent nie jest wyraźnie inny (§9) | „już zaimportowane” |
+| `repeated` | te same dane, także kontrahent, co wcześniejszy wpis pliku, a wolnej linii już nie ma | informacja z numerami wpisów |
+| `other_party` | linia z tą samą referencją, kwotą i dniem ma wyraźnie innego kontrahenta (§9) | informacja z danymi obu operacji |
 | `changed` | wolna linia z importu ma inną kwotę w tym samym kierunku i dniu albo tę samą kwotę innego dnia | informacja z numerem linii, obie możliwości: zmiana ręczna albo inna operacja |
 | `conflict` | pozostałe wpisy z tą referencją | błąd z numerem linii, reszta pliku importowana |
 | `misread` | wiersz CSV zapisany dawniej z kwotą źle odczytaną (§2) | błąd z numerem linii |
@@ -208,7 +210,7 @@ Kontrole: `vendor/bin/phpunit` 915 testów (9 pomijanych bez schematów ISO 2002
 | PI-23 | wiersz zapisany dawniej z tekstem źle odczytanym (także powtórzony w pliku, z drugiego kodowania eksportu, z dawnym cięciem) nie dostaje drugiej linii; razem ze źle odczytaną kwotą (§2) jest nazwany (`misread`) | `::test_a_row_imported_garbled_before_…`, `::test_a_garbled_row_with_a_misread_amount_…`, `::test_a_row_stored_with_its_text_cut_…`, `EntryRecognitionTest` |
 | PI-24 | wpis z referencją ma dzień zapisany przez bank w każdej strefie serwera; linia zapisana dawniej z dniem serwera jest rozpoznana | `::test_the_day_of_an_entry_with_a_reference_…` |
 | PI-25 | wpis bez referencji (także z zastępczym „0”, z którego klucz nie powstaje) zachowuje dzień serwera i klucz | `::test_the_day_of_an_entry_without_a_reference_…`, `::test_a_placeholder_reference_…` |
-| PI-26 | opłaty w kilku walutach, w kilku blokach, ze zwrotem albo niewliczone w kwotę (`ChrgInclInd` = `false`) nie są dzielone, wpis zostaje cały | `FeeSplitterTest::test_extract_splits_only_charges_that_are_one_cost` |
+| PI-26 | opłaty w kilku walutach, w kilku blokach, ze zwrotem albo niewliczone w kwotę (`ChrgInclInd` = `false`) nie są dzielone, wpis z referencją zostaje cały (zastępcze „0”: §9.3) | `FeeSplitterTest::test_extract_splits_only_charges_that_are_one_cost` |
 
 Red (przed poprawką): długi tekst odrzucony przez bazę, UTF-8 zapisany jako „MÃ¼ller”, plik ISO bez błędu, inny dzień w 3 z 4 stref, cztery złe podziały opłat.
 
@@ -305,3 +307,64 @@ Kontrole: `vendor/bin/phpunit` 982 testy (9 pomijanych bez schematów ISO 20022)
 | G2PI6-8 | info | pamięć przy bardzo dużych rachunkach | dwie porcje naraz usunięte, PI-z |
 | G2PI6-9 | info | jedna referencja na bardzo wielu liniach: bez przyspieszenia | bez zmiany, powtórzone `rowid` usunięte |
 | G2PI6-10 | info | kontrola po imporcie pyta raz na wyciąg | bez zmiany |
+
+## 9. Inny kontrahent pod tą samą referencją, zwrot opłaty
+
+Zlecenie sesji głównej po niezależnym przeglądzie `a81f02e`, w granicach zgody właściciela z 2026-12-24. Fałszywy stan „nie do sprawdzenia” w trybie `reconcile` z tego samego zlecenia: `tryb-uzgadniaj.md` §40.
+
+### 9.1 Kryteria
+
+| Id | Kryterium | Dowód |
+| --- | --- | --- |
+| PI-35 | wpis z referencją, kwotą i dniem zapisanej linii, w której stoi nazwa innego kontrahenta, nie jest zapisywany i nie znika: podgląd i import podają dzień, kwotę, referencję i nazwę z pliku oraz numer i nazwę linii | `ImportRecognizesEntriesTest::test_a_transaction_with_another_party_…`, `EntryRecognitionTest` |
+| PI-36 | w jednym pliku taki wpis nie jest nazwany powtórzeniem „tych samych danych” | `::test_another_party_in_the_same_file_…`, `EntryRecognitionTest` |
+| PI-36a | w pliku .08, gdzie nazwa stoi w `Pty/Nm`, to samo w obrębie jednego pliku; ponowny import nie daje uwagi | `::test_another_party_in_a_file_of_version_08_is_named`, `EntryRecognitionTest` |
+| PI-37 | nazwa ucięta, bez znaków usuwanych przy zapisie (`BankLineText`), inna tylko wielkością liter, odstępami lub znakami przestankowymi albo brakująca nie daje uwagi | `::test_a_line_renamed_by_hand_…`, `::test_a_name_with_markup_…`, `EntryRecognitionTest` (`names()`) |
+| PI-38 | operacja wpisana ręcznie z tym samym numerem i swoim kontrahentem kończy uwagę | `::test_a_transaction_with_another_party_…` |
+| PI-39 | zwrot opłaty (`CdtDbtInd` = `CRDT`) zostawia wpis cały niezależnie od zapisu domyślnej przestrzeni nazw (`xmlns="…"`, `xmlns='…'`, odstępy przy `=`) | `::test_a_refunded_charge_…`, `FeeSplitterTest::test_a_refund_is_recognized_…` |
+| PI-40 | plik zapisany przez `v0.0.18` z podziałem opłat (zwrot, kilka bloków, kilka walut, opłata niewliczona; z referencją i z zastępczym „0”) po aktualizacji daje same pominięcia | `UpgradeTest` z `tests/fixtures/upgrade/camt053_charges.xml` |
+
+PI-40 sprawdza `tests/harness/upgrade.sh`, który uruchamia się ręcznie; w CI klucza „0” pilnuje `FeeSplitterTest`.
+
+Red (przed poprawką): wpis innego kontrahenta z osobnego pliku „już zaimportowane” bez uwagi, w tym samym pliku „te same dane”; zwrot przy `xmlns='…'` zapisany jako −998 i −2 zamiast −1000; `upgrade.sh v0.0.18` na kodzie `a81f02e`: 2 wpisy zapisane drugi raz.
+
+### 9.2 Inny kontrahent
+
+- **PI-aa (decyzja sesji głównej, do wglądu właściciela): uwaga zamiast zapisu.** Klucz wpisu z referencją powstaje z samej referencji, więc druga linia wymagałaby zmiany jego znaczenia (poza zgodą). Osoba dostaje dane obu operacji i wpisuje brakującą ręcznie.
+- **PI-ab: porównanie nazw myli się w stronę ciszy.** Liczą się tylko litery i cyfry, bez wielkości liter. Jedna nazwa może być początkiem drugiej: na granicy słowa zawsze, w środku słowa od 27 znaków, bo tyle ma najkrótsze pole, w którym banki tną nazwy (DTAUS). Dwie różne operacje do „Muster” i „Muster AG” pozostają więc „już zaimportowane”.
+- **PI-ad: najpierw najlepiej pasująca linia.** Wpis bierze linię z tą samą nazwą przed uciętą, a uciętą przed linią bez nazwy; inaczej linia bez nazwy trafiała do niewłaściwego wpisu, a właściwy dostawał fałszywą uwagę.
+- **Linia ręczna z inną pisownią nazwy daje uwagę** („Müller” zamiast „Mueller”), bo jej pominięcie bez śladu byłoby gorsze. Teksty `changed`, `conflict` i `other_party` proszą więc o nazwę jak w pliku; pusta też wystarcza.
+- **PI-ac: linia o zmienionej ręcznie nazwie daje uwagę przy każdym ponownym imporcie**, jak zmieniona kwota (PI-j). Tekst mówi, że wtedy nie ma nic do zrobienia.
+- Linia innego kontrahenta nie jest zajęta przez wpis i nie wchodzi do kontroli po imporcie (jak PI-u), więc kontrola pokazuje brak. Przy wpisie niezaksięgowanym (PI-n) nie jest wymieniana.
+- Teksty uwag cytują nazwy z pliku jako zwykły tekst; strona koduje je raz (w postaci, w jakiej zapisuje je import; test strony z `&` i znacznikiem).
+
+### 9.3 Opłaty i pliki już zapisane
+
+Zmiana podziału nie może zmienić klucza wpisu, który już jest zapisany:
+
+- **Wpis z referencją:** klucz nie zależy od podziału, a rozpoznanie porównuje kwotę netto linii razem z jej linią opłaty. Dawne −998 i −2 to −1000, więc ponowny import daje „już zaimportowane”.
+- **Wpis z zastępczym „0”:** klucz powstaje z kwoty linii głównej, więc wpis jest dzielony dokładnie tak jak w `v0.0.18`, także przy zwrocie, kilku blokach i kilku walutach. Dotyczy to opłat zapisanych zgodnie ze schematem. Dotąd (od przyrostu 5, niewydane) takie wpisy zostawały całe i po aktualizacji byłyby zapisane drugi raz; PI-26 dotyczy odtąd tylko wpisów z referencją. Linię zapisaną w całości przez wersję niewydaną rozpoznaje `former_keys`. Skutek: przy „0” zwrot nadal jest dzielony na −998 i −2; suma jest poprawna, podział nie. Poprawienie tego wymaga zmiany klucza.
+
+### 9.4 Znane ograniczenie: numeracja wyciągów od 1 co rok (tryb `import`)
+
+Tabela `llx_bankimport_statement` przechowuje salda pod kluczem rachunek, waluta i numer wyciągu, bez daty. Gdy bank co rok numeruje od 1, wyciąg nowego roku zastępuje wiersz o tym samym numerze z poprzedniego, a sprawdzenie po numerze łączy wyciągi z różnych lat: import ostrzega o brakującym wyciągu, choć żadnego nie brakuje. Zapisane linie są poprawne. Poprawka wymaga daty w tabeli, czyli zmiany schematu (poza zgodą). Tryb `reconcile` sprawdza po okresie i tego problemu nie ma (`odbior-ebics.md` §23).
+
+### 9.5 Kontrole i bramki
+
+Kontrole na scalonym drzewie (`7aeba2c` i ta zmiana): `vendor/bin/phpunit` 1103 testy (9 pomijanych bez schematów ISO 20022); pełne integracyjne na harnessach 24.0.4 z MariaDB 11.4 i 24.0.2 z MariaDB 11.8: po 284 zielone, w tym równoczesne importy i strony; `upgrade.sh` z `v0.0.18` i `7aeba2c` zielony; `php -l` na PHP 8.0 czysto. Bramka 1 (sesja): klucz importu, schemat, zapisywane dane i kontrakt `read-1` bez zmian. Bramka 2 (jeden recenzent Opus, tylko odczyt, przed scaleniem z `7aeba2c`): 0 krytycznych, 1 wysokie, 3 średnie, 5 niskich, 2 informacyjne. Poprawki po bramce sprawdziła sesja testami Red.
+
+| Id | Waga | Zgłoszenie | Status |
+| --- | --- | --- | --- |
+| G2PI7-1 | wysokie | nazwa kontrahenta w wersji .08 nie była czytana do rozpoznania | poprawione w obrębie pliku (`EntryText::partyOf()`), testy; porównanie z linią używa nazwy, którą import zapisał, reszta zgłoszona sesji głównej do decyzji właściciela |
+| G2PI7-2 | średnie | linia wpisana ręcznie z inną pisownią nazwy daje uwagę, a teksty nie mówiły o nazwie | teksty i dziennik zmian proszą o nazwę jak w pliku, §9.2 |
+| G2PI7-3 | średnie | linia bez nazwy trafiała do niewłaściwego wpisu, właściwy dostawał fałszywą uwagę | poprawione, PI-ad, testy |
+| G2PI7-4 | średnie | wpis z zastępczym „0” przy zmianie ustawienia podziału opłat | stan dawny (G2PI5-17), poza zleceniem, zgłoszone sesji głównej |
+| G2PI7-5 | niskie | próg ucięcia liczony bez znaków przestankowych | poprawione, test |
+| G2PI7-6 | niskie | „tak jak w `v0.0.18`” za mocne dla opłat niezgodnych ze schematem | brak waluty w pierwszym rekordzie poprawiony, zdanie w §9.3 zawężone |
+| G2PI7-7 | niskie | nieścisłe komentarze `FeeSplitter` | poprawione |
+| G2PI7-8 | niskie | przy wpisie niezaksięgowanym linia o innej nazwie nie jest wymieniana | zostaje: tekst radzi usunąć linię, a ta może należeć do innej operacji |
+| G2PI7-9 | niskie | nieaktualne zdanie o walucie w „Znanych brakach” | poprawione |
+| G2PI7-10 | info | `upgrade.sh` nie działa w CI | opisane przy PI-40 |
+| G2PI7-11 | info | rdzeń drukuje nazwę i numer linii bez kodowania | rozwiązane osobno (`obrona-stron.md` §6) |
+
+Przy scaleniu: porównanie nazw stosuje `BankLineText::name()`, bo „A<B” jest zapisywane jako „AB”; test Red `::test_a_name_with_markup_…`.

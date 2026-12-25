@@ -63,12 +63,11 @@ class FeeSplitter
      * Inspect one <Ntry> and return how to split it, or null to leave it whole.
      *
      * Returns null when ANY of the following holds:
-     *   - the entry has no <Chrgs> block, or several (camt.053.001.02);
+     *   - the entry has no <Chrgs> block;
      *   - the charge resolves to (near) zero or is not readable;
      *   - the charge currency cannot be confirmed equal to the entry currency
      *     (cross-currency fee — belongs to the other FX leg; see class docblock);
-     *   - a charge record is a refund (CdtDbtInd CRDT): a fee line is always a cost;
-     *   - a charge record is not part of the entry's amount (ChrgInclInd false): the bank only announces it.
+     *   - the entry has a real reference and the charges are not one cost inside its amount, see isOneCost().
      *
      * Otherwise returns:
      *   [
@@ -83,8 +82,7 @@ class FeeSplitter
      */
     public static function extract(\SimpleXMLElement $ntry): ?array
     {
-        // Up to version .02 the block itself may repeat, one per charge, each with its own direction.
-        if (!isset($ntry->Chrgs) || count($ntry->Chrgs) > 1) {
+        if (!isset($ntry->Chrgs)) {
             return null;
         }
 
@@ -101,8 +99,8 @@ class FeeSplitter
         }
 
         // The key of an entry with the placeholder reference "0" is made of the main line's amount, so it is
-        // split as before: whole, it would get another key and be imported a second time.
-        if (ImportKey::isReference(trim((string) $ntry->AcctSvcrRef)) && !self::isIncluded($ntry->Chrgs)) {
+        // split as by the last release (v0.0.18): whole, it would get another key and be imported a second time.
+        if (ImportKey::isReference(trim((string) $ntry->AcctSvcrRef)) && !self::isOneCost($ntry)) {
             return null;
         }
 
@@ -141,15 +139,34 @@ class FeeSplitter
         ];
     }
 
-    /** Whether every charge is part of the entry's amount; a total may hold one that is not. */
-    private static function isIncluded(\SimpleXMLElement $chrgs): bool
+    /**
+     * Whether the charges are one cost inside the entry's amount: a single block (up to version .02 the block
+     * itself may repeat, one per charge, each with its own direction), no refund (CdtDbtInd CRDT), no charge the
+     * bank only announces (ChrgInclInd false), and, without a total, one currency. A total may hold such records too.
+     *
+     * Children are read by property access, which works with and without a default namespace; xpath() does not.
+     */
+    private static function isOneCost(\SimpleXMLElement $ntry): bool
     {
-        foreach ($chrgs->Rcrd as $record) {
-            if (!in_array(trim((string) $record->ChrgInclInd), self::INCLUDED, true)) {
+        if (count($ntry->Chrgs) > 1 || self::isRefund($ntry->Chrgs)) {
+            return false;
+        }
+        $currencies = array();
+        foreach ($ntry->Chrgs->Rcrd as $record) {
+            if (self::isRefund($record) || !in_array(trim((string) $record->ChrgInclInd), self::INCLUDED, true)) {
                 return false;
             }
+            if (isset($record->Amt)) {
+                $currencies[(string) $record->Amt['Ccy']] = true;
+            }
         }
-        return true;
+        return isset($ntry->Chrgs->TtlChrgsAndTaxAmt) || count($currencies) <= 1;
+    }
+
+    /** @param \SimpleXMLElement $charge a charge record, or a whole block as in version .02 */
+    private static function isRefund(\SimpleXMLElement $charge): bool
+    {
+        return trim((string) $charge->CdtDbtInd) === EntryText::CREDIT;
     }
 
     /**
@@ -160,18 +177,14 @@ class FeeSplitter
      * (using the itemised records as well would double count). The CAMT.053 schema
      * also allows itemised <Rcrd> charge records with no total; when only those are
      * present we sum their magnitudes so a multi-fee entry is not silently left
-     * unsplit. Currency is taken from the total, or from the records, which must agree.
+     * unsplit. Currency is taken from the total, or from the first record: isOneCost() has compared
+     * them for an entry with a real reference, and v0.0.18 did not for one without.
      *
      * @return array{0: float, 1: string}|null [magnitude (>= 0), currency]
      * @throws \InvalidArgumentException when a charge amount is not readable
      */
     private static function resolveCharge(\SimpleXMLElement $chrgs): ?array
     {
-        foreach (array($chrgs, ...$chrgs->xpath('Rcrd')) as $charge) {
-            if (trim((string) $charge->CdtDbtInd) === EntryText::CREDIT) {
-                return null; // a refund, or a net of charges and refunds
-            }
-        }
         if (isset($chrgs->TtlChrgsAndTaxAmt)) {
             $total = $chrgs->TtlChrgsAndTaxAmt;
             return [StatementValue::camtAmount($total), (string) $total['Ccy']];
@@ -179,19 +192,17 @@ class FeeSplitter
 
         if (isset($chrgs->Rcrd)) {
             $magnitude = 0.0;
-            $currency = null;
+            $currency = '';
             foreach ($chrgs->Rcrd as $rcrd) {
                 if (!isset($rcrd->Amt)) {
                     continue;
                 }
                 $magnitude += StatementValue::camtAmount($rcrd->Amt);
-                $recordCurrency = (string) $rcrd->Amt['Ccy'];
-                if ($currency !== null && $recordCurrency !== $currency) {
-                    return null; // no single amount in one currency
+                if ($currency === '') {
+                    $currency = (string) $rcrd->Amt['Ccy'];
                 }
-                $currency = $recordCurrency;
             }
-            return [$magnitude, (string) $currency];
+            return [$magnitude, $currency];
         }
 
         return null;

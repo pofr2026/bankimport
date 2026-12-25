@@ -2,7 +2,7 @@
 /**
  * Seed step of upgrade.sh (2A-7): runs against the OLDER module installed in htdocs/custom, from
  * the working tree staged elsewhere. Activates the older module exactly as the Modules page does,
- * imports the D4 fixtures with the older code (one fictional account each), and saves what the
+ * imports the fixtures with the older code (one fictional account each), and saves what the
  * upgrade test compares after the update: the financial snapshot, the module's tables that exist
  * now, and the accounts with their fixture and number of imported entries.
  */
@@ -62,16 +62,16 @@ $moduleTables = FinancialSnapshot::tableChecksums($db, HarnessFixtures::MODULE_T
 $hasModes = isset($moduleTables[\BankImport\AccountModeStore::TABLE]);
 
 $accounts = [];
-foreach ([HarnessFixtures::CAMT053_FILE, HarnessFixtures::CSV_FILE] as $fixture) {
+foreach ([HarnessFixtures::CAMT053_FILE => false, HarnessFixtures::CSV_FILE => false, HarnessFixtures::CHARGES_FILE => true] as $fixture => $splitFees) {
     $accountId = HarnessFixtures::createBankAccount($db, $user);
     if ($hasModes) {
         AccountModeFixture::set($db, $accountId, AccountModePolicy::MODE_IMPORT);
     }
-    $result = ImportRunner::processWith(ImportRunner::importer($db, $accountId), $fixture);
+    $result = ImportRunner::processWith(ImportRunner::importer($db, $accountId, $splitFees), $fixture);
     if (!empty($result['errors']) || $result['success'] === 0) {
         fail('Older module did not import ' . $fixture . ': ' . json_encode($result['errors']));
     }
-    $accounts[(string) $accountId] = ['fixture' => $fixture, 'imported' => $result['success']];
+    $accounts[(string) $accountId] = ['fixture' => $fixture, 'split_fees' => $splitFees, 'imported' => $result['success']];
 }
 
 // A user created while the older module was active, with the rights it granted by default.

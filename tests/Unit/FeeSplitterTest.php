@@ -272,12 +272,35 @@ class FeeSplitterTest extends TestCase
         $this->assertSame($fee, $split['fee_amount'] ?? null);
     }
 
-    /** The key of an entry with the placeholder "0" as reference is made of the main line: it must stay the same. */
-    public function test_a_charge_not_in_the_amount_is_still_split_without_a_real_reference(): void
+    /**
+     * The key of an entry with the placeholder "0" as reference is made of the main line: split in another way than
+     * by the last release, the entry would be imported a second time.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('chargesWithoutReference')]
+    public function test_an_entry_without_a_real_reference_is_split_as_before(string $charges, float $fee): void
     {
         $split = FeeSplitter::extract($this->makeNtry('<Ntry><Amt Ccy="CHF">100.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><AcctSvcrRef>0</AcctSvcrRef>'
-            . '<Chrgs><Rcrd><Amt Ccy="CHF">1.50</Amt><ChrgInclInd>false</ChrgInclInd></Rcrd></Chrgs></Ntry>'));
-        $this->assertSame([-98.5, -1.5], [$split['main_amount'], $split['fee_amount']]);
+            . '<Chrgs>' . $charges . '</Chrgs></Ntry>'));
+        $this->assertSame([-100.0 - $fee, $fee], [$split['main_amount'] ?? null, $split['fee_amount'] ?? null]);
+    }
+
+    /** The fee v0.0.18 split off. */
+    public static function chargesWithoutReference(): array
+    {
+        $cases = self::charges();
+        $split = [];
+        foreach (['a refund' => -1.0, 'a charge and a refund' => -1.5, 'a total that holds a refund' => -1.5, 'a refund as in version .02' => -1.5,
+            'two blocks as in version .02' => -1.5, 'a charge not in the amount' => -1.5, 'two currencies' => -1.5] as $name => $fee) {
+            $split[$name] = [$cases[$name][0], $fee];
+        }
+        return $split;
+    }
+
+    /** The import strips the namespace, but nothing here may depend on it: a refund stays a refund. */
+    public function test_a_refund_is_recognized_in_an_element_with_a_namespace(): void
+    {
+        $this->assertNull(FeeSplitter::extract($this->makeNtry('<Ntry xmlns="urn:example"><Amt Ccy="CHF">1000.00</Amt><CdtDbtInd>DBIT</CdtDbtInd>'
+            . '<AcctSvcrRef>R</AcctSvcrRef><Chrgs>' . self::charges()['a refund'][0] . '</Chrgs></Ntry>')));
     }
 
     public static function charges(): array

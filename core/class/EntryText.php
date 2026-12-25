@@ -63,11 +63,8 @@ final class EntryText
      */
     public static function ofDetail(\SimpleXMLElement $tx, string $creditDebit): array
     {
-        if ($creditDebit === self::CREDIT) {
-            [$partyTag, $acctTag, $agtTag] = ['Dbtr', 'DbtrAcct', 'DbtrAgt'];
-        } else {
-            [$partyTag, $acctTag, $agtTag] = ['Cdtr', 'CdtrAcct', 'CdtrAgt'];
-        }
+        $partyTag = self::partyTag($creditDebit);
+        [$acctTag, $agtTag] = [$partyTag . 'Acct', $partyTag . 'Agt'];
 
         $text = self::xmlText($tx, ['RmtInf', 'Ustrd']);
         if ($text === '') {
@@ -89,6 +86,30 @@ final class EntryText
             'bic'  => $bic,
             'otherId' => self::xmlText($tx, ['RltdPties', $acctTag, 'Id', 'Othr', 'Id']),
         ];
+    }
+
+    /**
+     * Name to recognize the other party of a whole entry by: the first one its details have, also from `Pty/Nm`,
+     * where version .08 puts it. ofDetail() must not read that one: its name is stored and is part of the
+     * import key of an entry without a reference.
+     */
+    public static function partyOf(\SimpleXMLElement $ntry): string
+    {
+        $party = self::partyTag((string) $ntry->CdtDbtInd);
+        foreach (isset($ntry->NtryDtls->TxDtls) ? $ntry->NtryDtls->TxDtls : [] as $tx) {
+            foreach ([['Pty', 'Nm'], ['Nm']] as $path) {
+                $name = self::xmlText($tx, ['RltdPties', $party, ...$path]);
+                if ($name !== '') {
+                    return $name;
+                }
+            }
+        }
+        return '';
+    }
+
+    private static function partyTag(string $creditDebit): string
+    {
+        return $creditDebit === self::CREDIT ? 'Dbtr' : 'Cdtr';
     }
 
     /**

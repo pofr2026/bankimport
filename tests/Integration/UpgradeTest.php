@@ -44,7 +44,7 @@ final class UpgradeTest extends TestCase
         // New files, module not reactivated yet. Without the mode table the import refuses (2A-4);
         // with it, the accounts keep `import` and the same files give only skips.
         foreach ($accounts as $id => $seed) {
-            $result = ImportRunner::processFixture($db, (int) $id, $seed['fixture']);
+            $result = ImportRunner::processFixture($db, (int) $id, $seed['fixture'], $seed['split_fees']);
             if ($hadModes) {
                 $this->assertSame([[], 0, $seed['imported']], [$result['errors'], $result['success'], $result['skipped']], 'before reactivation');
             } else {
@@ -90,7 +90,7 @@ final class UpgradeTest extends TestCase
                 $this->assertSame(AccountModePolicy::MODE_UNSET, $account['mode'], 'listed account ' . $account['id']);
             }
             foreach ($accounts as $id => $seed) {
-                $refusal = ImportRunner::processFixture($db, (int) $id, $seed['fixture'])['errors'];
+                $refusal = ImportRunner::processFixture($db, (int) $id, $seed['fixture'], $seed['split_fees'])['errors'];
                 $this->assertSame([ImportPage::refusalText(AccountModePolicy::MODE_UNSET)], $refusal, 'unset refuses until a mode is chosen');
             }
             $this->assertSame('0', $tables[AccountModeStore::TABLE]['n']);
@@ -100,7 +100,7 @@ final class UpgradeTest extends TestCase
         // After choosing import, the same files give only skips: the import keys did not change.
         foreach ($accounts as $id => $seed) {
             AccountModeFixture::set($db, (int) $id, AccountModePolicy::MODE_IMPORT);
-            $result = ImportRunner::processFixture($db, (int) $id, $seed['fixture']);
+            $result = ImportRunner::processFixture($db, (int) $id, $seed['fixture'], $seed['split_fees']);
             $this->assertSame([], $result['errors'], $seed['fixture']);
             $this->assertSame(0, $result['success'], $seed['fixture']);
             $this->assertSame($seed['imported'], $result['skipped'], $seed['fixture']);

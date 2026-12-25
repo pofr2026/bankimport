@@ -147,9 +147,10 @@ final class FilePeriods
      * balances says nothing. True as well when the days of one of them are not known.
      *
      * @param list<int> $chosen evidence ids of the scope
-     * @param string    $fromId statement id as in loaded(), of the earlier statement
+     * @param string    $from   fingerprint of the earlier statement, $to of the later one (`between` of
+     *                          StatementChecks::continuityOfChain())
      */
-    public function omittedBetween(array $chosen, string $fromId, string $toId): bool
+    public function omittedBetween(array $chosen, string $from, string $to): bool
     {
         $isChosen = array_flip($chosen);
         $days = array();
@@ -160,7 +161,7 @@ final class FilePeriods
                 if (isset($isChosen[$file['evidence']])) {
                     $known[$statement['fingerprint']] = true;
                     foreach (self::periods(array('statements' => array($statement))) as $period) {
-                        $days[(string) $statement['statementId']][] = $period;
+                        $days[$statement['fingerprint']] = $period;
                     }
                 } else {
                     $omitted[$statement['fingerprint']] = $statement;
@@ -171,13 +172,12 @@ final class FilePeriods
         if ($omitted === array()) {
             return false;
         }
-        if (!isset($days[$fromId], $days[$toId])) {
+        if (!isset($days[$from], $days[$to])) {
             return true;
         }
-        $first = min(array_column($days[$fromId], 0));
-        $last = max(array_column($days[$toId], 1));
-        foreach (self::periods(array('statements' => $omitted)) as [$from, $to]) {
-            if ($from >= $first && $to <= $last) {
+        [$first, $last] = array($days[$from][0], $days[$to][1]);
+        foreach (self::periods(array('statements' => $omitted)) as [$start, $end]) {
+            if ($start >= $first && $end <= $last) {
                 return true;
             }
         }

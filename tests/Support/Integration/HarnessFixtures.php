@@ -34,6 +34,9 @@ final class HarnessFixtures
     public const CSV_FILE = 'note-iban/statement.csv';
     public const BROKEN_FILE = 'reconcile/broken.xml';
 
+    /** Charges that versions split off in different ways (docs/specs/poprawki-importu.md §9.3), for upgrade.sh. */
+    public const CHARGES_FILE = 'upgrade/camt053_charges.xml';
+
     /** @param \DoliDB $db */
     public static function createBankAccount($db, \User $user): int
     {

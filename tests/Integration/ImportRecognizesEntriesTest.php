@@ -66,6 +66,84 @@ final class ImportRecognizesEntriesTest extends TestCase
         $this->assertSame([-80.0, 80.0], $this->amounts());
     }
 
+    /**
+     * The bank gave one reference to two transactions of the same day and amount. The second one is still not
+     * written, but no longer passes for already imported.
+     */
+    public function test_a_transaction_with_another_party_under_the_same_reference_is_named(): void
+    {
+        global $db;
+        [$first, $second] = [self::to('Alfa Beispiel AG'), self::to('Beta & Muster <i>GmbH</i>')];
+        $this->assertSame([1, 0, [], []], self::outcome($this->import($first)));
+        $line = ImportedLines::ofAccount($db, $this->accountId)[0]['id'];
+        $notice = self::text('other_party', 1, '1 (' . $this->parties('Beta & Muster iGmbH/i', self::text('line', $line), 'Alfa Beispiel AG') . ')');
+
+        $preview = $this->preview($second);
+        $this->assertSame([[EntryRecognition::OTHER_PARTY], [], [], [$notice]],
+            [array_column($preview['rows'], 'status'), $preview['errors'], $preview['conflicts'], $preview['notices']]);
+        $this->assertSame([0, 0, [], [$notice]], self::outcome($this->import($second)));
+        $this->assertSame([-80.0], $this->amounts());
+
+        // The page shows the names of both, as text and as the import stores them.
+        $page = ImportPage::uploadContent(HttpSession::loginAsHarnessAdmin(), $this->accountId, self::camt($second), 'statement.xml');
+        $this->assertStringContainsString('Beta &amp; Muster iGmbH/i; ' . self::text('line', $line) . ': Alfa Beispiel AG)', $page);
+        $this->assertStringNotContainsString('<i>GmbH', $page);
+
+        // Entered by hand with the reference as its number, it is there.
+        $this->addLineByHand(-80.0, '2026-01-15', self::PAYMENT['ref'], 'Beta & Muster GmbH');
+        $this->assertSame([0, 2, [], []], self::outcome($this->import($first, self::to('Beta & Muster GmbH'))));
+        $this->assertSame([-80.0, -80.0], $this->amounts());
+    }
+
+    public function test_another_party_in_the_same_file_is_not_called_a_repetition(): void
+    {
+        $entries = [self::to('Alfa Beispiel AG'), self::to('Beta Muster GmbH'), self::to('Beta Muster GmbH')];
+        $notices = fn(string $place): array => [self::text('other_party', 1, '2 (' . $this->parties('Beta Muster GmbH', $place, 'Alfa Beispiel AG') . ')'), self::text('repeated', 1, '3')];
+
+        $this->assertSame($notices(self::text('earlier')), $this->preview(...$entries)['notices']);
+        $result = $this->import(...$entries);
+        $line = ImportedLines::ofAccount($GLOBALS['db'], $this->accountId)[0]['id'];
+        $this->assertSame([1, 0, [], $notices(self::text('line', $line))], self::outcome($result));
+        $this->assertSame([-80.0], $this->amounts());
+        // The statement has one more entry than the account: the check says so too.
+        $this->assertContains('mismatch', array_column($result['verification'], 'status'));
+    }
+
+    /** Version .08 puts the name one level deeper; the stored name of such an entry stays as it was. */
+    public function test_another_party_in_a_file_of_version_08_is_named(): void
+    {
+        $to = static fn(string $name): array => ['details' => [['creditorParty' => $name, 'initiator' => 'Erika Beispiel']]] + self::PAYMENT;
+        $entries = [$to('Alfa Beispiel AG'), $to('Beta Muster GmbH')];
+        $notice = fn(string $place): array => [self::text('other_party', 1, '2 (' . $this->parties('Beta Muster GmbH', $place, 'Alfa Beispiel AG') . ')')];
+        $this->assertSame($notice(self::text('earlier')), $this->preview(...$entries)['notices']);
+        $result = $this->import(...$entries);
+        $line = ImportedLines::ofAccount($GLOBALS['db'], $this->accountId)[0]['id'];
+        $this->assertSame([1, 0, [], $notice(self::text('line', $line))], self::outcome($result));
+        $this->assertSame([0, 1, [], []], self::outcome($this->import($entries[0])));
+    }
+
+    /** What the import stores without markup is still the name in the file. */
+    public function test_a_name_with_markup_is_recognized_in_the_stored_line(): void
+    {
+        $entry = self::to('A<B Muster> & Co AG');
+        $this->import($entry);
+        $this->assertSame([0, 1, [], []], self::outcome($this->import($entry)));
+        $this->assertSame([-80.0], $this->amounts());
+    }
+
+    /** A line renamed by hand in the page of the line stays; only another name is worth a look. */
+    public function test_a_line_renamed_by_hand_is_a_notice_and_a_shorter_name_is_not(): void
+    {
+        foreach (['ALFA  BEISPIEL' => 0, 'Alfa' => 0, 'Gamma AG' => 1] as $name => $count) {
+            $this->setUp();
+            $this->import(self::to('Alfa Beispiel AG'));
+            self::execute('UPDATE ' . MAIN_DB_PREFIX . "bank SET emetteur = '" . $name . "' WHERE fk_account = " . $this->accountId);
+            $again = $this->import(self::to('Alfa Beispiel AG'));
+            $this->assertSame([0, 1 - $count, $count], [$again['success'], $again['skipped'], count($again['notices'])], $name);
+            $this->assertSame([-80.0], $this->amounts());
+        }
+    }
+
     /** A changed line is neither written again nor a false alarm. */
     public function test_a_line_changed_by_hand_is_left_alone_with_a_notice(): void
     {
@@ -96,6 +174,21 @@ final class ImportRecognizesEntriesTest extends TestCase
                 $this->assertSame([1 - $run, $run, [], []], [$result['success'], $result['skipped'], $result['errors'], $result['notices']]);
             }
             $this->assertSame(-80.0, array_sum($this->amounts()));
+        }
+    }
+
+    /** XML allows both quotes: the refund of a charge is no cost in either notation, so the entry stays whole. */
+    public function test_a_refunded_charge_is_not_split_off_whatever_the_quotes_of_the_file(): void
+    {
+        global $db;
+        $refund = ['amount' => '1000.00', 'charges' => '<Rcrd><Amt Ccy="EUR">2.00</Amt><CdtDbtInd>CRDT</CdtDbtInd></Rcrd>'] + self::PAYMENT;
+        $charge = ['ref' => 'REF-8', 'charges' => '<Rcrd><Amt Ccy="EUR">2.00</Amt><CdtDbtInd>DBIT</CdtDbtInd></Rcrd>'] + $refund;
+        $double = self::camt($refund, $charge);
+        foreach (['"' => $double, "'" => preg_replace('/xmlns="([^"]+)"/', "xmlns='$1'", $double), 'spaces' => str_replace('xmlns=', 'xmlns = ', $double)] as $notation => $content) {
+            $this->setUp();
+            $this->assertSame([-1000.0, -998.0, -2.0], array_column(ImportRunner::previewContent($db, $this->accountId, $content, true)['rows'], 'amount'), $notation);
+            ImportRunner::processContent($db, $this->accountId, $content, true);
+            $this->assertSame([-1000.0, -998.0, -2.0], $this->amounts(), $notation);
         }
     }
 
@@ -164,6 +257,24 @@ final class ImportRecognizesEntriesTest extends TestCase
         $this->assertSame([-80.0], $this->amounts());
     }
 
+    /** The payment to a party with this name. */
+    private static function to(string $name): array
+    {
+        return self::PAYMENT + ['bookingDate' => '2026-01-15', 'details' => [['creditor' => $name]]];
+    }
+
+    /** @return array{0: int, 1: int, 2: list<string>, 3: list<string>} */
+    private static function outcome(array $result): array
+    {
+        return [$result['success'], $result['skipped'], $result['errors'], $result['notices']];
+    }
+
+    private function parties(string $name, string $line, string $storedName): string
+    {
+        return $GLOBALS['langs']->transnoentities('BANKIMPORT_Recognized_parties', dol_print_date(strtotime('2026-01-15'), 'day') . ', ' . price(-80),
+            self::PAYMENT['ref'], $name, $line, $storedName);
+    }
+
     private static function camt(array ...$entries): string
     {
         return (new CamtFixtureBuilder())->statement(['seq' => '1', 'currency' => 'EUR', 'entries' => $entries])->toXml();
@@ -186,12 +297,12 @@ final class ImportRecognizesEntriesTest extends TestCase
     }
 
     /** As the page "Entries" of the bank account does. */
-    private function addLineByHand(float $amount, string $day, string $number): void
+    private function addLineByHand(float $amount, string $day, string $number, string $name = ''): void
     {
         global $db, $user;
         $account = new \Account($db);
         $account->fetch($this->accountId);
-        $this->assertGreaterThan(0, $account->addline(strtotime($day), 'VIR', 'von Hand', $amount, $number, 0, $user));
+        $this->assertGreaterThan(0, $account->addline(strtotime($day), 'VIR', 'von Hand', $amount, $number, 0, $user, $name));
     }
 
     private static function execute(string $sql): void
@@ -203,7 +314,7 @@ final class ImportRecognizesEntriesTest extends TestCase
     {
         global $langs;
         $key = 'BANKIMPORT_Recognized_' . $name;
-        $text = $langs->trans($key, ...$values);
+        $text = $langs->transnoentities($key, ...$values);
         self::assertStringStartsNotWith($key, $text, 'the text exists');
         return $text;
     }

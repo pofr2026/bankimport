@@ -94,7 +94,7 @@ final class ReconcileService
                 }
             }
         }
-        $continuity = self::withoutNumbers(StatementChecks::continuity($ofAccount), self::CONTINUITY_ID_FIELDS, $numbers);
+        $continuity = self::withoutNumbers(StatementChecks::continuity($ofAccount, (string) $account->accountId), self::CONTINUITY_ID_FIELDS, $numbers);
         $checked = self::withoutNumbers($checked, self::ID_FIELDS, $numbers);
         $refused = static fn(string $code, ?array $link = null, ?MatchRules $rules = null, ?BankPositions $positions = null, array $assignments = [], array $unplaced = []): ReconcileOutcome
             => new ReconcileOutcome($code, $files, $checked, $continuity, $link, $rules, null, $positions, $assignments, $unplaced);

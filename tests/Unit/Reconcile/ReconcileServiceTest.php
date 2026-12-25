@@ -3,12 +3,14 @@
 namespace BankImport\Tests\Unit\Reconcile;
 
 use BankImport\Reconcile\AccountMatch;
+use BankImport\Reconcile\CamtParser;
 use BankImport\Reconcile\LedgerAccount;
 use BankImport\Reconcile\LedgerSource;
 use BankImport\Reconcile\MatchInput;
 use BankImport\Reconcile\MatchRules;
 use BankImport\Reconcile\ReconcileOutcome;
 use BankImport\Reconcile\ReconcileService;
+use BankImport\Reconcile\StatementFingerprint;
 use BankImport\Tests\Support\CamtFixtureBuilder;
 use BankImport\Tests\Support\InMemoryLedger;
 use BankImport\Tests\Support\MatchInputBuilder as B;
@@ -232,6 +234,20 @@ final class ReconcileServiceTest extends TestCase
 
         $this->assertSame(['2026-01-01', '2026-02-20'], [$outcome->rules->periodFrom, $outcome->rules->periodTo]);
         $this->assertSame('ok', $outcome->continuity[0]['status']);
+    }
+
+    /** Przerwa sald nazywa oba wyciągi odciskami rejestru: identyfikator jest maskowany i nie musi być niepowtarzalny (§40.1). */
+    public function test_a_gap_of_the_balances_names_both_statements_by_fingerprint(): void
+    {
+        $january = self::statementFile([self::credit('100.00', '2026-01-15')], ['id' => CamtFixtureBuilder::IBAN]);
+        $february = self::statementFile([self::credit('1.00', '2026-02-15')],
+            ['id' => CamtFixtureBuilder::IBAN, 'seq' => '2', 'opening' => '999.00', 'from' => '2026-02-01', 'to' => '2026-02-28']);
+        $fingerprint = static fn(string $file): string => StatementFingerprint::of((string) B::ACCOUNT_ID, CamtParser::parse($file)->document->statements[0])->content;
+
+        $gaps = self::reconcile([$february, $january], new InMemoryLedger())->continuity;
+
+        $this->assertSame([['*', 'mismatch', [$fingerprint($january), $fingerprint($february)]]],
+            array_map(static fn(array $gap): array => [$gap['stmt'], $gap['status'], $gap['between']], $gaps));
     }
 
     /** Dwa wyciągi zgodne z rachunkiem, ale zapisane różnie: odmowa zamiast wyjątku. */

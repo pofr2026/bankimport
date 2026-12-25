@@ -552,7 +552,7 @@ if ($ledger !== null) {
 		// A gap of the balances between two chosen statements says nothing when a statement between them is left out.
 		$gapOmitted = static function (array $check) use ($edge, $periods, $chosen): bool {
 			return $edge->omittedStatements() > 0 && $check['check'] === 'continuity' && $check['status'] === StatementChecks::STATUS_MISMATCH
-				&& $periods->omittedBetween($chosen, substr((string) $check['detail'], strlen(StatementChecks::GAP_FROM_STATEMENT)), (string) $check['stmt']);
+				&& $periods->omittedBetween($chosen, ...$check['between']);
 		};
 		$checkCount = 0;
 		foreach (array_merge($outcome->statements, array(array('statementId' => '', 'checks' => $outcome->continuity))) as $statement) {
