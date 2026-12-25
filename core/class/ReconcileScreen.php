@@ -31,10 +31,14 @@ final class ReconcileScreen
     public const NATIVE_RIGHT = ['banque', 'consolidate'];
 
     /**
-     * Pairs accepted by one "accept all" request: every pair is its own decision checked against a
-     * fresh run (D2E-e), so the request stays bounded and the screen asks to repeat for the rest.
+     * Most pairs accepted by one "accept all" request: every pair is its own decision checked against a
+     * fresh run (D2E-e). With many files a run takes seconds, so the time limit (TimeBudget) usually ends
+     * the request earlier; the screen asks to repeat for the rest.
      */
     public const ACCEPT_ALL_LIMIT = 50;
+
+    /** Rows of one page of the file list and of each result list. */
+    public const ROWS_PER_PAGE = 100;
 
     /** Between the counterparty name and the payment text of a description. */
     public const DESCRIPTION_SEPARATOR = ' · ';

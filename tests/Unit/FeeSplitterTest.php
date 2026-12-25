@@ -6,8 +6,6 @@ use BankImport\FeeSplitter;
 use PHPUnit\Framework\TestCase;
 
 /**
- * RED tests driving the GREEN implementation of BankImport\FeeSplitter::extract().
- *
  * extract() takes a single namespace-stripped CAMT.053 <Ntry> and decides whether it
  * carries an embedded fee that should be broken out into its own bank line. It returns
  * null (leave the entry as one line) or a split descriptor
@@ -15,19 +13,16 @@ use PHPUnit\Framework\TestCase;
  * mirroring StatementSummary. The human-readable fee label is composed by the Dolibarr
  * integration layer, not here.
  *
- * The load-bearing numbers come from three real Revolut 2025 statements (CHF/EUR/PLN,
- * camt.053.001.08) the maintainer provided. Two facts those files established, and that
- * these tests lock in:
+ * Two facts that these tests lock in (all amounts are invented):
  *
- *   1. Entry <Amt> is fee-INCLUSIVE (it is the posted account movement). Proven by
- *      summing all 33 EUR debit entries to 8474.34, exactly the file's TtlDbtNtries.Sum.
- *      A split must therefore satisfy the invariant
+ *   1. Entry <Amt> is fee-INCLUSIVE (it is the posted account movement). A split must
+ *      therefore satisfy the invariant
  *          main_amount + fee_amount == signed(Amt)
  *      so the per-ref aggregate still equals the original Amt and the v0.0.13 verify()
  *      per-entry check stays green after splitting.
  *
- *   2. For FX between the holder's own accounts Revolut emits the SAME AcctSvcrRef on
- *      both legs and charges the fee in the TARGET currency. The source-currency leg
+ *   2. For FX between the holder's own accounts a bank may emit the SAME AcctSvcrRef on
+ *      both legs and charge the fee in the TARGET currency. The source-currency leg
  *      then shows a fee in a DIFFERENT currency than its own <Amt>; that fee was not
  *      taken from this account and must NOT be split here (it is split on the other leg,
  *      in its own statement). Hence the same-currency guard. Crucially, verify() cannot
@@ -36,6 +31,8 @@ use PHPUnit\Framework\TestCase;
  */
 class FeeSplitterTest extends TestCase
 {
+    private const FIXTURE = 'camt053_fees_eur.xml';
+
     /** Half a cent, the same tolerance StatementSummary uses for amount comparisons. */
     private const TOLERANCE = 0.005;
 
@@ -72,14 +69,13 @@ class FeeSplitterTest extends TestCase
 
     /**
      * An entry with no <Chrgs> block carries no embedded fee. The vast majority of
-     * entries are like this (1 of 27 had a fee in the Jan-May fixture), so the cheap
-     * negative path must short-circuit to a single line.
+     * entries are like this, so the cheap negative path must short-circuit to a single line.
      */
     public function test_extract_returns_null_when_entry_has_no_chrgs_block(): void
     {
         $ntry = $this->makeNtry(<<<'XML'
             <Ntry>
-              <Amt Ccy="EUR">212.41</Amt>
+              <Amt Ccy="EUR">48.15</Amt>
               <CdtDbtInd>DBIT</CdtDbtInd>
               <AcctSvcrRef>no-chrgs-card-payment</AcctSvcrRef>
             </Ntry>
@@ -115,17 +111,16 @@ class FeeSplitterTest extends TestCase
     /**
      * The cross-currency guard — the single most important behaviour of this class.
      *
-     * The fixture's EUR 200.00 debit carries a 1.12 CHF fee: it is an own-account
+     * The fixture's EUR 512.90 debit carries a 2.35 CHF fee: it is an own-account
      * EUR->CHF transfer whose fee was charged on the CHF leg (same AcctSvcrRef, other
      * statement). Splitting it out of the EUR amount would both double-count the fee
-     * (the CHF leg splits it too) and invent a 1.12 EUR charge that never happened.
-     * verify() would NOT flag this (the sub-lines still net to -200.00), so the guard
+     * (the CHF leg splits it too) and invent a 2.35 EUR charge that never happened.
+     * verify() would NOT flag this (the sub-lines still net to -512.90), so the guard
      * is the only line of defence.
      */
     public function test_extract_returns_null_when_fee_currency_differs_from_entry_currency(): void
     {
-        $doc = $this->loadFixture('revolut_fees_2025.xml');
-        $ntry = $this->ntryByRef($doc, '6822efa8c099a49ea31cce7efd2d4f7e');
+        $ntry = $this->ntryByRef($this->loadFixture(self::FIXTURE), 'fictional0eur0000000000000000002');
 
         $this->assertNull(
             FeeSplitter::extract($ntry),
@@ -147,9 +142,9 @@ class FeeSplitterTest extends TestCase
     {
         $ntry = $this->makeNtry(<<<'XML'
             <Ntry>
-              <Amt Ccy="EUR">77.05</Amt>
+              <Amt Ccy="EUR">138.60</Amt>
               <CdtDbtInd>DBIT</CdtDbtInd>
-              <Chrgs><TtlChrgsAndTaxAmt Ccy="EUR">0.76</TtlChrgsAndTaxAmt></Chrgs>
+              <Chrgs><TtlChrgsAndTaxAmt Ccy="EUR">1.45</TtlChrgsAndTaxAmt></Chrgs>
             </Ntry>
             XML);
 
@@ -160,48 +155,40 @@ class FeeSplitterTest extends TestCase
     }
 
     /**
-     * Same-currency fee on a DEBIT entry. The account lost the full posted Amt (77.05);
-     * of that, 0.76 was the fee and 76.29 the principal. Both sub-lines are negative
+     * Same-currency fee on a DEBIT entry. The account lost the full posted Amt (138.60);
+     * of that, 1.45 was the fee and 137.15 the principal. Both sub-lines are negative
      * because money left the account and the fee is itself a cost.
      */
     public function test_extract_splits_debit_entry_with_same_currency_fee(): void
     {
-        $doc = $this->loadFixture('revolut_fees_2025.xml');
-        $ntry = $this->ntryByRef($doc, '679e4513bfaca9b7807d446a40ad862c');
+        $ntry = $this->ntryByRef($this->loadFixture(self::FIXTURE), 'fictional0eur0000000000000000003');
 
         $split = FeeSplitter::extract($ntry);
 
         $this->assertIsArray($split, 'A same-currency fee on a debit entry must produce a split.');
-        $this->assertEqualsWithDelta(-76.29, $split['main_amount'], self::TOLERANCE,
-            'Principal = signed Amt (-77.05) minus the fee line (-0.76) = -76.29.');
-        $this->assertEqualsWithDelta(-0.76, $split['fee_amount'], self::TOLERANCE,
+        $this->assertEqualsWithDelta(-137.15, $split['main_amount'], self::TOLERANCE,
+            'Principal = signed Amt (-138.60) minus the fee line (-1.45) = -137.15.');
+        $this->assertEqualsWithDelta(-1.45, $split['fee_amount'], self::TOLERANCE,
             'Fee is always a cost: negative regardless of entry direction.');
         $this->assertSame('EUR', $split['fee_currency']);
     }
 
     /**
-     * Same-currency fee on a CREDIT entry (real CHF FX inflow: 185.99 CHF landed net of
-     * a 1.12 CHF fee). The fee is added back to recover the gross proceeds (187.11) and
+     * Same-currency fee on a CREDIT entry (FX inflow: 921.35 EUR landed net of
+     * a 3.80 EUR fee). The fee is added back to recover the gross proceeds (925.15) and
      * still booked as its own negative cost line.
      */
     public function test_extract_splits_credit_entry_with_same_currency_fee(): void
     {
-        $ntry = $this->makeNtry(<<<'XML'
-            <Ntry>
-              <Amt Ccy="CHF">185.99</Amt>
-              <CdtDbtInd>CRDT</CdtDbtInd>
-              <AcctSvcrRef>6822efa8c099a49ea31cce7efd2d4f7e</AcctSvcrRef>
-              <Chrgs><TtlChrgsAndTaxAmt Ccy="CHF">1.12</TtlChrgsAndTaxAmt></Chrgs>
-            </Ntry>
-            XML);
+        $ntry = $this->ntryByRef($this->loadFixture(self::FIXTURE), 'fictional0eur0000000000000000004');
 
         $split = FeeSplitter::extract($ntry);
 
         $this->assertIsArray($split);
-        $this->assertEqualsWithDelta(187.11, $split['main_amount'], self::TOLERANCE,
-            'Gross = signed Amt (+185.99) minus the fee line (-1.12) = +187.11.');
-        $this->assertEqualsWithDelta(-1.12, $split['fee_amount'], self::TOLERANCE);
-        $this->assertSame('CHF', $split['fee_currency']);
+        $this->assertEqualsWithDelta(925.15, $split['main_amount'], self::TOLERANCE,
+            'Gross = signed Amt (+921.35) minus the fee line (-3.80) = +925.15.');
+        $this->assertEqualsWithDelta(-3.80, $split['fee_amount'], self::TOLERANCE);
+        $this->assertSame('EUR', $split['fee_currency']);
     }
 
     /**
@@ -214,8 +201,8 @@ class FeeSplitterTest extends TestCase
     {
         // [Amt, CdtDbtInd, fee, expected signed Amt]
         $cases = [
-            ['77.05', 'DBIT', '0.76', -77.05],
-            ['185.99', 'CRDT', '1.12', 185.99],
+            ['138.60', 'DBIT', '1.45', -138.60],
+            ['921.35', 'CRDT', '3.80', 921.35],
         ];
 
         foreach ($cases as [$amt, $dir, $fee, $signed]) {
@@ -276,7 +263,7 @@ class FeeSplitterTest extends TestCase
         }
     }
 
-    /** N-4: only records of one currency have a sum, and a refund is no cost. */
+    /** N-4: only records of one currency have a sum, a refund is no cost, and a charge outside the amount is not in it. */
     #[\PHPUnit\Framework\Attributes\DataProvider('charges')]
     public function test_extract_splits_only_charges_that_are_one_cost(string $charges, ?float $fee): void
     {
@@ -285,10 +272,19 @@ class FeeSplitterTest extends TestCase
         $this->assertSame($fee, $split['fee_amount'] ?? null);
     }
 
+    /** The key of an entry with the placeholder "0" as reference is made of the main line: it must stay the same. */
+    public function test_a_charge_not_in_the_amount_is_still_split_without_a_real_reference(): void
+    {
+        $split = FeeSplitter::extract($this->makeNtry('<Ntry><Amt Ccy="CHF">100.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><AcctSvcrRef>0</AcctSvcrRef>'
+            . '<Chrgs><Rcrd><Amt Ccy="CHF">1.50</Amt><ChrgInclInd>false</ChrgInclInd></Rcrd></Chrgs></Ntry>'));
+        $this->assertSame([-98.5, -1.5], [$split['main_amount'], $split['fee_amount']]);
+    }
+
     public static function charges(): array
     {
-        $record = static fn(string $amount, string $currency, string $direction = ''): string => '<Rcrd><Amt Ccy="' . $currency . '">' . $amount . '</Amt>'
-            . ($direction === '' ? '' : '<CdtDbtInd>' . $direction . '</CdtDbtInd>') . '</Rcrd>';
+        $record = static fn(string $amount, string $currency, string $direction = '', string $included = ''): string => '<Rcrd><Amt Ccy="' . $currency . '">' . $amount . '</Amt>'
+            . ($direction === '' ? '' : '<CdtDbtInd>' . $direction . '</CdtDbtInd>')
+            . ($included === '' ? '' : '<ChrgInclInd>' . $included . '</ChrgInclInd>') . '</Rcrd>';
         $total = '<TtlChrgsAndTaxAmt Ccy="CHF">1.50</TtlChrgsAndTaxAmt>';
         return [
             'two charges'                   => [$record('1.00', 'CHF', 'DBIT') . $record('0.50', 'CHF'), -1.5],
@@ -300,6 +296,12 @@ class FeeSplitterTest extends TestCase
             'a total that holds a refund'   => [$total . $record('1.50', 'CHF', 'CRDT'), null],
             'a refund as in version .02'    => [$total . '<CdtDbtInd>CRDT</CdtDbtInd>', null],
             'two blocks as in version .02'  => [$total . '</Chrgs><Chrgs><TtlChrgsAndTaxAmt Ccy="EUR">2.00</TtlChrgsAndTaxAmt>', null],
+            'a charge not in the amount'    => [$record('1.50', 'CHF', 'DBIT', 'false'), null],
+            'the same, written as 0'        => [$record('1.50', 'CHF', 'DBIT', '0'), null],
+            'one of two not in the amount'  => [$record('1.00', 'CHF', 'DBIT', 'true') . $record('0.50', 'CHF', 'DBIT', 'false'), null],
+            'a total that is not in it'     => [$total . $record('1.50', 'CHF', 'DBIT', 'false'), null],
+            'neither true nor false'        => [$record('1.50', 'CHF', 'DBIT', 'False'), null],
+            'a charge in the amount'        => [$record('1.50', 'CHF', 'DBIT', 'true'), -1.5],
             'a total beside other currency' => [$total . $record('1.40', 'EUR', 'DBIT'), -1.5],
         ];
     }

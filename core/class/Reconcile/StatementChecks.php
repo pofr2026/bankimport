@@ -41,6 +41,8 @@ final class StatementChecks
 
     private const DETAIL_NOT_DECLARED = 'not_declared';
     private const DETAIL_MISSING_BALANCE = 'missing_balance';
+    /** Początek `detail` przerwy sald: po nim identyfikator wcześniejszego wyciągu. */
+    public const GAP_FROM_STATEMENT = 'from_stmt=';
     private const DETAIL_NOTHING_TO_CHECK = 'nothing_to_check';
 
     /**
@@ -180,7 +182,7 @@ final class StatementChecks
                 $gap['currency'],
                 (int) round($gap['expected_opbd'] * $unit),
                 (int) round($gap['actual_opbd'] * $unit),
-                'from_stmt=' . $gap['from_id']
+                self::GAP_FROM_STATEMENT . $gap['from_id']
             );
         }
         if ($records !== []) {

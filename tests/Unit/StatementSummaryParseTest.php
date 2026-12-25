@@ -8,8 +8,8 @@ use PHPUnit\Framework\TestCase;
 /**
  * RED tests driving the GREEN implementation of StatementSummary::parse().
  *
- * Test 1 anchors the happy-path return shape against the sanitized Revolut
- * fixture committed in tests/fixtures/. Tests 2-5 cover edge cases that the
+ * Test 1 anchors the happy-path return shape against a complete statement
+ * of invented data in tests/fixtures/. Tests 2-5 cover edge cases that the
  * external review (2026-05-29) flagged as easy to miss: TxsSummry absent,
  * multi-Stmt per currency, negative balance with DBIT sign, and entries
  * without AcctSvcrRef. Each artificial fixture is the minimum XML required
@@ -52,48 +52,48 @@ class StatementSummaryParseTest extends TestCase
     }
 
     /**
-     * Happy path: parse the real (sanitized) Revolut Jan-May 2026 statement
+     * Happy path: parse a statement of three months (invented data)
      * and assert the top-level Stmt structure, the TxsSummry-derived counts
      * and sums, both Bal blocks (OPBD/CLBD), and a spot-checked entry that
-     * carries Chrgs (will be the canonical FeeSplitter case in v0.0.14).
+     * carries Chrgs.
      */
-    public function test_parse_revolut_fixture_extracts_one_stmt_with_all_summary_fields(): void
+    public function test_parse_complete_statement_extracts_one_stmt_with_all_summary_fields(): void
     {
-        $xml = $this->loadFixture('revolut_jan_may_2026.xml');
+        $xml = $this->loadFixture('camt053_quarter_chf.xml');
 
         $result = StatementSummary::parse($xml);
 
-        $this->assertCount(1, $result, 'Revolut statement has exactly one <Stmt> block.');
+        $this->assertCount(1, $result, 'The statement has exactly one <Stmt> block.');
         $stmt = $result[0];
 
-        $this->assertSame('fc3b2d4c9e234852841712ff90fc333f', $stmt['id']);
-        $this->assertSame('1780061445049', $stmt['electronic_seq_nb']);
+        $this->assertSame('fictional-statement-chf', $stmt['id']);
+        $this->assertSame('4000000000001', $stmt['electronic_seq_nb']);
         $this->assertSame('CHF', $stmt['currency']);
 
-        $this->assertEqualsWithDelta(235.58, $stmt['opbd'], 0.005, 'OPBD is signed positive (CRDT).');
-        $this->assertEqualsWithDelta(1453.66, $stmt['clbd'], 0.005, 'CLBD is signed positive (CRDT).');
+        $this->assertEqualsWithDelta(4827.35, $stmt['opbd'], 0.005, 'OPBD is signed positive (CRDT).');
+        $this->assertEqualsWithDelta(3674.10, $stmt['clbd'], 0.005, 'CLBD is signed positive (CRDT).');
 
         $this->assertTrue($stmt['summary_available'], 'Fixture has <TxsSummry>.');
-        $this->assertSame(27, $stmt['count']);
-        $this->assertSame(8, $stmt['credit_count']);
-        $this->assertSame(19, $stmt['debit_count']);
-        $this->assertEqualsWithDelta(4184.48, $stmt['credit_sum'], 0.005, 'TtlCdtNtries.Sum is unsigned.');
-        $this->assertEqualsWithDelta(2966.40, $stmt['debit_sum'], 0.005, 'TtlDbtNtries.Sum is unsigned.');
-        $this->assertEqualsWithDelta(1218.08, $stmt['net_entry'], 0.005, 'TtlNetNtry.Amt with CRDT sign applied.');
+        $this->assertSame(13, $stmt['count']);
+        $this->assertSame(4, $stmt['credit_count']);
+        $this->assertSame(9, $stmt['debit_count']);
+        $this->assertEqualsWithDelta(3557.15, $stmt['credit_sum'], 0.005, 'TtlCdtNtries.Sum is unsigned.');
+        $this->assertEqualsWithDelta(4710.40, $stmt['debit_sum'], 0.005, 'TtlDbtNtries.Sum is unsigned.');
+        $this->assertEqualsWithDelta(-1153.25, $stmt['net_entry'], 0.005, 'TtlNetNtry.Amt with DBIT sign applied.');
 
-        $this->assertCount(27, $stmt['entries'], 'Every fixture Ntry has an AcctSvcrRef.');
+        $this->assertCount(13, $stmt['entries'], 'Every fixture Ntry has an AcctSvcrRef.');
         $this->assertSame([], $stmt['unaddressable_entries']);
 
-        // Spot check: the FX inflow with embedded Chrgs (2026-03-25).
-        $this->assertArrayHasKey('69c3f27bc99ea57298c66630d7daaeab', $stmt['entries']);
-        $fx = $stmt['entries']['69c3f27bc99ea57298c66630d7daaeab'];
-        $this->assertEqualsWithDelta(2434.48, $fx['signed'], 0.005, 'CRDT keeps positive sign.');
+        // Spot check: the FX inflow with embedded Chrgs.
+        $this->assertArrayHasKey('fictional0chf0000000000000000007', $stmt['entries']);
+        $fx = $stmt['entries']['fictional0chf0000000000000000007'];
+        $this->assertEqualsWithDelta(3376.15, $fx['signed'], 0.005, 'CRDT keeps positive sign.');
         $this->assertSame('CHF', $fx['currency']);
 
         // Spot check: a DBIT entry has its sign flipped.
-        $this->assertArrayHasKey('69c3f2bf7ef8af98a77c6ba85de1eab9', $stmt['entries']);
-        $dbit = $stmt['entries']['69c3f2bf7ef8af98a77c6ba85de1eab9'];
-        $this->assertEqualsWithDelta(-1300.00, $dbit['signed'], 0.005, 'DBIT (-Amt): vehicle purchase 1300 CHF.');
+        $this->assertArrayHasKey('fictional0chf0000000000000000012', $stmt['entries']);
+        $dbit = $stmt['entries']['fictional0chf0000000000000000012'];
+        $this->assertEqualsWithDelta(-2150.00, $dbit['signed'], 0.005, 'DBIT (-Amt).');
     }
 
     /**

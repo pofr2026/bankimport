@@ -140,12 +140,14 @@ final class NativeConfirmation
         $match = $outcome->match;
         [$state['number'], $state['numberRefusal']] = self::proposeNumber($rules->periodTo, $settings);
 
+        $accepted = [];
         foreach ($match->pairs as $pair) {
-            if ($pair['state'] === ReconcileEngine::STATE_CONFIRMED && !in_array($pair['ledgerLineId'], $state['accepted'], true)) {
-                $state['accepted'][] = $pair['ledgerLineId'];
+            if ($pair['state'] === ReconcileEngine::STATE_CONFIRMED) {
+                $accepted[$pair['ledgerLineId']] = $pair['ledgerLineId'];
             }
         }
-        sort($state['accepted']);
+        sort($accepted);
+        $state['accepted'] = $accepted;
         $from = $rules->periodFrom;
         $to = $rules->periodTo;
         foreach ($state['accepted'] as $id) {

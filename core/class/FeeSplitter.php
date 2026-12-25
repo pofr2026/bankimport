@@ -3,6 +3,7 @@
 namespace BankImport;
 
 require_once __DIR__ . '/EntryText.php';
+require_once __DIR__ . '/ImportKey.php';
 require_once __DIR__ . '/StatementValue.php';
 
 /**
@@ -16,17 +17,16 @@ require_once __DIR__ . '/StatementValue.php';
  * here; the Dolibarr integration layer composes it from a translation string so
  * this class stays i18n-agnostic.
  *
- * Two facts, established from three real Revolut 2025 statements (CHF/EUR/PLN,
- * camt.053.001.08), shape the whole design:
+ * Two facts shape the whole design:
  *
  *  1. The entry <Amt> is fee-INCLUSIVE — it is the amount actually posted to the
- *     account. (Summing all 33 EUR debit entries reproduced the file's
- *     TtlDbtNtries.Sum to the cent.) A split must therefore preserve
+ *     account. A split must therefore preserve
  *
  *         main_amount + fee_amount == signed(Amt)
  *
  *     so that the two rows stored under one AcctSvcrRef aggregate back to the
- *     original Amt and the v0.0.13 verify() per-entry check stays green.
+ *     original Amt and the v0.0.13 verify() per-entry check stays green. The
+ *     exception is a charge the bank marks as not included (ChrgInclInd false).
  *
  *  2. For FX between the holder's own accounts, Revolut emits the SAME
  *     AcctSvcrRef on both legs and charges the fee in the TARGET currency. The
@@ -56,6 +56,9 @@ class FeeSplitter
      */
     private const MIN_FEE = 0.005;
 
+    /** ChrgInclInd of a charge that is in the entry's amount: absent, or true in either notation of xs:boolean. */
+    private const INCLUDED = array('', 'true', '1');
+
     /**
      * Inspect one <Ntry> and return how to split it, or null to leave it whole.
      *
@@ -64,7 +67,8 @@ class FeeSplitter
      *   - the charge resolves to (near) zero or is not readable;
      *   - the charge currency cannot be confirmed equal to the entry currency
      *     (cross-currency fee — belongs to the other FX leg; see class docblock);
-     *   - a charge record is a refund (CdtDbtInd CRDT): a fee line is always a cost.
+     *   - a charge record is a refund (CdtDbtInd CRDT): a fee line is always a cost;
+     *   - a charge record is not part of the entry's amount (ChrgInclInd false): the bank only announces it.
      *
      * Otherwise returns:
      *   [
@@ -93,6 +97,12 @@ class FeeSplitter
         // we decline to split and leave the entry whole. Revolut always emits AcctSvcrRef;
         // CAMT.053 allows omitting it. Trimmed to agree with how the caller derives num_chq.
         if (trim((string) $ntry->AcctSvcrRef) === '') {
+            return null;
+        }
+
+        // The key of an entry with the placeholder reference "0" is made of the main line's amount, so it is
+        // split as before: whole, it would get another key and be imported a second time.
+        if (ImportKey::isReference(trim((string) $ntry->AcctSvcrRef)) && !self::isIncluded($ntry->Chrgs)) {
             return null;
         }
 
@@ -129,6 +139,17 @@ class FeeSplitter
             'fee_amount'   => $feeAmount,
             'fee_currency' => $feeCurrency,
         ];
+    }
+
+    /** Whether every charge is part of the entry's amount; a total may hold one that is not. */
+    private static function isIncluded(\SimpleXMLElement $chrgs): bool
+    {
+        foreach ($chrgs->Rcrd as $record) {
+            if (!in_array(trim((string) $record->ChrgInclInd), self::INCLUDED, true)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

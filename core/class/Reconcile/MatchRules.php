@@ -101,6 +101,26 @@ final class MatchRules
         return CalendarDate::shift($this->periodTo, $this->daysAfter + $this->transitDays);
     }
 
+    /**
+     * O ile dni od granicy zakresu wyciągów sięga jej wpływ na wynik (§39.5): para zależy od linii w oknie dat
+     * wpisu, linia od wpisów w swoim oknie, a wpis obok może być zajęty przez identyfikator linii ze swojego okna.
+     * To najwyżej dwa pełne okna w jedną stronę. Dla złych ustawień przeliczenie jest odmową (INVALID_SETTINGS),
+     * więc wystarczą wartości domyślne.
+     *
+     * @param array<string, string> $settings
+     */
+    public static function edgeDays(array $settings): int
+    {
+        try {
+            $before = self::setting($settings, self::SETTING_DAYS_BEFORE);
+            $after = self::setting($settings, self::SETTING_DAYS_AFTER);
+        } catch (\InvalidArgumentException $e) {
+            $before = null;
+            $after = null;
+        }
+        return 2 * (($before ?? self::DEFAULT_DAYS_BEFORE) + ($after ?? self::DEFAULT_DAYS_AFTER));
+    }
+
     /** @param array<string, string> $settings */
     private static function setting(array $settings, string $name): ?int
     {

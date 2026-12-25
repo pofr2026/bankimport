@@ -28,8 +28,8 @@ final class EntryTextImportInvarianceTest extends TestCase
         'reconcile/camt053_v04_january.xml',
         'reconcile/camt053_v08_january.xml',
         'reconcile/camt053_v08_multicurrency.xml',
-        'revolut_fees_2025.xml',
-        'revolut_jan_may_2026.xml',
+        'camt053_fees_eur.xml',
+        'camt053_quarter_chf.xml',
     ];
 
     /** Stałe daty i etykieta opłaty, jak przy generowaniu wzorca. */

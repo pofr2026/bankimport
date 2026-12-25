@@ -11,8 +11,8 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Zera końcowe ponad wykładnik waluty (docs/specs/tryb-uzgadniaj.md §25.7 W-9, kryterium 2P-5,
- * decyzja właściciela 2026-12-19): `594.380` i `594.38` to w liczbach dziesiętnych XML ta sama
- * wartość, więc w walucie o wykładniku 2 obie dają 59438. Cyfra niezerowa ponad wykładnik
+ * decyzja właściciela 2026-12-19): `681.250` i `681.25` to w liczbach dziesiętnych XML ta sama
+ * wartość, więc w walucie o wykładniku 2 obie dają 68125. Cyfra niezerowa ponad wykładnik
  * zmieniałaby kwotę po zaokrągleniu i zostaje `invalid_amount`.
  */
 class TrailingZerosTest extends TestCase
@@ -21,8 +21,8 @@ class TrailingZerosTest extends TestCase
     public static function sameValue(): array
     {
         return [
-            'W-9 jedno zero ponad wykładnik 2'  => ['594.380', 'CHF', 59438],
-            'W-9 kilka zer ponad wykładnik 2'   => ['594.38000', 'CHF', 59438],
+            'W-9 jedno zero ponad wykładnik 2'  => ['681.250', 'CHF', 68125],
+            'W-9 kilka zer ponad wykładnik 2'   => ['681.25000', 'CHF', 68125],
             'W-9 zero kwoty z zerami'           => ['0.000', 'CHF', 0],
             'W-9 waluta bez groszy'             => ['1500.000', 'JPY', 1500],
             'W-9 waluta z trzema miejscami'     => ['1.0050', 'BHD', 1005],
@@ -40,8 +40,8 @@ class TrailingZerosTest extends TestCase
     public static function changedValue(): array
     {
         return [
-            'W-9 cyfra niezerowa ponad wykładnik 2' => ['594.381', 'CHF'],
-            'W-9 cyfra niezerowa po zerach'         => ['594.3801', 'CHF'],
+            'W-9 cyfra niezerowa ponad wykładnik 2' => ['681.251', 'CHF'],
+            'W-9 cyfra niezerowa po zerach'         => ['681.2501', 'CHF'],
             'W-9 ułamek w walucie bez groszy'       => ['1500.010', 'JPY'],
             'W-9 cyfra niezerowa przy wykładniku 3' => ['1.0051', 'BHD'],
             'W-9 zera nie obchodzą limitu kwoty'    => ['10000000000.000', 'CHF'],
@@ -61,7 +61,7 @@ class TrailingZerosTest extends TestCase
     {
         $xml = (new CamtFixtureBuilder('camt.053', '08'))->statement([
             'opening' => '100.00',
-            'entries' => [['amount' => '594.38', 'details' => [['amount' => '594.38']]]],
+            'entries' => [['amount' => '681.25', 'details' => [['amount' => '681.25']]]],
         ])->toXml();
         // Każde wystąpienie kwoty z dwoma miejscami dostaje trzecią cyfrę.
         return (string) preg_replace('/>(\d+\.\d\d)</', '>${1}' . $lastDigit . '<', $xml);
@@ -70,18 +70,18 @@ class TrailingZerosTest extends TestCase
     public function test_2p5_entry_detail_balance_and_summary_amounts_accept_trailing_zeros(): void
     {
         $xml = self::xmlWithThreeDecimals('0');
-        $this->assertStringContainsString('<Sum>594.380</Sum>', $xml);
+        $this->assertStringContainsString('<Sum>681.250</Sum>', $xml);
 
         $result = CamtParser::parse($xml);
 
         $this->assertSame([], $result->errors);
         $statement = $result->document->statements[0];
-        $this->assertSame(59438, $statement->entries[0]->amountMinor);
-        $this->assertSame(59438, $statement->entries[0]->details[0]->amountMinor);
+        $this->assertSame(68125, $statement->entries[0]->amountMinor);
+        $this->assertSame(68125, $statement->entries[0]->details[0]->amountMinor);
         $this->assertSame(10000, $statement->openingBalanceMinor);
-        $this->assertSame(69438, $statement->closingBalanceMinor);
-        $this->assertSame(59438, $statement->summary->creditSumMinor);
-        $this->assertSame(59438, $statement->summary->netMinor);
+        $this->assertSame(78125, $statement->closingBalanceMinor);
+        $this->assertSame(68125, $statement->summary->creditSumMinor);
+        $this->assertSame(68125, $statement->summary->netMinor);
         $this->assertFalse(StatementChecks::isBlocking(StatementChecks::run($statement)));
     }
 

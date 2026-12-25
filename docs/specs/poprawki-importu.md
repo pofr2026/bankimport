@@ -208,7 +208,7 @@ Kontrole: `vendor/bin/phpunit` 915 testów (9 pomijanych bez schematów ISO 2002
 | PI-23 | wiersz zapisany dawniej z tekstem źle odczytanym (także powtórzony w pliku, z drugiego kodowania eksportu, z dawnym cięciem) nie dostaje drugiej linii; razem ze źle odczytaną kwotą (§2) jest nazwany (`misread`) | `::test_a_row_imported_garbled_before_…`, `::test_a_garbled_row_with_a_misread_amount_…`, `::test_a_row_stored_with_its_text_cut_…`, `EntryRecognitionTest` |
 | PI-24 | wpis z referencją ma dzień zapisany przez bank w każdej strefie serwera; linia zapisana dawniej z dniem serwera jest rozpoznana | `::test_the_day_of_an_entry_with_a_reference_…` |
 | PI-25 | wpis bez referencji (także z zastępczym „0”, z którego klucz nie powstaje) zachowuje dzień serwera i klucz | `::test_the_day_of_an_entry_without_a_reference_…`, `::test_a_placeholder_reference_…` |
-| PI-26 | opłaty w kilku walutach, w kilku blokach albo ze zwrotem nie są dzielone, wpis zostaje cały | `FeeSplitterTest::test_extract_splits_only_charges_that_are_one_cost` |
+| PI-26 | opłaty w kilku walutach, w kilku blokach, ze zwrotem albo niewliczone w kwotę (`ChrgInclInd` = `false`) nie są dzielone, wpis zostaje cały | `FeeSplitterTest::test_extract_splits_only_charges_that_are_one_cost` |
 
 Red (przed poprawką): długi tekst odrzucony przez bazę, UTF-8 zapisany jako „MÃ¼ller”, plik ISO bez błędu, inny dzień w 3 z 4 stref, cztery złe podziały opłat.
 
@@ -217,7 +217,7 @@ Red (przed poprawką): długi tekst odrzucony przez bazę, UTF-8 zapisany jako �
 - **PI-p: `former_keys` zamiast ostrzeżenia.** Dawny klucz wiersza da się policzyć z pliku (każde kodowanie z wyboru, każda dawna kwota, dawne cięcie), więc druga linia jest wykluczona bez zmiany klucza.
 - **PI-q: dzień wpisu bez referencji zostaje taki jak dotąd**, bo wchodzi do klucza; zmiana dałaby drugą linię. Wymaga osobnej zgody.
 - **PI-r: bez `mbstring`.** Ścieżka importu nie używa tego rozszerzenia; niepełny znak na końcu usuwa wyrażenie regularne.
-- **PI-s: opłata niejednoznaczna zostaje w kwocie wpisu.** Kwota wpisu jest zawsze pełna, więc brak podziału nie zmienia salda.
+- **PI-s: wpis z opłatą niejednoznaczną albo niewliczoną zostaje cały.** Zapisana kwota jest zawsze pełną kwotą wpisu, więc brak podziału nie zmienia salda.
 
 ## 7. Rachunek i kontrole wyciągu
 
@@ -258,7 +258,7 @@ Kontrole: `vendor/bin/phpunit` 950 testów (9 pomijanych bez schematów ISO 2002
 | G2PI5-11 | niskie | ten sam wpis w dwóch wyciągach jednego pliku | bez zmiany, PI-w |
 | G2PI5-12 | niskie | nazwa w CSV nie była cięta | poprawione, klucz z pełnej nazwy jak dotąd, test |
 | G2PI5-13…16 | niskie, info | komentarze, zbędny plan, nieudany odczyt pliku, stała rdzenia | poprawione |
-| G2PI5-17 | info | opłata z `ChrgInclInd` = `false` jest dzielona jak wliczona | bez zmiany, do osobnej decyzji |
+| G2PI5-17 | info | opłata z `ChrgInclInd` = `false` jest dzielona jak wliczona | poprawione osobno 2026-12-25: `Amt` jej nie zawiera, więc wpis zostaje cały; kwota i klucz wpisu bez zmian; test Red. Wpis z referencją zastępczą „0” jest dzielony jak dotąd, bo jego klucz powstaje z kwoty linii głównej (z tego samego powodu przełączenie podziału opłat daje mu inny klucz: stan dawny, bez zmiany). Linie już podzielone zostają, ponowny import je rozpoznaje |
 
 ## 8. Znane linie rachunku czytane raz
 

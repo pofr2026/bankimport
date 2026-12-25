@@ -694,7 +694,7 @@ Każda jest odwracalna (czysty kod bez danych trwałych). Powód i odrzucona alt
 | D2 | `CanonicalStatement::toArray()` **nie zawiera** `accountIban`; pole jest dostępne tylko jako właściwość w pamięci | `toArray()` jest postacią do zapisu, porównań i wyświetlania; IBAN nie może trafić do bazy ani logu (§11, UZG-63) | pełny `toArray()` i poleganie na dyscyplinie kleju |
 | D3 | `Stmt/Id` i `Acct/Ccy` są obowiązkowe (`missing_mandatory`); bez waluty rachunku reszta wyciągu nie jest czytana | bez waluty nie da się policzyć żadnej kwoty; zgadywanie waluty z sald to wartość domyślna, której UZG-16 zabrania | waluta z pierwszego `Bal` albo pierwszego wpisu |
 | D4 | Dodatkowe kody błędów parsera: `too_large` (`MAX_CONTENT_BYTES` = 10 MiB), `invalid_number` (liczność nie będąca 1–15 cyframi), `currency_mismatch` (saldo w innej walucie niż rachunek); lista błędów ograniczona do `MAX_ERRORS` = 50 | plik niezaufany; §12.2 mówi „co najmniej” | brak limitów (lista błędów rosnąca z plikiem) |
-| D5 | Kwota i suma z większą liczbą miejsc niż wykładnik waluty to `invalid_amount`, także gdy nadmiarowe cyfry są zerami (`"594.380"` w CHF) | dosłowne §12.1; ścisłość jest odwracalna, poluzowanie po cichu nie | przyjmowanie zer końcowych. **Zmienione 2026-12-19 decyzją właściciela W-9: zera końcowe przyjmowane, cyfry niezerowe odrzucane (§26.3); co do zer nic nie zostaje do sprawdzenia.** Pierwotna uwaga (P3): `TxsSummry/Sum` ma w ISO typ `DecimalNumber` i bank może pisać więcej miejsc |
+| D5 | Kwota i suma z większą liczbą miejsc niż wykładnik waluty to `invalid_amount`, także gdy nadmiarowe cyfry są zerami (`"681.250"` w CHF) | dosłowne §12.1; ścisłość jest odwracalna, poluzowanie po cichu nie | przyjmowanie zer końcowych. **Zmienione 2026-12-19 decyzją właściciela W-9: zera końcowe przyjmowane, cyfry niezerowe odrzucane (§26.3); co do zer nic nie zostaje do sprawdzenia.** Pierwotna uwaga (P3): `TxsSummry/Sum` ma w ISO typ `DecimalNumber` i bank może pisać więcej miejsc |
 | D6 | Status wpisu czytany jednym odczytem dla obu wersji: `Sts/Cd`, potem `Sts/Prtry`, potem tekst `Sts` bez elementów | ta sama treść ma dawać ten sam model (UZG-10); `Prtry` jest dozwolonym wariantem w .08 | osobny odczyt dla każdej wersji |
 | D7 | Kontrole liczone dla wpisu (`detail_sum`, `batch_count`, `entry_currency`, `entry_status`) dają rekord dla każdego wpisu, który nie jest `ok` (`ref` = `AcctSvcrRef`, `detail` = `entry_index=N`), a gdy takich nie ma, jeden rekord zbiorczy. `detail` to kod, nie zdanie | wynik musi wskazać wpis (UZG-23); teksty należą do plików językowych (część 2) | jeden rekord na kontrolę z listą w `detail` |
 | D8 | `StatementChecks::continuity()` zwraca rekordy kontroli (`continuity`, `expected`/`actual` w jednostkach minimalnych), nie surowe luki | jeden kształt dla wszystkich kontroli (§6) | zwrot wyniku `StatementContinuity::check()` bez zmian |
@@ -1253,7 +1253,7 @@ Bramka 2 (recenzent Opus, tylko odczyt, niezatwierdzony diff): 0 wysokich.
 | N-2 | Poziom, na którym bank nadaje referencje: wpis czy szczegół (P3) | tożsamość szczegółu, parowanie paczek | obsłużone oba (D9; szczegół po własnej referencji albo po pozycji) | nic; wariant w macierzy fikstur (2P) |
 | N-3 | Klucz łączący camt.054 z camt.053 (P3, §9.3) | dopinanie szczegółów | `AcctSvcrRef`, inaczej `NtryRef`, plus kwota, znak, data i jednoznaczność; brak trafienia = awizo niedopięte, wynik bez zmian (UZG-59) | nic; dopięcie jest wyliczane przy każdym przeliczeniu, więc nowa reguła po N1 to czysta logika bez migracji (pod warunkiem W-5 B) |
 | N-4 | Obecność `TxsSummry` (P3) | kontrole liczności i sum | `skipped`, nie porównanie z zerem (UZG-22) | nic |
-| N-5 | Kwoty i sumy z nadmiarowymi zerami (D5) | `Money::toMinor()`, `invalid_amount` | odrzucane, także gdy nadmiar to zera | **standard zamiast N1**: `Sum` ma w schemacie typ dziesiętny bez waluty, a zapisy `594.38` i `594.380` to w XML ta sama liczba; narzędzie uniwersalne powinno przyjmować zera końcowe i odrzucać cyfry niezerowe (W-9) — **zrobione w §26.3** |
+| N-5 | Kwoty i sumy z nadmiarowymi zerami (D5) | `Money::toMinor()`, `invalid_amount` | odrzucane, także gdy nadmiar to zera | **standard zamiast N1**: `Sum` ma w schemacie typ dziesiętny bez waluty, a zapisy `681.25` i `681.250` to w XML ta sama liczba; narzędzie uniwersalne powinno przyjmować zera końcowe i odrzucać cyfry niezerowe (W-9) — **zrobione w §26.3** |
 | N-6 | Wersja camt (.04 czy .08) | parser | obie obsłużone (UZG-10…12) | nic |
 | N-7 | Okno dat i `transitDays` (P11) | liczba fałszywych braków i niejednoznaczności | stałe domyślne 5/5/5 (`MatchRules.php:24-26`), wartości z `MatchRules` | **konfiguracja**: stałe Dolibarra modułu; N1 może zmienić tylko wartości domyślne |
 | N-8 | Jakie silne identyfikatory niosą prawdziwe linie Dolibarra (P4, K1) | odsetek par `strong_id` | brak identyfikatora = parowanie po atrybutach; nigdy błędna para | nic dla poprawności; czytnik RF według K1 jako osobny, opcjonalny przyrost (zależy od K1, nie od N1) |
@@ -1313,7 +1313,7 @@ Kryteria akceptacji (I = harness Dolibarra, J = jednostkowy, K = kontraktowy, E 
 | 2P-2 | Plik z rachunkiem opisanym przez `Othr/Id` parsuje się bez błędu; identyfikator jest dostępny w pamięci i nie występuje w `toArray()` ani w `json_encode` (jak IBAN, D2); `mixed_accounts` rozróżnia takie rachunki | J |
 | 2P-3 | `AccountMatch`: ten sam identyfikator w różnym zapisie (spacje, wielkość liter) `ok`; inny identyfikator albo waluta `mismatch`; brak identyfikatora po którejkolwiek stronie blokuje z nazwanym powodem; rekord w kształcie §6 i bez wartości identyfikatora | J |
 | 2P-4 | Macierz wariantów, każdy z testem i wynikiem zapisanym w specyfikacji: referencje tylko na wpisie, tylko na szczególe, brak referencji; nakładające się eksporty z tą samą i z różną referencją tej samej operacji (różna: grupa niejednoznaczna, zero par, różnica mostka); brak `TxsSummry`; księgowanie zbiorcze z awizem dopinanym po `AcctSvcrRef`, po `NtryRef` i bez trafienia; `BookgDt/DtTm`; status w trzech postaciach; okres złożony z wyciągów dziennych; wyciąg wielowalutowy | J |
-| 2P-5 | Po W-9: `594.380` w walucie o wykładniku 2 daje 59438, `594.381` daje `invalid_amount`, dla kwot wpisów i dla sum podsumowania | J |
+| 2P-5 | Po W-9: `681.250` w walucie o wykładniku 2 daje 68125, `681.251` daje `invalid_amount`, dla kwot wpisów i dla sum podsumowania | J |
 | 2P-6 | Po W-10: fikstury statyczne przechodzą walidację schematem ISO 20022 swojej wersji | J (stan: §26.4 — mechanizm zrobiony, walidacja na schematach ISO nieuruchomiona) |
 
 **2A**
@@ -1522,9 +1522,9 @@ Decyzja właściciela W-9 przyjęta 2026-12-19 (`94c40d0`, `AGENTS.md` „Decyzj
 
 | Kryterium | Test |
 | --- | --- |
-| 2P-5 `594.380` (CHF) → 59438; `594.381` → `invalid_amount`; kwoty wpisów i sumy podsumowania | `TrailingZerosTest`: 6 zestawów „ta sama wartość” (wykładnik 0, 2, 3, kwota zero, kwota największa), 5 zestawów „cyfra niezerowa” (wykładnik 0, 2 i 3; zielone od razu: utrwalają zachowanie zachowane), wyciąg z trzecim miejscem we wszystkich kwotach (saldo, `TxsSummry/Sum`, `TtlNetNtry`, wpis, szczegół) czytany bez błędu i z kontrolami bez blokady, ten sam wyciąg z cyfrą `1` daje `invalid_amount` w ścieżkach wpisu, szczegółu, salda i sumy |
+| 2P-5 `681.250` (CHF) → 68125; `681.251` → `invalid_amount`; kwoty wpisów i sumy podsumowania | `TrailingZerosTest`: 6 zestawów „ta sama wartość” (wykładnik 0, 2, 3, kwota zero, kwota największa), 5 zestawów „cyfra niezerowa” (wykładnik 0, 2 i 3; zielone od razu: utrwalają zachowanie zachowane), wyciąg z trzecim miejscem we wszystkich kwotach (saldo, `TxsSummry/Sum`, `TtlNetNtry`, wpis, szczegół) czytany bez błędu i z kontrolami bez blokady, ten sam wyciąg z cyfrą `1` daje `invalid_amount` w ścieżkach wpisu, szczegółu, salda i sumy |
 
-Dowód Red (`vendor/bin/phpunit --no-progress tests/Unit/Reconcile/TrailingZerosTest.php`, przed zmianą `Money`): Tests: 12, Errors: 6, Failures: 1 — `InvalidArgumentException: invalid_amount` dla `594.380`, `594.38000`, `0.000` (CHF), `1500.000` (JPY), `1.0050` (BHD), `9999999999.990`; test parsera dostał listę błędów `invalid_amount` zamiast pustej. Mutacja „każdy nadmiar skracany” (cofnięta): 8 porażek.
+Dowód Red (`vendor/bin/phpunit --no-progress tests/Unit/Reconcile/TrailingZerosTest.php`, przed zmianą `Money`): Tests: 12, Errors: 6, Failures: 1 — `InvalidArgumentException: invalid_amount` dla `681.250`, `681.25000`, `0.000` (CHF), `1500.000` (JPY), `1.0050` (BHD), `9999999999.990`; test parsera dostał listę błędów `invalid_amount` zamiast pustej. Mutacja „każdy nadmiar skracany” (cofnięta): 8 porażek.
 
 Zmieniony istniejący test: `CamtParserRejectionTest::test_invalid_amounts_in_detail_balance_and_summary_are_located` miał w szczególe `10.000` jako kwotę błędną; po W-9 to kwota poprawna, więc szczegół dostał `10.001` (ten sam sens testu: lokalizacja błędu kwoty szczegółu). Kontrola krzyżowa z §18.9 obcinała zera z eksportu `double(24,8)` przed wywołaniem `toMinor()`; teraz nie byłoby to potrzebne dla zer, ale zaokrąglenie kwot `llx_bank` w kleju zostaje funkcjami Dolibarra (§12.1).
 
@@ -2010,19 +2010,19 @@ Bramka 2 (jeden recenzent Opus, tylko odczyt, `git diff 78ab994` z drzewem roboc
 
 - **D2E-a** Uprawnienie `reconcile` domyślnie nienadane (fail-closed); administrator nadaje je w uprawnieniach użytkowników. Odrzucona alternatywa: nadane domyślnie jak `import`.
 - **D2E-b** Jedno uprawnienie na odczyt wyniku i decyzje (§4.3). Odrzucona alternatywa: osobne „czytaj” i „decyduj” (nikt jeszcze nie potrzebuje).
-- **D2E-c** Zakres przeliczenia na ekranie: domyślnie wszystkie dowody rachunku, zawężany polami wyboru. Odrzucona alternatywa: tylko ostatni plik (pozycje w drodze i nakładające się eksporty wymagają sąsiednich wyciągów).
+- **D2E-c** Zakres przeliczenia na ekranie: domyślnie wszystkie dowody rachunku, zawężany polami wyboru. Odrzucona alternatywa: tylko ostatni plik (pozycje w drodze i nakładające się eksporty wymagają sąsiednich wyciągów). **Zmienione 2026-12-25:** domyślnie ostatnie 12 miesięcy z sąsiednimi wyciągami (§39.5).
 - **D2E-d** Akcje przez POST z przekierowaniem na widok (odświeżenie nie powtarza decyzji). Odrzucona alternatywa: wynik akcji w tej samej odpowiedzi.
 - **D2E-e** „Przyjmij wszystkie jednoznaczne” zapisuje każdą parę osobnym `record(accept)` (każda z własnym przeliczeniem i kontrolą R9); liczby przyjętych i odrzuconych w komunikacie. Odrzucona alternatywa: jedna zbiorcza decyzja (nowy typ, zmiana schematu).
 - **D2E-f** Opis pozycji tylko w pamięci, z pliku z archiwum przy każdym widoku; IBAN i BIC kontrahenta nie wchodzą do modelu (od H2-W1, §35, rachunek kontrahenta wchodzi tylko w pamięci, dla fasady odczytu; BIC nadal nie). Każdy poprawny IBAN w tekście jest maskowany na ekranie. Odrzucona alternatywa: tekst bez maskowania (IBAN w tytule płatności bywa wpisany przez płatnika).
 - **D2E-g** Rachunek poza zasięgiem (inny podmiot, inny tryb) daje komunikat odmowy na stronie, a nie `accessforbidden()`; brak uprawnienia daje `accessforbidden()`. Powód: komunikat mówi, co zrobić (tryb wybiera administrator).
 - **D2E-h** Reguły parowania nadal tylko jako stałe (D2B-f); ekran pokazuje reguły użyte w przeliczeniu. Pola na stronie ustawień poza 2E.
-- **D2E-i** (G2E-2) „Przyjmij wszystkie” przyjmuje najwyżej `ReconcileScreen::ACCEPT_ALL_LIMIT` (50) par na żądanie i prosi o powtórzenie dla reszty: każda para to osobne przeliczenie, więc żądanie ma ograniczony czas. Odrzucona alternatywa: wiele par w jednym przeliczeniu rejestru (zmiana `DecisionRegister`, do rozważenia, gdy limit będzie uciążliwy).
+- **D2E-i** (G2E-2) „Przyjmij wszystkie” przyjmuje najwyżej `ReconcileScreen::ACCEPT_ALL_LIMIT` (50) par na żądanie i prosi o powtórzenie dla reszty: każda para to osobne przeliczenie. **Sprostowanie 2026-12-25 (WY-2):** sam limit par nie ograniczał czasu żądania, bo czas pary rośnie z zakresem; ogranicza go dopiero budżet czasu z §39.3. Odrzucona alternatywa: wiele par w jednym przeliczeniu rejestru (zmiana `DecisionRegister`, do rozważenia, gdy limit będzie uciążliwy).
 - **D2E-j** (G2E-7) Wysyłka pliku na ekranie sprawdza sama błąd wysyłki, `is_uploaded_file()` i limit `BankImport::MAX_FILE_SIZE` (jedna wartość limitu); `BankImport::validateFile()` importu zostaje bez zmian (zwraca teksty bez pliku językowego i sprawdza typy CSV; jego przebudowa zmienia ścieżkę importu, P7/E21).
 - **D2E-k** Maskowanie IBAN w tekście tylko dla zapisu wielkimi literami w całości albo grupami oddzielonymi pojedynczą spacją; IBAN małymi literami albo sklejony z literami przed nim nie jest rozpoznawany (rzadkie; tekst płacącego).
 
 ### 31.4 Krok 1: opis pozycji (W-7), kwoty i maskowanie (J)
 
-- Wzorzec planu importu `tests/fixtures/entry-text/golden-plan-before-2e.json` wygenerowany z niezmienionego kodu `9f80c3f` (128 planów: 8 fikstur XML, każdy wpis z podziałem opłat i bez; nowa fikstura `entry-text/camt053_texts.xml` z wariantami: `InitgPty`, `BIC` zamiast `BICFI`, `AddtlTxInf`, dwa bloki `NtryDtls`, `Dbtr` i `Cdtr` naraz przy obciążeniu, `AddtlNtryInf`, tytuł ponad 255 znaków). `EntryTextImportInvarianceTest` przechodzi przed zmianą i po niej (test charakteryzujący).
+- Wzorzec planu importu `tests/fixtures/entry-text/golden-plan-before-2e.json` wygenerowany z niezmienionego kodu `9f80c3f` (ponownie 2026-12-25 po wymianie fikstur `camt053_fees_eur.xml` i `camt053_quarter_chf.xml`, tym samym kodem; 102 plany: 8 fikstur XML, każdy wpis z podziałem opłat i bez; nowa fikstura `entry-text/camt053_texts.xml` z wariantami: `InitgPty`, `BIC` zamiast `BICFI`, `AddtlTxInf`, dwa bloki `NtryDtls`, `Dbtr` i `Cdtr` naraz przy obciążeniu, `AddtlNtryInf`, tytuł ponad 255 znaków). `EntryTextImportInvarianceTest` przechodzi przed zmianą i po niej (test charakteryzujący).
 - `EntryText::ofDetail()`, `combine()` (odczyt przeniesiony z `EntryPlan::planXmlEntry()` razem z `xmlText()`), `maskIbans()` (każdy poprawny IBAN: kraj z rejestru ISO 13616, długość kraju, suma kontrolna; referencja RF o tej samej sumie kontrolnej zostaje); `StatementRegister::MASK` = `EntryText::MASK`.
 - `CanonicalDetail::$counterpartyName`, `$remittanceText`, `CanonicalEntry::$additionalInfo` tylko w pamięci (poza `toArray()`, `__debugInfo()` obu klas); `CamtParser` czyta je przez `EntryText::ofDetail()`; `BankPositions::description()`.
 - `Money::toDecimal()`.
@@ -2055,7 +2055,7 @@ Jeden recenzent Opus, tylko odczyt, `git diff 9f80c3f..HEAD` (po kroku 3): 0 wys
 | Nr | Waga | Zgłoszenie | Status |
 | --- | --- | --- | --- |
 | G2E-1 | średnia | `trim($opis, ' ·')` z wielobajtowym `·` obcinał bajty 0xC2/0xB7: tekst zaczynający się od `«`, `£`, `°` albo kończący `з`, `÷` stawał się niepoprawnym UTF-8 | poprawione z Red (`ReconcileScreenTest`: `Call to undefined method …describe()`; stary wzór daje `�Miete» Mai`): `ReconcileScreen::describe()` z `DESCRIPTION_SEPARATOR` |
-| G2E-2 | średnia | „przyjmij wszystkie” robi pełne przeliczenie na parę; setki propozycji mogą przekroczyć czas żądania | poprawione: limit `ACCEPT_ALL_LIMIT` z komunikatem o powtórzeniu (D2E-i) |
+| G2E-2 | średnia | „przyjmij wszystkie” robi pełne przeliczenie na parę; setki propozycji mogą przekroczyć czas żądania | poprawione: limit `ACCEPT_ALL_LIMIT` z komunikatem o powtórzeniu (D2E-i); niewystarczające przy latach plików, domknięte budżetem czasu w §39.3 |
 | G2E-3 | niska | „przyjmij wszystkie” gubił liczbę unieważnionych decyzji | poprawione: ten sam komunikat co przy decyzji |
 | G2E-4 | niska | lista kontroli kwotowych wpisana na ekranie z dala od nazw kontroli | poprawione: `StatementChecks::AMOUNT_CHECKS` obok `BLOCKING_CHECKS` |
 | G2E-5 | niska | `EntryText::CREDIT` i długość początku IBAN powielone | poprawione: `CanonicalEntry::CREDIT` = `EntryText::CREDIT`, `StatementRegister` używa `EntryText::IBAN_HEAD_LENGTH` |
@@ -2404,7 +2404,7 @@ Poza zakresem: wyświetlanie nowych pól na ekranie, utrwalanie ich, REST API Do
 - **DH2-b** Rachunek wpisu z kilkoma szczegółami tylko wtedy, gdy wszystkie podające rachunek szczegóły mają ten sam; inaczej `null`. Odrzucona alternatywa: pierwszy niepusty jak nazwa w `EntryText::combine()` (podpowiedź z rachunku jednego płatnika dla całej paczki byłaby błędna).
 - **DH2-c** Kod operacji szczegółu bez własnego `BkTxCd` dziedziczy kod wpisu (ISO: kod szczegółu podaje się, gdy różni się od wpisu). Odrzucona alternatywa: `null`.
 - **DH2-d** Wartości niezgodne z typem ISO (wzorzec IBAN, długości `Max34Text`, `Max4Text`, `Max35Text`) są pomijane bez błędu pliku. Odrzucona alternatywa: błąd parsera (odrzuciłby cały wyciąg z powodu pola opisowego).
-- **DH2-e** Domyślny zakres fasady to wszystkie dowody rachunku (jak D2E-c); konsument może go zawęzić listą identyfikatorów dowodów. Odrzucona alternatywa: osobna metoda „dla linii” (konsument filtruje po `ledgerLineIds`).
+- **DH2-e** Domyślny zakres fasady to wszystkie dowody rachunku (jak pierwotna D2E-c; ekran ma od §39.5 własny); konsument może go zawęzić listą identyfikatorów dowodów. Odrzucona alternatywa: osobna metoda „dla linii” (konsument filtruje po `ledgerLineIds`).
 - **DH2-f** Fasada zwraca pozycje także bez pary (`ledgerLineIds` puste), np. braki w Dolibarrze, bo podpowiedź przy tworzeniu brakującej linii ma tę samą wartość. Odrzucona alternatywa: tylko pozycje w parach.
 - **DH2-g** `Prtry/Issr` czytany razem z `Prtry/Cd` (kod własny bez wystawcy bywa niejednoznaczny); W2 wymienia `Prtry` jako całość.
 - **DH2-h** (G2H2-10) Pozycja wyjaśniona decyzją (`explained`) bez linii wygląda w kontrakcie v1 jak pozycja bez pary (`ledgerLineIds` puste, `pairState` null). Dodanie stanu decyzji później jest zmianą zgodną (nowe pole). Odrzucona alternatywa: pole decyzji już w v1 (nikt go jeszcze nie potrzebuje).
@@ -2757,7 +2757,7 @@ Bramka 1 (sesja): kod modułu bez zmian. Bramka 2 nieuruchomiona: zmiana mechani
 
 ## 39. Przyrost wydajności: silnik, zakres i ekran przy latach plików (2026-12-25, tryb max, `deep`)
 
-Zlecenie właściciela z 2026-12-24 (poprawki po przeglądach w osobnych sesjach), zgłoszenia WY-1, WY-2 i WY-4…WY-7 przeglądu `a29e490`. Bez zmian schematu, zapisu do tabel banku i płatności, klucza importu, wyniku dopasowania, znaczenia rejestrów, wersji i zależności. Zakres domyślny ekranu (D2E-c) i kontrakt odczytu 1 bez zmian. Poza zakresem: WY-3 (skan `llx_bank` przy imporcie).
+Zlecenie właściciela z 2026-12-24 (poprawki po przeglądach w osobnych sesjach), zgłoszenia WY-1, WY-2 i WY-4…WY-7 przeglądu `a29e490`. Bez zmian schematu, zapisu do tabel banku i płatności, klucza importu, wyniku dopasowania, znaczenia rejestrów, wersji i zależności. Kontrakt odczytu 1 bez zmian; zakres domyślny ekranu (D2E-c) zmienił dopiero krok 4 za osobną zgodą (§39.5). Poza zakresem: WY-3 (skan `llx_bank` przy imporcie).
 
 Zgłoszenia przeglądu, do których odsyła kod i testy:
 
@@ -2771,18 +2771,20 @@ Zgłoszenia przeglądu, do których odsyła kod i testy:
 
 Dane fikcyjne: 1825 dziennych plików camt.053 (5 lat) po 5 wpisów (A5, 8773 linie Dolibarra) i po 27 wpisów (A27, 47 258 linii); co piąta kwota z pięciu stałych cen. Harness: Dolibarr 24.0.4, MariaDB 11.4, PHP 8.5.14, `memory_limit` 256M, `max_execution_time` 30 s w Apache; pomiar wprost na klasach z limitem 4 GB. „Przed” to `e9e8600`. Szybkość maszyny wahała się między seriami (`e9e8600` dla A5: od 2,3 do 3,3 s), stąd zakresy po zmianie; stosunek starego i nowego kodu w jednej serii jest stały.
 
-| Pomiar | Przed | Po kroku 1 |
+| Pomiar | Przed | Po |
 | --- | --- | --- |
 | przeliczenie A27 | 33,8 s, szczyt pamięci 471 MB | 7,5–9,9 s, 471 MB |
 | decyzja (blokada wiersza rachunku, WY-7) A27 | 36,4 s | 8,2–10,2 s |
 | przeliczenie A5 | 2,26 s, szczyt 102 MB | 1,5–2,5 s, 106 MB |
 | decyzja A5 | 2,32 s | 1,6–2,3 s |
 | 625 równych wpłat jednego dnia bez identyfikatorów (silnik) | 1,29 s, +324 MB | 0,02 s, +2 MB (2500 wpłat: 0,05 s, +8 MB) |
-| strona, 390 plików A5 w adresie | 200, 67 MB | |
-| strona, 420 plików A5 w adresie | 414 | |
-| strona A5, wszystkie pliki | 3,6 s, 14 MB, 14 791 formularzy | |
-| strona A27, wszystkie pliki | urwana (koniec pamięci), kod 200 | |
-| „przyjmij wszystkie” A5 | 500 po 30,5 s, 8 zapisanych decyzji | |
+| strona, 390 plików A5 w adresie | 200, 67 MB | adres 76 znaków dla dowolnej liczby kolejnych plików (krok 3) |
+| strona, 420 plików A5 w adresie | 414 | jak wyżej |
+| strona A5, wszystkie pliki | 3,6 s, 14 MB, 14 791 formularzy | 2,0–2,4 s, 0,33 MB, 196 formularzy (krok 3) |
+| strona A27, jeden rok (365 plików) | 5,7 s, 303 MB, 15 209 formularzy | 1,5–2,1 s, 0,39 MB |
+| strona A27, 940 plików | 414 | 3,9 s, 0,38 MB |
+| strona A27, wszystkie pliki | urwana (koniec pamięci), kod 200 | odmowa `scope_too_large` po 0,3 s, lista plików widoczna (krok 2) |
+| „przyjmij wszystkie” A5 | 500 po 30,5 s, 8 zapisanych decyzji | przekierowanie po 22,5 s, 9 decyzji i komunikat o reszcie (krok 2) |
 
 ### 39.2 Krok 1: silnik (WY-1, WY-6, WY-7)
 
@@ -2815,3 +2817,108 @@ Bramka 1 (sesja): wynik, tabele i kontrakt odczytu bez zmian; decyzje nadal pod 
 | G39-9: linie z identyfikatorami nadal dają iloczyn | informacja | zapisane jako warunek E13 |
 | G39-10: ziarno globalnego generatora zostawało po teście | informacja | poprawione |
 | G39-11: dokumenty stanu | informacja | uzupełnione |
+
+### 39.3 Krok 2: czas, pamięć i trwałość archiwum (WY-2, WY-4)
+
+**Status: zrobiony 2026-12-25, obie bramki.**
+
+| Kryterium | Dowód |
+| --- | --- |
+| 39-3 (WY-2): „przyjmij wszystkie” kończy się przed limitem czasu PHP; każda zapisana decyzja jest kompletna, a ekran podaje liczbę pozostałych par | `TimeBudgetTest`; `DecisionRegisterTest::test_wy2_*` (zegar testu: 3 z 4 par, każda ze stroną banku i linią, powtórzenie kończy resztę); pomiar przez HTTP w §39.1 |
+| 39-4: zakres, który nie zmieści się w `memory_limit`, jest odmową przed obliczeniem | `RunMemoryTest` (szacunek od 0,9 do 1,6 zmierzonego szczytu dla czterech kształtów danych, także paczek między zwykłymi wpisami), `DecisionRegisterTest::test_wy4_a_scope_too_large_*`; pomiar przez HTTP w §39.1 |
+| 39-5: plik archiwum jest na dysku, zanim dostanie nazwę i zanim powstanie jego wiersz w bazie | `DurableFileTest` (kolejność i awaria `fsync()`), testy `EvidenceRegistryTest` bez zmian |
+
+- **Budżet czasu** (`TimeBudget`): `DecisionRegister::acceptProposed()` zaczyna następną parę tylko wtedy, gdy najdłuższy dotychczasowy krok zmieści się jeszcze w 80% `max_execution_time` liczonych od początku żądania (bez limitu PHP: 30 s; dłuższy limit niż 60 s nie jest wykorzystywany, bo serwer WWW i serwery pośrednie zwykle przerywają po minucie). Odmowa, która nie dotyczy pary (baza, archiwum, pamięć), kończy pętlę i jest pokazana. Pierwsze przeliczenie (lista propozycji) też jest krokiem. Gdy nie mieści się nawet jedna para, ekran mówi to wprost i nic nie zapisuje. Limit 50 par (D2E-i) i osobna decyzja na parę (D2E-e) zostają.
+- **Pamięć** (`RunMemory`): szczyt przeliczenia to 6,3–9,5 KB na pozycję (wpis, a wpis zbiorczy tyle razy, ile ma szczegółów), zmierzone na 5–49 tys. pozycji w ośmiu kształtach; na bajt pliku wychodzi od 7 do 22, więc rozmiar pliku nie jest miarą. `EvidenceRegistry::contents()` liczy pozycje w treści i odmawia kodem `scope_too_large`, gdy bieżące użycie i 9600 B na pozycję przekraczają `memory_limit`. Przy 256 MB to około 25 000 pozycji; granica sprawdzona przez HTTP na A27: 980 plików (26 460 pozycji) jeszcze się liczy, 1000 urwałoby stronę, odmowa zaczyna się około 940. Decyzje rachunku są czytane przed plikami, więc ich pamięć (około 1,7 KB na decyzję) mieści się w bieżącym użyciu; samo przeliczenie z decyzją na każdej pozycji nie potrzebuje więcej (zmierzone: 80,6 i 79,8 MB). Szacunek nie jest gwarancją: rachunek z wieloma liniami Dolibarra bez odpowiednika w plikach potrzebuje więcej. Nowy kod odmowy nie zmienia kontraktu odczytu 1 (lista kodów jest otwarta, §35).
+- **Archiwum** (`DurableFile`): treść pod nazwą tymczasową, `fsync()` pliku, nazwa, `fsync()` katalogu, według wzoru `DurableFile` odbiornika. Istniejący plik o zgodnym skrócie jest utrwalany przy ponownym wczytaniu. Osobna klasa, bo odbiornik instaluje się bez modułu, a moduł bez odbiornika. Błąd utrwalenia pliku to dotychczasowa odmowa `archive_unwritable`; katalogu, którego system plików nie umie utrwalić, moduł nie odmawia. PHP 8.0 nie ma `fsync()`: zapis jak dotąd.
+- Decyzje sesji [do potwierdzenia]: **D39-a** 80% limitu czasu, 30 s przy braku limitu i najwyżej 60 s; odrzucone: `set_time_limit()` na parę (obchodzi ustawienie serwera, a serwer WWW i tak przerywa). **D39-b** odmowa przed obliczeniem zamiast podnoszenia `memory_limit` z modułu.
+- Red: brak klas `TimeBudget`, `RunMemory`, `DurableFile` i metody `acceptProposed()`; `test_wy4_a_scope_too_large_*`: `Failed asserting that null is identical to 'scope_too_large'`; zachowanie strony przed zmianą w §39.1.
+
+Bramka 1 (sesja): każda para nadal przez `record()` pod blokadą i ze świeżym przeliczeniem; plik archiwum niezgodny ze skrótem nadal nigdy nie jest nadpisywany; nazwy list i zakres z żądania nie trafiają do HTML bez kontroli. Bramka 2 (jeden recenzent Opus, tylko odczyt): 0 wysokich, 2 średnie, 8 niskich, 4 informacyjne.
+
+| Zgłoszenie | Waga | Status |
+| --- | --- | --- |
+| G39-12: szacunek zaniżał pliki z paczkami między zwykłymi wpisami | średnia | poprawione, pozycje liczone na wpis; kształt w teście |
+| G39-13: szacunek pomijał pamięć decyzji | średnia | zmierzone; decyzje czytane przed plikami |
+| G39-14: „0 przyjętych” obok komunikatu o braku czasu | niska | poprawione |
+| G39-15: odmowa systemowa w pętli liczona jako „nieaktualna para” | niska | poprawione, `test_wy2_a_refusal_that_is_not_about_the_pair_*` |
+| G39-16: `TtlNetNtry` liczone jako wpis | niska | poprawione, w teście |
+| G39-17: plik w UTF-16 dawał szacunek 0 | niska | poprawione, w teście |
+| G39-18: długi `max_execution_time` bez górnej granicy | niska | poprawione, najwyżej 60 s |
+| G39-19: test odmowy zależny od wolnej pamięci procesu | niska | poprawione |
+| G39-20: istniejący plik archiwum rejestrowany bez utrwalenia | niska | poprawione, `syncExisting()` |
+| G39-21: dziennik zmian bez zastrzeżenia o PHP 8.0 | niska | poprawione |
+| G39-22…25: parametry testów, dowód 39-5, opis paczek w komunikacie, nieczytelny zapis limitu | informacja | poprawione |
+
+### 39.4 Krok 3: zakres i strona (WY-4, WY-5)
+
+**Status: zrobiony 2026-12-25, obie bramki.**
+
+| Kryterium | Dowód |
+| --- | --- |
+| 39-6 (WY-4): zakres jest jednym krótkim parametrem w adresie i w każdym formularzu; serwer przyjmuje tylko pliki rachunku; dawne odsyłacze `evidence[]` działają | `FileScopeTest`, `ReconcilePageTest::test_wy4_*`, wcześniejsze testy ekranu z `evidence[]` bez zmian |
+| 39-7 (WY-5): każda długa lista ma strony, więc rozmiar strony nie rośnie z liczbą plików; decyzja wraca na tę samą stronę | `ListPagesTest`, `ReconcilePageTest::test_wy5_*`; pomiary w §39.1 |
+| 39-8: rok plików wybiera się jednym odsyłaczem | `FilePeriodsTest::test_wy5_files_of_a_year_*` |
+
+- **Parametr `files`** (`FileScope`): zakresy numerów dowodów rachunku, np. `12-40.42`, `0` = żaden plik, brak parametru = zakres domyślny (od kroku 4 ostatnie 12 miesięcy, §39.5; także dla pliku wczytanego później). Końce zakresu muszą być plikami rachunku (`EvidenceRegistry::loaded()`: bieżący podmiot, tryb `reconcile`), inaczej odmowa `unknown_evidence` przed obliczeniem; numery innych rachunków pomiędzy końcami do zakresu nie należą. Uprawnienie strony bez zmian, a `contents()` sprawdza pliki drugi raz.
+- **Lista plików** ma strony po `ReconcileScreen::ROWS_PER_PAGE` (100). Formularz wysyła dotychczasowy zakres, pokazane pliki i zaznaczone: pliki z innych stron zachowują wybór. Drugi przycisk bierze tylko zaznaczone na tej stronie. Nad listą odsyłacze do lat wyciągów i do wszystkich plików. Po odmowie zakres to „żaden plik”, nie domyślny. Reguła domyślna ekranu jest w `FileScope::requested()`; `EvidenceRegistry::scope()` (G2H2-1) zostaje dla fasady, która nie zna wyboru „żaden plik”.
+- **Listy wyniku** (`ListPages`): każda ma własną stronę, więc pozycję banku z jednej listy i linię z innej można pokazać razem i zaznaczyć w jednym formularzu; zaznaczenia nie przechodzą między stronami, dlatego listy otwartych pozycji mają też odsyłacz „wszystkie wiersze” (`ListPages::ALL`): decyzja z pozycjami z różnych stron jednej listy, np. grupa ze 100 liniami, jest możliwa jak dotąd. Ekran mówi o tym, gdy taka lista jest podzielona. Etykiety linii są czytane tylko dla pokazanych wierszy, a linie z samego przeliczenia.
+- `NativeConfirmation::state()` zbiera linie przyjętych par po kluczu zamiast przeszukiwać listę (kwadrat liczby par); wynik bez zmian.
+- Decyzje sesji [do potwierdzenia]: **D39-c** zakresy numerów zamiast mapy bitowej albo zapisanego zakresu w bazie (czytelne, bez schematu; długie tylko przy wyborze co drugiego pliku). **D39-d** plik wczytany później dla rachunku, ale z numerem między końcami zakresu (ten sam plik wcześniej u innego rachunku), wchodzi do zakresu zapisanego w starej zakładce; decyzje i tak sprawdza świeże przeliczenie. **D39-e** 100 wierszy na stronę i odsyłacze do lat; zakres domyślny zmienił krok 4 (§39.5).
+- Red: `ReconcilePageTest::test_wy4_*`, `test_wy5_*` przed zmianą: brak pola `files` na stronie, zakres z plikiem innego rachunku bez odmowy (3 testy, 1 błąd, 2 niepowodzenia); brak klas `FileScope` i `ListPages`.
+- Red poprawek bramki 2: `test_wy5_files_are_chosen_page_by_page` (przycisk „tylko ta strona” wysłany tak, jak wydrukowała go strona, brał też pliki innych stron), `test_wy5_a_whole_list_can_be_shown_for_a_decision`, `test_wy4_a_scope_with_files_of_another_account_is_refused` (po odmowie wszystkie pliki), `ListPagesTest::test_wy5_a_whole_list_on_request`.
+
+Bramka 1 (sesja): prawo i token każdej akcji bez zmian; zakres z żądania jest zawsze dekodowany względem plików rachunku i kodowany na nowo, więc surowy tekst nie trafia do HTML. Bramka 2 (jeden recenzent Opus, tylko odczyt): 1 wysokie, 1 średnie, 6 niskich, 4 informacyjne.
+
+| Zgłoszenie | Waga | Status |
+| --- | --- | --- |
+| G39-26: przycisk „tylko zaznaczone na tej stronie” nigdy nie działał (`GETPOST` odrzucał jego tekst) | wysoka | poprawione; test wysyła pole z wydrukowanej strony |
+| G39-27: decyzja z pozycjami z różnych stron jednej listy niemożliwa | średnia | poprawione, „wszystkie wiersze” |
+| G39-28: po odmowie następny formularz brał wszystkie pliki | niska | poprawione, w teście |
+| G39-29: akcje EBICS gubiły zakres; pola ukryte budowane w dwóch miejscach | niska | poprawione |
+| G39-30: nieaktualny opis `EvidenceRegistry::scope()` | niska | poprawione |
+| G39-31: niezatwierdzony wybór plików ginie przy zmianie strony | niska | ekran to mówi |
+| G39-32: luki w testach stron | niska | poprawione poza stronami konfliktów, `pending` i `othernumber` (ten sam `slice()`, bez własnego testu ekranu) |
+| G39-33: dziennik zmian obiecywał dowolną liczbę plików | niska | poprawione |
+| G39-34…37: strony po wyborze roku, formatowanie wszystkich kontroli, powtórzona kolumna, znacznik w dokumencie stanu | informacja | poprawione |
+
+### 39.5 Krok 4: domyślnie ostatnie 12 miesięcy (zmiana D2E-c)
+
+**Status: zrobiony 2026-12-25, obie bramki.** Zgoda właściciela: `AGENTS.md`, 2026-12-25. Strona domyślna przy pięciu latach plików (dane fikcyjne): 0,3–0,5 s dla 5 wpisów na plik, 1,1–1,2 s i 0,41 MB dla 27.
+
+| Kryterium | Dowód |
+| --- | --- |
+| 39-9: bez wyboru plików ekran bierze 12 miesięcy do końca najnowszego wczytanego wyciągu rachunku (nie do dziś, nie według dnia wczytania) | `FilePeriodsTest::test_d2ec_twelve_months_*`, `ReconcilePageTest::test_d2ec_the_screen_shows_*` |
+| 39-10: ekran podaje okres, liczbę pominiętych wyciągów i to, że ich otwarte pozycje nie są pokazane; całość jednym przyciskiem | `ReconcilePageTest::test_d2ec_the_screen_shows_*` |
+| 39-11: w pokazanym okresie pary, braki i pozycje w drodze są takie jak przy wszystkich plikach | `FilePeriodsTest::test_d2ec_the_edge_of_the_scope_changes_nothing_*` (400 losowych rachunków z wyciągami od 1 do 9 dni i paczkami ze szczegółami; bez sąsiednich wyciągów te same dane dają różnice), awiza: `test_d2ec_notifications_follow_*` |
+| 39-12: pominięte wyciągi nie wyglądają jak przerwa sald, prawdziwa przerwa jest widoczna | `ReconcilePageTest::test_d2ec_omitted_statements_*`, `test_d2ec_two_statements_of_one_day_*`, `FilePeriodsTest::test_d2ec_a_gap_*` |
+
+- **Wybór** (`FilePeriods`): okres kończy najnowszy wyciąg camt.053, a `DEFAULT_MONTHS = 12` jest jedyną stałą. Do okresu dochodzą sąsiednie wyciągi z `MatchRules::edgeDays()` dni przed nim: dwa pełne okna dat w jedną stronę, przy wartościach domyślnych 20 dni. Tak samo działają odsyłacze do lat. Awiza camt.054 idą za dniami dobranych wyciągów, bo niosą szczegóły ich paczek. Plik bez okresu jest pomijany tylko wtedy, gdy wczytano go przed tym zakresem.
+- **Granica** (`ScopeEdge`): dzień jest „przy granicy”, gdy w zasięgu `edgeDays()` leży dzień pominiętego wyciągu, którego nie obejmuje żaden wybrany, albo dzień pominiętego awiza do wybranych dni. Otwarte pozycje i linie z takich dni mają na ekranie oznaczenie „(Rand)”. W zakresie domyślnym dotyczy to tylko dni sprzed pokazanego okresu, a „przyjmij wszystkie” nie bierze tych par. Przy własnym wyborze plików bierze je jak dotąd, z ostrzeżeniem i ich liczbą.
+- **Liczba pominiętych** liczy treść (odcisk) wyciągu, nie okres: drugi wyciąg tego samego dnia jest osobny, ten sam wyciąg z drugiego pliku nie. Pominięte awiza do wybranych dni ekran podaje osobno.
+- **Salda:** przerwa między dwoma wybranymi wyciągami, między którymi leży pominięty, ma stan „nie do sprawdzenia” z podaną przyczyną (`FilePeriods::omittedBetween()`). Niezerowa różnica mostka i awizo bez wyciągu mają dopisek, że przyczyna może leżeć w pominiętych plikach.
+- **Adres:** brak `files` = zakres domyślny, także po głównym przycisku bez zmiany zaznaczeń; `files=all` (`FileScope::ALL`) = wszystkie, także wczytane później. Dawne odsyłacze z wyborem plików działają bez zmian.
+- **Starsze otwarte pozycje:** ich liczby ekran nie podaje, bo wymaga przeliczenia wszystkich plików (dla pięciu lat po 27 wpisów 7,5–9,9 s i ponad 256 MB); mówi, że nie były sprawdzone (warunek 2 zlecenia).
+- **Fasada:** `EvidenceRegistry::scope()` i `ReconcileReadApi` bez zmian, domyślnie wszystkie pliki. Propozycja dla EntryReview: podawać jawną listę plików okresu, który przegląda, razem z sąsiednimi; zmianę zleca sesja główna.
+- **Ograniczenie:** konflikt silnego identyfikatora z dowolnie odległą datą (`strong_id_date_outside_window`, powtórzona referencja) widać tylko, gdy oba pliki są w zakresie. Dziś linie Dolibarra są czytane bez identyfikatorów, więc konfliktu linii z wpisem spoza okresu nie ma w żadnym zakresie.
+- Decyzje sesji [do potwierdzenia]: **D39-f** „przyjmij wszystkie” pomija pary przy granicy tylko w zakresie domyślnym; odrzucone: zawsze (kto zaznacza jeden nowy plik dzienny, straciłby przycisk). **D39-g** zapas dwóch okien dat zamiast stałej liczby dni.
+- Red: brak klas i metod (`FilePeriods`, `ScopeEdge`, `MatchRules::edgeDays()`, `FileScope::ALL`); po dodaniu klas test 39-11 wykrył 5 z 400 rachunków z identyfikatorem linii poza oknem dat (ograniczenie wyżej).
+- Stary plik bez okresu, wczytany niedawno, wchodzi do zakresu domyślnego, bo nie da się ustalić, że jest starszy; jego pozycje mogą pochodzić sprzed pokazanego okresu.
+
+Bramka 2 (jeden recenzent Opus, tylko odczyt, 2026-12-25): 0 wysokich, 3 średnie, 7 niskich, 3 informacyjne. Red poprawek: 3 testy jednostkowe i 3 ekranu.
+
+| Zgłoszenie | Waga | Rozstrzygnięcie |
+| --- | --- | --- |
+| G39-38: awiza z początku dobranego wyciągu wypadały z zakresu bez śladu | średnia | poprawione: awiza idą za dniami wyciągów, pominięte ekran podaje |
+| G39-39: ciągłość z rejestru pokazywała przerwy, których nie ma (dwa wyciągi jednego dnia, sam duplikat) | średnia | poprawione: ciągłość wyniku, przerwa z pominiętym wyciągiem w środku nie jest niezgodnością |
+| G39-40: ten sam okres liczony jako ten sam wyciąg | średnia | poprawione: odcisk treści |
+| G39-41: dopisek o pominiętym pliku przy każdym niedopiętym awizie | niska | poprawione: tylko `no_match` |
+| G39-42: główny przycisk bez zmian zamieniał zakres domyślny we własny wybór | niska | poprawione |
+| G39-43: liczba pojedyncza w tekstach | niska | poprawione: zdania niezależne od liczby |
+| G39-44: trzy nieaktualne komentarze | niska | poprawione |
+| G39-45: wskazanie usuniętego testu i zdanie o decyzji właściciela w §39.4 | niska | poprawione |
+| G39-46: dowód 39-11 bez paczek i dłuższych wyciągów | niska | poprawione: są w danych losowych |
+| G39-47: „(Rand)” przy rozstrzygniętych pozycjach | niska | poprawione |
+| G39-48: scalanie tablic w pętli | informacja | poprawione |
+| G39-49: stary plik bez okresu w zakresie domyślnym | informacja | zostaje, opisane wyżej |
+| G39-50: liczby testów w dokumencie stanu | informacja | poprawione |

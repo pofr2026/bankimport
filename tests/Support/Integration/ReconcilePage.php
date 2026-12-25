@@ -101,6 +101,45 @@ final class ReconcilePage
         return ['bank' => array_map('html_entity_decode', $bank[1]), 'line' => array_map('intval', $line[1])];
     }
 
+    /**
+     * Submits the file list of $page as a browser does: its hidden fields, the ticked files and the pressed
+     * button with the name and value the page printed.
+     *
+     * @param list<int> $ticked evidence ids
+     */
+    public static function chooseFiles(HttpSession $http, string $page, array $ticked, string $buttonText): string
+    {
+        $document = new \DOMDocument();
+        @$document->loadHTML('<?xml encoding="UTF-8">' . $page);
+        $xpath = new \DOMXPath($document);
+        $form = $xpath->query('//form[@method="get"][.//input[@name="shown"]]')->item(0);
+        if ($form === null) {
+            throw new \RuntimeException('No file list on the page');
+        }
+        $pairs = [];
+        foreach ($xpath->query('.//input[@type="hidden"]', $form) as $field) {
+            $pairs[] = [$field->getAttribute('name'), $field->getAttribute('value')];
+        }
+        foreach ($ticked as $id) {
+            $pairs[] = ['evidence[]', (string) $id];
+        }
+        $pressed = false;
+        foreach ($xpath->query('.//input[@type="submit"] | .//button[@type="submit"]', $form) as $button) {
+            if (in_array($buttonText, [$button->getAttribute('value'), trim($button->textContent)], true)) {
+                $pressed = true;
+                $pairs[] = [$button->getAttribute('name'), $button->getAttribute('value')];
+            }
+        }
+        if (!$pressed) {
+            throw new \RuntimeException('No button on the page: ' . $buttonText);
+        }
+        $query = implode('&', array_map(
+            static fn(array $pair): string => rawurlencode($pair[0]) . '=' . rawurlencode($pair[1]),
+            array_filter($pairs, static fn(array $pair): bool => $pair[0] !== '')
+        ));
+        return $http->get(self::PATH . '?' . $query);
+    }
+
     /** The translated text of a lang key, as the page prints it. */
     public static function text(string $key, ...$args): string
     {

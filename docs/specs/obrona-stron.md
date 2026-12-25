@@ -72,7 +72,7 @@ Moduł leży w katalogu WWW Dolibarra, więc przy instalacji z klonu przeglądar
 
 ## 6. Wartości z pliku w nowej linii bankowej
 
-Referencja (`num_chq`), numer wyciągu (`num_releve`) i nazwa drugiej strony (`emetteur`) nowej linii pochodzą wprost z pliku, a Dolibarr pokazuje je na swoich stronach tak, jak są zapisane. Moduł zapisuje je więc bez znaków, które kończą tekst albo atrybut w HTML; podgląd pokazuje nazwę już w tej postaci.
+Referencja (`num_chq`), numer wyciągu (`num_releve`), tytuł (`label`) oraz nazwa i bank drugiej strony (`emetteur`, `banque`) nowej linii pochodzą wprost z pliku, a Dolibarr pokazuje je na swoich stronach tak, jak są zapisane. Moduł zapisuje je więc bez znaków, które kończą tekst albo atrybut w HTML; podgląd pokazuje nazwę i tytuł już w tej postaci.
 
 | Id | Kryterium | Dowód (`BankLineTextsTest`) |
 | --- | --- | --- |
@@ -142,7 +142,7 @@ Red (przed poprawką, harness 24.0.4): wartości ze znacznikami trafiały do trz
 
 | Kontrola | Wynik |
 | --- | --- |
-| testy | jednostkowe 989 (9 pomijanych bez schematów ISO 20022), integracyjne 263 na 24.0.4; `upgrade.sh` z `v0.0.18` |
+| testy | jednostkowe 1061 (9 pomijanych bez schematów ISO 20022), integracyjne 277 na 24.0.4; `upgrade.sh` z `v0.0.18` |
 | składnia | `php -l` na PHP 8.0 bez błędów |
 | bramka 2 | po jednym recenzencie Opus na wersję tylko z referencją i na całość |
 

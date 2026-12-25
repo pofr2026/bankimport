@@ -5,11 +5,14 @@ namespace BankImport;
 use BankImport\Reconcile\CamtParser;
 use BankImport\Reconcile\CanonicalDocument;
 use BankImport\Reconcile\LedgerAccount;
+use BankImport\Reconcile\RunMemory;
 use BankImport\Reconcile\StatementChecks;
 use BankImport\Reconcile\StatementFingerprint;
 use BankImport\Reconcile\StatementRegister;
 
+require_once __DIR__ . '/DurableFile.php';
 require_once __DIR__ . '/Reconcile/CamtParser.php';
+require_once __DIR__ . '/Reconcile/RunMemory.php';
 require_once __DIR__ . '/Reconcile/StatementChecks.php';
 require_once __DIR__ . '/Reconcile/StatementFingerprint.php';
 require_once __DIR__ . '/Reconcile/StatementRegister.php';
@@ -77,6 +80,8 @@ final class EvidenceRegistry
     public const REFUSED_INSIDE_TRANSACTION = 'inside_transaction';
     /** contents(): an id that is not evidence registered for the account. */
     public const REFUSED_UNKNOWN_EVIDENCE = 'unknown_evidence';
+    /** contents(): the reconcile run of these files would not fit into PHP's memory limit (RunMemory). */
+    public const REFUSED_SCOPE_TOO_LARGE = 'scope_too_large';
     /** The archive directory cannot be determined or written. */
     public const REFUSED_ARCHIVE_UNWRITABLE = 'archive_unwritable';
 
@@ -361,7 +366,8 @@ final class EvidenceRegistry
      * of the result screen, §31): statement ids masked as in the headers, period, sequence number.
      *
      * @return list<array{evidence: int, date: string, messageType: string, channel: string,
-     *               statements: list<array{statementId: ?string, dateFrom: ?string, dateTo: ?string, seq: ?string}>}>|string
+     *               statements: list<array{statementId: ?string, dateFrom: ?string, dateTo: ?string, seq: ?string,
+     *               fingerprint: string}>}>|string
      *         or a refusal
      */
     public function loaded(int $accountId)
@@ -371,7 +377,7 @@ final class EvidenceRegistry
             return $account;
         }
         $rows = $this->select(
-            'SELECT e.rowid, e.date_creation, e.message_type, e.channel, h.statement_id, h.date_from, h.date_to, h.electronic_seq_nb FROM '
+            'SELECT e.rowid, e.date_creation, e.message_type, e.channel, s.fingerprint, h.statement_id, h.date_from, h.date_to, h.electronic_seq_nb FROM '
             . MAIN_DB_PREFIX . self::EVIDENCE_TABLE . ' AS e JOIN ' . MAIN_DB_PREFIX . self::SOURCE_TABLE . ' AS s ON s.fk_evidence = e.rowid'
             . ' LEFT JOIN ' . MAIN_DB_PREFIX . self::HEADER_TABLE . ' AS h ON h.fk_account = s.fk_account AND h.fingerprint = s.fingerprint'
             . ' WHERE s.fk_account = ' . $accountId . ' ORDER BY e.rowid DESC, s.statement_index'
@@ -391,6 +397,7 @@ final class EvidenceRegistry
                 'dateFrom'    => $row->date_from === null ? null : substr((string) $row->date_from, 0, 10),
                 'dateTo'      => $row->date_to === null ? null : substr((string) $row->date_to, 0, 10),
                 'seq'         => $row->electronic_seq_nb === null ? null : (string) $row->electronic_seq_nb,
+                'fingerprint' => (string) $row->fingerprint,
             );
         }
         return array_values($files);
@@ -398,8 +405,8 @@ final class EvidenceRegistry
 
     /**
      * Scope of a reconcile run (D2E-c, DH2-e): the given evidence ids, or, when none are given, every
-     * file loaded for the account (an empty list when nothing is loaded). One rule for the screen and
-     * the read facade.
+     * file loaded for the account (an empty list when nothing is loaded). For the
+     * read facade; the screen has its own default, the last months (FilePeriods, §39.5).
      *
      * @param list<int>|null $evidenceIds
      * @return list<int>|string evidence ids, or a loaded() refusal
@@ -416,7 +423,7 @@ final class EvidenceRegistry
     /**
      * Archived files of the account for a reconcile run with decisions (docs/specs/tryb-uzgadniaj.md
      * §30.2): every id must be evidence registered for the account, and every file must still hash to
-     * its name.
+     * its name. Files whose run would not fit into the memory limit are refused as soon as that is known.
      *
      * @param list<int> $evidenceIds
      * @return array<int, string>|string contents by evidence id in the order given, or a refusal
@@ -443,6 +450,8 @@ final class EvidenceRegistry
         foreach ($rows as $row) {
             $shas[(int) $row->rowid] = (string) $row->sha256;
         }
+        $limit = RunMemory::limitBytes((string) ini_get('memory_limit'));
+        $needed = 0;
         $contents = array();
         foreach ($ids as $id) {
             if (!isset($shas[$id])) {
@@ -453,6 +462,10 @@ final class EvidenceRegistry
                 return self::REFUSED_ARCHIVE_MISMATCH;
             }
             $contents[$id] = $content;
+            $needed += RunMemory::needed($content);
+            if ($limit !== null && memory_get_usage() + $needed > $limit) {
+                return self::REFUSED_SCOPE_TOO_LARGE;
+            }
         }
         return $contents;
     }
@@ -554,15 +567,16 @@ final class EvidenceRegistry
     {
         $path = $directory . '/' . $sha;
         if (is_file($path)) {
-            return hash_file('sha256', $path) === $sha ? null : $this->archiveProblem('existing file does not match ' . $sha);
+            if (hash_file('sha256', $path) !== $sha) {
+                return $this->archiveProblem('existing file does not match ' . $sha);
+            }
+            return DurableFile::syncExisting($path) ? null : $this->archiveProblem('cannot sync ' . $sha, self::REFUSED_ARCHIVE_UNWRITABLE);
         }
         if (!is_dir($directory) && dol_mkdir($directory, DOL_DATA_ROOT) < 0) {
             return $this->archiveProblem('cannot create directory', self::REFUSED_ARCHIVE_UNWRITABLE);
         }
-        // Written beside the target and renamed: a reader never sees half a file.
-        $temporary = $path . '.tmp-' . bin2hex(random_bytes(6));
-        if (file_put_contents($temporary, $content) !== strlen($content) || !rename($temporary, $path)) {
-            @unlink($temporary);
+        // A reader never sees half a file, and the row that names it is written only after the file is on the disk.
+        if (!DurableFile::write($path, $content)) {
             return $this->archiveProblem('cannot write ' . $sha, self::REFUSED_ARCHIVE_UNWRITABLE);
         }
         dolChmod($path);
