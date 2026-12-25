@@ -61,6 +61,7 @@ https://ihre-dolibarr-domain.com/custom/bankimport/admin/setup.php
 ### Problem: "Zugriff verweigert" auf Konfigurationsseite
 **Lösung**:
 - Stellen Sie sicher, dass Sie als Administrator angemeldet sind
+- Ist Ihr Benutzer mit einem Geschäftspartner verknüpft? Solche Benutzer weist das Modul auf allen Seiten ab, auch Administratoren: entfernen Sie die Verknüpfung in der Benutzerkarte oder verwenden Sie ein Administratorkonto ohne Geschäftspartner
 - Überprüfen Sie die Dateiberechtigungen
 
 ### Problem: Modul kann nicht aktiviert werden

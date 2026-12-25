@@ -8,9 +8,9 @@
  *   docker exec dolibarr-dev-app php /var/www/html/custom/bankimport/docs/spikes/keystone_trigger_check.php
  */
 
-if (substr(php_sapi_name(), 0, 3) !== 'cli') {
-	echo "CLI only.\n";
-	exit(1);
+if (PHP_SAPI !== 'cli') {
+	http_response_code(403);
+	exit;
 }
 if (!defined('NOSESSION')) {
 	define('NOSESSION', '1');
@@ -22,7 +22,7 @@ require_once DOL_DOCUMENT_ROOT.'/compta/bank/class/account.class.php';
 
 /** @var DoliDB $db */
 
-const TEST_ACCOUNT_ID = 2; // PostF-CHF
+const TEST_ACCOUNT_ID = 2; // a CHF account of the test instance
 
 $user = new User($db);
 $user->fetch(0, 'admin');

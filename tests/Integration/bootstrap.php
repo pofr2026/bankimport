@@ -7,6 +7,11 @@
  * in, as a web request would. Running this suite outside the harness container is an error.
  */
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit;
+}
+
 if (!defined('DOL_DOCUMENT_ROOT')) {
     fwrite(STDERR, "Integration tests run only through tests/harness/run-integration.sh.\n");
     exit(1);

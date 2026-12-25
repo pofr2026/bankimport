@@ -21,7 +21,7 @@
     {
       "id": 104001,
       "desc": "Bankauszüge importieren",
-      "default": "1",
+      "default": "0",
       "perm": {
         "read": "1",
         "write": "1",

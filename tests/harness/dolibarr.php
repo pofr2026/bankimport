@@ -7,6 +7,11 @@
  * Dolibarr root is four directories above this file unless BI_HARNESS_DOLIBARR_ROOT names it.
  */
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit;
+}
+
 if (!defined('NOSESSION')) {
     define('NOSESSION', '1');
 }

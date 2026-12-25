@@ -58,6 +58,7 @@ if (!$res) {
 	die("Include of main fails");
 }
 
+require_once __DIR__ . '/core/class/PageAccess.php';
 require_once __DIR__ . '/core/class/ReconcileScreen.php';
 
 use BankImport\AccountModeStore;
@@ -65,6 +66,7 @@ use BankImport\DecisionRegister;
 use BankImport\DolibarrLedger;
 use BankImport\EbicsInbox;
 use BankImport\EvidenceRegistry;
+use BankImport\PageAccess;
 use BankImport\ReconcileScreen;
 use BankImport\Reconcile\AccountModePolicy;
 use BankImport\Reconcile\LedgerLine;
@@ -79,7 +81,7 @@ use BankImport\Reconcile\StatementChecks;
 use BankImport\Reconcile\StatementFingerprint;
 
 // Security check before anything else: reading the result and every action need the reconcile right.
-if (!$user->hasRight('bankimport', ReconcileScreen::RIGHT)) {
+if (!PageAccess::allowed($user, ReconcileScreen::RIGHT)) {
 	accessforbidden();
 }
 
@@ -121,7 +123,7 @@ if ($action !== '' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 	// EBICS receipt (docs/specs/odbior-ebics.md §11, §21): every action also needs the fetch right; the file
 	// for the ordinary import also the import right (§9). Nothing here talks to the bank.
 	if (in_array($action, array('ebicsfetch', 'ebicsprocess', 'ebicsreprocess', 'ebicsdownload'), true)) {
-		if (!$user->hasRight('bankimport', EbicsInbox::RIGHT) || ($action === 'ebicsdownload' && !$user->hasRight('bankimport', 'import'))) {
+		if (!$user->hasRight('bankimport', EbicsInbox::RIGHT) || ($action === 'ebicsdownload' && !$user->hasRight('bankimport', PageAccess::IMPORT))) {
 			accessforbidden();
 		}
 		$inbox = new EbicsInbox($db);
@@ -264,7 +266,7 @@ if ($modeAccounts === null) {
 if (EbicsInbox::configured()) {
 	$inbox = new EbicsInbox($db);
 	$canFetch = $user->hasRight('bankimport', EbicsInbox::RIGHT);
-	$canImport = $user->hasRight('bankimport', 'import');
+	$canImport = $user->hasRight('bankimport', PageAccess::IMPORT);
 	$ebicsForm = static function (string $action, string $label, array $fields = array()) use ($accountId): string {
 		$html = '<form method="post" style="display:inline" action="'.dol_buildpath(ReconcileScreen::PAGE_PATH, 1).'">';
 		$html .= '<input type="hidden" name="token" value="'.newToken().'"><input type="hidden" name="accountid" value="'.$accountId.'">';

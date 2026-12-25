@@ -4,6 +4,11 @@
  * runs init(): own tables from sql/, rights, menus, triggers) and fails loudly when it does not.
  */
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit;
+}
+
 require __DIR__ . '/dolibarr.php';
 require_once __DIR__ . '/../../vendor/autoload.php';
 require_once DOL_DOCUMENT_ROOT . '/core/lib/admin.lib.php';

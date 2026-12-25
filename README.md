@@ -37,7 +37,7 @@ Siehe [INSTALL.md](INSTALL.md) für detaillierte Installationsanweisungen.
 
 ### Quick Start
 
-1. Kopieren Sie das Modul in `/path/to/dolibarr/htdocs/custom/bankimport/`
+1. Installieren Sie das ZIP-Paket der Version (`module_bankimport-<version>.zip`)
 2. Aktivieren Sie das Modul in Dolibarr (Setup → Module/Applications)
 3. Konfigurieren Sie die Berechtigungen
 4. Gehen Sie zu **Bank** → **Kontoauszüge importieren**
@@ -108,23 +108,25 @@ This document describes the structure of the CSV export file (Haspa, format camt
 
 ### Table of Fields
 
+The examples are sample values, not data of a real account.
+
 | Field name | Description | Example |
 |------------|-------------|---------|
-| **Account** (`Auftragskonto`) | IBAN of the account for which the statement is created. | `DE82200505501139432180` |
+| **Account** (`Auftragskonto`) | IBAN of the account for which the statement is created. | `DE89370400440532013000` |
 | **Booking Date** (`Buchungstag`) | Date on which the bank posts the transaction. | `04.08.25` |
 | **Value Date** (`Valutadatum`) | Value date (date relevant for interest calculation). | `04.08.25` |
 | **Booking Text** (`Buchungstext`) | Short text from the bank indicating the transaction type. | `GUTSCHRIFT UEBERWEISUNG` |
-| **Payment Purpose** (`Verwendungszweck`) | Purpose of payment or accounting text provided by the originator. | `Tina Pilz` |
+| **Payment Purpose** (`Verwendungszweck`) | Purpose of payment or accounting text provided by the originator. | `Rechnung 1001` |
 | **Creditor ID** (`Glaeubiger ID`) | SEPA Creditor Identifier (for SEPA direct debits). | *(empty in example)* |
 | **Mandate Reference** (`Mandatsreferenz`) | Mandate reference of the SEPA direct debit. | *(empty in example)* |
 | **Customer Reference (End-to-End)** | End-to-End reference from the originator. | *(empty in example)* |
 | **Collector Reference** (`Sammlerreferenz`) | Batch reference of a SEPA direct debit collection. | *(empty in example)* |
 | **Original Direct Debit Amount** (`Lastschrift Ursprungsbetrag`) | Original amount of the direct debit before chargeback. | *(empty in example)* |
 | **Chargeback Fee** (`Auslagenersatz Ruecklastschrift`) | Bank fee related to chargebacks. | *(empty in example)* |
-| **Counterparty Name** (`Beguenstigter/Zahlungspflichtiger`) | Name of the business partner (payer or payee). | `TINA PILZ` |
-| **Counterparty IBAN** (`Kontonummer/IBAN`) | IBAN of the business partner. | `DE54200505123435467997` |
-| **Counterparty BIC** (`BIC (SWIFT-Code)`) | BIC of the partner's bank. | `HASPDEHHXXX` |
-| **Amount** (`Betrag`) | Transaction amount. Positive = credit (inflow), Negative = debit (outflow). | `5.00` |
+| **Counterparty Name** (`Beguenstigter/Zahlungspflichtiger`) | Name of the business partner (payer or payee). | `Muster AG` |
+| **Counterparty IBAN** (`Kontonummer/IBAN`) | IBAN of the business partner. | `DE02120300000000202051` |
+| **Counterparty BIC** (`BIC (SWIFT-Code)`) | BIC of the partner's bank. | `MUSTDEFFXXX` |
+| **Amount** (`Betrag`) | Transaction amount. Positive = credit (inflow), Negative = debit (outflow). | `100.00` |
 | **Currency** (`Waehrung`) | Currency of the transaction. | `EUR` |
 | **Info** | Status information, usually `"Umsatz gebucht"` ("transaction booked"). | `Umsatz gebucht` |
 

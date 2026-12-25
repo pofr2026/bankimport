@@ -27,7 +27,7 @@ class modBankImport extends DolibarrModules
         global $langs, $conf;
         $this->db = $db;
 
-        $this->version = BankImportHelper::getEnv('VERSION', '0.1.0');
+        $this->version = BankImportHelper::releasedVersion(__DIR__ . '/../..', '0.1.0');
 
         // Unique ID (custom modules > 100000)
         $this->numero = 104001;
@@ -71,7 +71,9 @@ class modBankImport extends DolibarrModules
         $r = 0;
         $this->rights[$r][0] = $this->numero + $r;
         $this->rights[$r][1] = 'Bankauszüge importieren';
-        $this->rights[$r][3] = 1;
+        // Granted by an administrator, like the rights below: a default right would go to every new
+        // account, also to one of a customer.
+        $this->rights[$r][3] = 0;
         $this->rights[$r][4] = 'import';
         $r++;
         // Reconcile mode (docs/specs/tryb-uzgadniaj.md §4.3, §31; W-6): read the result, load bank files,

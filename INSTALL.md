@@ -14,7 +14,16 @@ Das BankImport-Modul ermöglicht den Import von Bankauszügen in Dolibarr in zwe
 
 ### 1. Modul installieren
 
-1. Kopieren Sie das `bankimport` Verzeichnis in den `custom` Ordner Ihrer Dolibarr-Installation:
+**Empfohlen: das ZIP-Paket der Version** (`module_bankimport-<version>.zip`). Es enthält nur, was das Modul zum Laufen braucht.
+
+1. Melden Sie sich als Administrator in Dolibarr an
+2. Gehen Sie zu **Start** → **Setup** → **Module/Applications**
+3. Schalten Sie in den Tab **Externes Modul hinzufügen**
+4. Wählen Sie die Datei `module_bankimport-<version>.zip` und klicken Sie auf **Upload**
+
+oder von Hand:
+
+1. Kopieren Sie das Verzeichnis `bankimport` aus dem ZIP-Paket in den `custom` Ordner Ihrer Dolibarr-Installation:
    ```
    /path/to/dolibarr/htdocs/custom/bankimport/
    ```
@@ -25,12 +34,7 @@ Das BankImport-Modul ermöglicht den Import von Bankauszügen in Dolibarr in zwe
    chown -R www-data:www-data /path/to/dolibarr/htdocs/custom/bankimport/
    ```
 
-oder:
-
-1. Melden Sie sich als Administrator in Dolibarr an
-2. Gehen Sie zu **Start** → **Setup** → **Module/Applications**
-3. Schalten Sie in den Tab **Externes Modul hinzufügen**
-4. Wählen Sie die Datei `module_bankimport-<version>.zip` und klicken Sie auf **Upload**
+Eine Kopie des Repositorys (`git clone`) gehört nicht auf einen produktiven Server: sie legt auch Tests und Arbeitsdokumente ins Web-Verzeichnis.
 
 ### 2. Modul aktivieren
 
@@ -48,7 +52,7 @@ Ein Bankkonto ohne gewählten Modus erlaubt keinen Import. Als Administrator:
 
 **Abgleichen** ist für Konten, deren Buchungen ein Mensch oder ein anderes Modul erfasst: BankImport schreibt dort nie Bankbuchungen. Ein Konto, das im Modus Abgleichen war, kann nicht zum Import zurück. Jede Änderung wird mit Benutzer und Zeitpunkt protokolliert.
 
-**Aktualisierung von einer früheren Version:** Läuft Dolibarr noch in einer Version unter 24.0.2, aktualisieren Sie zuerst Dolibarr und dann das Modul: auf einer älteren Version lässt sich das Modul nach dem Deaktivieren nicht wieder aktivieren. Nach dem Kopieren der neuen Dateien das Modul einmal deaktivieren und wieder aktivieren (legt die neuen Tabellen, die Berechtigung *Kontoauszüge abgleichen* und den Menüpunkt an, vorhandene Daten bleiben unverändert), dann den Modus jedes genutzten Kontos wählen. Bis dahin lehnt der Import mit einer Meldung ab.
+**Aktualisierung von einer früheren Version:** Läuft Dolibarr noch in einer Version unter 24.0.2, aktualisieren Sie zuerst Dolibarr und dann das Modul: auf einer älteren Version lässt sich das Modul nach dem Deaktivieren nicht wieder aktivieren. Nach dem Kopieren der neuen Dateien das Modul einmal deaktivieren und wieder aktivieren (legt die neuen Tabellen, die Berechtigung *Kontoauszüge abgleichen* und den Menüpunkt an, vorhandene Daten bleiben unverändert), dann den Modus jedes genutzten Kontos wählen. Bis dahin lehnt der Import mit einer Meldung ab. Beim Aktualisieren von Hand das alte Verzeichnis `custom/bankimport` durch das neue ersetzen, nicht darüber kopieren: sonst bleiben Dateien früherer Versionen liegen. Das Modul speichert dort keine Daten.
 
 ### 4. Berechtigungen konfigurieren
 
@@ -56,8 +60,9 @@ Ein Bankkonto ohne gewählten Modus erlaubt keinen Import. Als Administrator:
 2. Wählen Sie den gewünschten Benutzer oder die gewünschte Benutzergruppe aus
 3. Klicken Sie auf den Tab **Berechtigungen** (bei einer Gruppe **Gruppenberechtigungen**)
 4. Aktivieren Sie die Berechtigung *Transaktionen erstellen/bearbeiten/löschen und vergleichen* unter dem Bank-Modul
-5. Für den Abgleich (Konten im Modus **Abgleichen**): Aktivieren Sie unter **BankImport** die Berechtigung *Kontoauszüge abgleichen*. Sie ist für neue Benutzer nicht voreingestellt; Administratoren erhalten sie bei der Aktivierung des Moduls.
-6. Für den EBICS-Empfang: die Berechtigung *Kontoauszüge über EBICS abholen* (Abholung anfordern, empfangene Pakete verarbeiten) zusätzlich zu *Kontoauszüge abgleichen*, ebenfalls nicht voreingestellt. Die Datei eines Kontos im Modus **Import** herunterladen darf nur, wer zusätzlich *Bankauszüge importieren* hat.
+5. Für den Import: Aktivieren Sie unter **BankImport** die Berechtigung *Bankauszüge importieren*. Auch sie ist für neue Benutzer nicht voreingestellt.
+6. Für den Abgleich (Konten im Modus **Abgleichen**): Aktivieren Sie unter **BankImport** die Berechtigung *Kontoauszüge abgleichen*. Sie ist für neue Benutzer nicht voreingestellt; Administratoren erhalten sie bei der Aktivierung des Moduls.
+7. Für den EBICS-Empfang: die Berechtigung *Kontoauszüge über EBICS abholen* (Abholung anfordern, empfangene Pakete verarbeiten) zusätzlich zu *Kontoauszüge abgleichen*, ebenfalls nicht voreingestellt. Die Datei eines Kontos im Modus **Import** herunterladen darf nur, wer zusätzlich *Bankauszüge importieren* hat.
 
 ## Verwendung
 
@@ -84,7 +89,7 @@ Das Modul akzeptiert zwei Dateiformate und erkennt das Format beim Upload automa
 
 ### Lesezugriff für andere Module (Konten im Modus Abgleichen)
 
-Andere Module derselben Dolibarr-Instanz können die Bankposten eines Kontos im Modus **Abgleichen** lesen, z. B. um Gegenpartei oder Konto vorzuschlagen: `BankImport\Api\ReconcileReadApi` (`core/class/Api/ReconcileReadApi.php`, Vertragsversion in `ReconcileReadApi::CONTRACT_VERSION`, derzeit 1). `positions($kontoId)` liefert je Posten Betrag, Datum, Name, Zahlungstext, Konto der Gegenpartei (IBAN oder `Othr/Id`), Bank-Transaktionscode (`BkTxCd`: Domäne, Familie, Unterfamilie, proprietärer Code und Herausgeber) und die Dolibarr-Zeilen seines Paares. Zusätzlich (gleiche Vertragsversion, neue Felder nach den bisherigen): Kategorie jedes Postens (Paar, mehrdeutig, Konflikt, fehlt in Dolibarr, ausgeschlossen mit Grund, Sammelbuchung aufgelöst bzw. Detail einer Sammelbuchung) mit den Hinweisen des Abgleichs (z. B. `explained`), Quelle (Datei, Auszug, Eintrag, Detail), Valutadatum, Storno-Kennzeichen (`RvslInd`), Zusatzinformation (`AddtlNtryInf`), strukturierte Referenz mit Typ (QRR/SCOR), Rechnungsreferenz aus Swico S1, `EndToEndId`, Art des Paares (`paired_decided`: durch Entscheidung bestätigt, `paired_native`: in Dolibarr abgeglichen, `paired_proposed`: nur vorgeschlagen) und die Entscheidungen; dazu alle Dolibarr-Zeilen des Abgleichs mit Kategorie (auch fehlend im Auszug, unterwegs, anderswo abgeglichen), die Konflikte, die mehrdeutigen Gruppen und die gültigen Entscheidungen mit Zustand, Datum, Benutzer und Notiz. `accounts()` liefert die Konten im Modus **Abgleichen** der aktuellen Entität mit den geladenen Dateien (Auszugs-IDs maskiert), also die Bereiche, die `positions()` lesen kann. Der Benutzer braucht die Berechtigung *Kontoauszüge abgleichen*. Die Werte werden bei jedem Aufruf aus den archivierten Dateien gelesen und von BankImport weder gespeichert noch protokolliert; das aufrufende Modul darf das Konto der Gegenpartei und die Texte aus der Datei ebenfalls nicht speichern oder protokollieren.
+Andere Module derselben Dolibarr-Instanz können die Bankposten eines Kontos im Modus **Abgleichen** lesen, z. B. um Gegenpartei oder Konto vorzuschlagen: `BankImport\Api\ReconcileReadApi` (`core/class/Api/ReconcileReadApi.php`, Vertragsversion in `ReconcileReadApi::CONTRACT_VERSION`, derzeit 1). `positions($kontoId)` liefert je Posten Betrag, Datum, Name, Zahlungstext, Konto der Gegenpartei (IBAN oder `Othr/Id`), Bank-Transaktionscode (`BkTxCd`: Domäne, Familie, Unterfamilie, proprietärer Code und Herausgeber) und die Dolibarr-Zeilen seines Paares. Zusätzlich (gleiche Vertragsversion, neue Felder nach den bisherigen): Kategorie jedes Postens (Paar, mehrdeutig, Konflikt, fehlt in Dolibarr, ausgeschlossen mit Grund, Sammelbuchung aufgelöst bzw. Detail einer Sammelbuchung) mit den Hinweisen des Abgleichs (z. B. `explained`), Quelle (Datei, Auszug, Eintrag, Detail), Valutadatum, Storno-Kennzeichen (`RvslInd`), Zusatzinformation (`AddtlNtryInf`), strukturierte Referenz mit Typ (QRR/SCOR), Rechnungsreferenz aus Swico S1, `EndToEndId`, Art des Paares (`paired_decided`: durch Entscheidung bestätigt, `paired_native`: in Dolibarr abgeglichen, `paired_proposed`: nur vorgeschlagen) und die Entscheidungen; dazu alle Dolibarr-Zeilen des Abgleichs mit Kategorie (auch fehlend im Auszug, unterwegs, anderswo abgeglichen), die Konflikte, die mehrdeutigen Gruppen und die gültigen Entscheidungen mit Zustand, Datum, Benutzer und Notiz. `accounts()` liefert die Konten im Modus **Abgleichen** der aktuellen Entität mit den geladenen Dateien (Auszugs-IDs maskiert), also die Bereiche, die `positions()` lesen kann. Der Benutzer braucht die Berechtigung *Kontoauszüge abgleichen*. Benutzer, die mit einem Geschäftspartner verknüpft sind (`$user->socid > 0`), weisen nur die Seiten von BankImport ab, nicht diese Schnittstelle: das aufrufende Modul muss sie selbst abweisen. Die Werte werden bei jedem Aufruf aus den archivierten Dateien gelesen und von BankImport weder gespeichert noch protokolliert; das aufrufende Modul darf das Konto der Gegenpartei und die Texte aus der Datei ebenfalls nicht speichern oder protokollieren.
 
 ### EBICS-Empfang (optional)
 
